@@ -7,9 +7,15 @@ edition = "2021"
 
 [dependencies]
 anyhow = "1"
-tokio = { version = "1", features = ["full"] }
 log = "0.4"
-simple_logger = "4"
 clap = { version = "4", features = ["derive"] }
-pge = { git = "https://github.com/Puppy-Corp/pge.git", rev = "e21079434ecd230e50c2cae4072e8b061db82d6d" }
+pge = { git = "https://github.com/Puppy-Corp/pge.git", rev = "ca68d0a7028edf82486ec5f690a2126c3907d64d", features = ["wgpu_winit"] }
 rand = "0.8"
+
+[lib]
+name = "wizardwars"
+path = "src/lib.rs"
+
+[[bin]]
+name = "view_generated_map"
+# required-features = ["wgpu_winit"]

@@ -21,7 +21,8 @@ impl AK47 {
 		let node = state.nodes.get_mut(&node_id).unwrap();
 		node.translation = Vec3::new(0.3, -1.0, 1.0);
 		// rotate 180 degrees
-		node.rotation = Quat::from_euler(EulerRot::YXZ, PI, 0.0, 0.0);
+		node.rotation = Quat::from_euler(EulerRot::YXZ, PI * 1.5, 0.0, 0.0);
+		node.scale = Vec3::new(60.0, 60.0, 60.0);
 
 		Self {
 			node_id,
@@ -86,7 +87,7 @@ impl Item for AK47 {
 			bullet_node.physics.velocity = dir * 100.0;
 			bullet_node.physics.mass = 1.0;
 			bullet_node.physics.typ = PhycisObjectType::Dynamic;
-			bullet_node.collision_shape = Some(CollisionShape::Sphere { radius: 0.1 });
+			bullet_node.collision_shape = Some(CollisionShape::Box { size: Vec3::new(0.1, 0.1, 0.1) });
 			state.nodes.insert(bullet_node);
 
 			// bullet_node.translation = node.translation * 

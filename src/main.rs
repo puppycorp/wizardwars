@@ -11,22 +11,20 @@ mod npc;
 mod mobs;
 mod dark_dungeon;
 mod controller;
+mod pvp;
+mod generated_pvp_map;
 
 use std::time::Instant;
-use ak47::AK47;
-use inventory::Inventory;
-use katana::Katana;
 use log::LevelFilter;
 use pge::*;
 use player::Player;
-use rand::Rng;
-use simple_logger::SimpleLogger;
 use survival::Survival;
 use utility::MoveDirection;
 
 enum GameMode {
 	Loading,
-	Survival(Survival)
+	Survival(Survival),
+	PVP
 }
 
 struct Bullet {
@@ -295,6 +293,7 @@ impl pge::App for WizardWars {
 		// let camera_id = state.cameras.insert(camera);
 
 		self.game_mode = GameMode::Survival(Survival::new(state, window_id));
+		// self.game_mode = GameMode::PVP(PVP::new(state, window_id));
 
 		let main_scene = Scene::new();
 		let main_scene_id = state.scenes.insert(main_scene);
@@ -371,10 +370,10 @@ impl pge::App for WizardWars {
 				rect().background_color(Color::WHITE)
 			]).height(0.1).anchor_bottom()
 		]);
-		let gui_id = state.ui_elements.insert(ui);
+		let gui_id = state.guis.insert(ui);
 	}
 
-	fn on_keyboard_input(&mut self, key: KeyboardKey, action: KeyAction, state: &mut State) {
+	fn on_keyboard_input(&mut self, window_id: ArenaId<Window>, key: KeyboardKey, action: KeyAction, state: &mut State) {
 		match self.game_mode {
 			GameMode::Survival(ref mut survival) => {
 				survival.on_keyboard_input(key, action, state);
@@ -383,7 +382,7 @@ impl pge::App for WizardWars {
 		}
 	}
 
-	fn on_mouse_input(&mut self, event: MouseEvent, state: &mut State) {
+	fn on_mouse_input(&mut self, window_id: ArenaId<Window>, event: MouseEvent, state: &mut State) {
 		match self.game_mode {
 			GameMode::Survival(ref mut survival) => {
 				survival.on_mouse_input(event, state);
@@ -473,8 +472,7 @@ impl pge::App for WizardWars {
 	}
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() {
     let filter_level = match std::env::var("WIZARDWARS_LOG_LEVEL") {
         Ok(lev) => {
             match lev.as_str() {
@@ -489,13 +487,9 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    SimpleLogger::new()
-        .with_level(filter_level)
-        .without_timestamps()
-        .init()
-        .unwrap();
+    pge::init_logging();
 
     // let args = Args::parse();
 
-    Ok(pge::run(WizardWars::new()).await?)
+   	pge::run(WizardWars::new()).unwrap();
 }
