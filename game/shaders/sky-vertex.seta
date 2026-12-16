@@ -1,0 +1,22 @@
+plugin wizardwars.sky_vertex v1 {}
+
+shader vertex {
+    input index: u32 builtin(vertex_index)
+    uniform view: mat4f binding(0)
+    output clip: vec4f builtin(position)
+    output direction: vec3f location(0)
+
+    fn main() -> void {
+        let p = vec2f(-1.0, -1.0)
+        if index == 1u { p = vec2f(3.0, -1.0) }
+        if index == 2u { p = vec2f(-1.0, 3.0) }
+
+        // The first two projection rows are scaled right and up vectors.
+        // Reconstruct the ray without inverting the translated matrix.
+        let rows = transpose(view)
+        let right = rows[0].xyz
+        let up = rows[1].xyz
+        direction = rows[3].xyz + right * (p.x / dot(right, right)) + up * (p.y / dot(up, up))
+        clip = vec4f(p, 0.999999, 1.0)
+    }
+}

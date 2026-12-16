@@ -1,0 +1,10 @@
+plugin wizardwars.depth_vertex v1 {}
+
+shader vertex {
+    input position: vec3f location(0)
+    uniform light: mat4f binding(1)
+    output clip: vec4f builtin(position)
+    fn main() -> void {
+        clip = light * vec4f(position * 0.002, 1.0)
+    }
+}

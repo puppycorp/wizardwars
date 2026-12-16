@@ -1,0 +1,10 @@
+plugin wizardwars.game v1 {}
+
+import "game/actors.seta"
+import "game/turns.seta"
+import "game/brains.seta"
+
+// The same actor code links against the desktop game and each test host.
+extern fn run_game() -> i32
+
+fn main() -> i32 { return run_game() }

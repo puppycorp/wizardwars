@@ -1,0 +1,228 @@
+// A handle selects a physical seat. The generation outlives each Fighter so
+// a delayed projectile or network command cannot target the next occupant.
+state { generation: i32[72] = 0 }
+
+extern fn mana_regen() -> i32
+extern fn host_helmet(id: i32) -> bool
+extern fn host_plate(id: i32) -> bool
+extern fn host_tower_alive(side: i32) -> bool
+extern fn host_hit(id: i32, attacker: i32, killed: bool) -> i32
+
+actor Fighter[72] inbox 1 {
+    state {
+        pub kind: i32
+        pub side: i32
+        pub hp: i32
+        pub mana: i32
+        pub immunity: i32
+        pub stun: i32
+        pub guard: i32
+        pub parry: i32
+        pub recovery: i32
+        pub respawn: i32
+        human: bool
+    }
+
+    on spawned {
+        state.generation[id] += 1
+        reset(Brain[id])
+        reset(Strike[id])
+    }
+    on despawning {
+        reset(Brain[id])
+        reset(Strike[id])
+    }
+
+    message configure(role: i32, team: i32, health: i32) -> i32
+    on configure(role, team, health) {
+        kind = role
+        side = team
+        hp = health
+        mana = 10000
+        return actor_address(id)
+    }
+
+    message set_health(value: i32) -> i32
+    on set_health(value) {
+        hp = value > 0 ? value : 0
+        return hp
+    }
+    message set_mana(value: i32) -> i32
+    on set_mana(value) {
+        mana = value < 0 ? 0 : (value > 10000 ? 10000 : value)
+        return mana
+    }
+    message spend(cost: i32) -> bool
+    on spend(cost) {
+        if cost < 0 or mana < cost { return false }
+        mana -= cost
+        return true
+    }
+    message stagger(ticks: i32) -> bool
+    on stagger(ticks) {
+        if ticks <= 0 { return false }
+        stun = ticks
+        return true
+    }
+    message protect(ticks: i32) -> i32
+    on protect(ticks) {
+        immunity = ticks > 0 ? ticks : 0
+        return immunity
+    }
+
+    // Source zero is the environment. A dead caster can still receive credit
+    // for a committed attack. An address from a previous life cannot.
+    message damage(source: i32, amount: i32, clock: i32) -> bool
+    on damage(source, amount, clock) {
+        let attacker = actor_resolve(source)
+        if amount <= 0 or immunity > 0 or (source != 0 and attacker < 0) { return false }
+        if state.lane and (kind == state.tower or kind == state.core) {
+            if kind == state.core and host_tower_alive(side) { return false }
+            if attacker >= 0 and Fighter[attacker].kind == state.creep { amount *= 3 }
+            if clock > 5400 { amount *= 2 }
+        }
+        let armor = (host_helmet(id) ? 10 : 0) + (host_plate(id) ? 22 : 0)
+        let loss = amount * (100 - armor) / 100
+        let killed = ask self.set_health(hp - (loss > 0 ? loss : 1)) == 0
+        if killed and state.lane and kind == state.wizard { respawn = 360 }
+        host_hit(id, attacker, killed)
+        return true
+    }
+
+    message begin_turn(boosted: bool) -> i32
+    on begin_turn(boosted) {
+        immunity = countdown_tick(immunity)
+        stun = countdown_tick(stun)
+        recovery = countdown_tick(recovery)
+        parry = countdown_tick(parry)
+        guard = 0
+        if kind == state.wizard {
+            let amount = mana_regen() + (boosted ? 25 : 0)
+            ask self.set_mana(state.sandbox ? 10000 : mana + amount)
+        }
+        return 0
+    }
+
+    message await_respawn() -> bool
+    on await_respawn {
+        respawn = countdown_tick(respawn)
+        return respawn == 0
+    }
+
+    // Apply commands only in the scheduler's input phase. The host can
+    // commit a strike during the callback, even while this inbox is busy.
+    message take_input(isHuman: bool) -> bool
+    on take_input(isHuman) {
+        human = isHuman
+        return deliver(self) == 1
+    }
+    on input(held, pressed, yaw, pitch, slot) {
+        if hp <= 0 { return }
+        if human { host_look(id, held, yaw, pitch) }
+        if stun > 0 {
+            parry = 0
+            host_action(id, 0, 0, 0)
+        } else {
+            host_action(id, held, pressed, slot)
+        }
+    }
+
+    // A fresh press buys ten ticks of reflection and a 34-tick cooldown.
+    message defend(edge: bool, held: bool, sphere: bool, ward: bool) -> i32
+    on defend(edge, held, sphere, ward) {
+        if stun > 0 or hp <= 0 {
+            parry = 0
+            guard = 0
+            return 0
+        }
+        if edge and recovery == 0 and ask self.spend(450) {
+            parry = 10
+            recovery = 34
+        }
+        guard = held and ask self.spend(16) ? 1 : 0
+        if sphere and ask self.spend(38) { guard = 2 }
+        else if ward and ask self.spend(18) { guard = 1 }
+        return guard
+    }
+
+    // Return 2 for reflection, 1 for absorption, 0 for a hit and -1 for a
+    // broken shield. Multiple hits in the same tick consume a parry only once.
+    message impact(front: bool, force: i32, reflectable: bool, percent: i32) -> i32
+    on impact(front, force, reflectable, percent) {
+        if reflectable and front and parry > 0 {
+            parry = 0
+            return 2
+        }
+        if guard == 0 or (guard == 1 and not front) { return 0 }
+        let cost = (210 + force / 3) * guard * percent / 100
+        if ask self.spend(cost) { return 1 }
+        guard = 0
+        mana = 0
+        return -1
+    }
+}
+
+// Small adapters keep the Flexscript platform API and LAN representation
+// independent of the layout chosen by the SetaScript compiler.
+fn countdown_tick(ticks: i32) -> i32 { return ticks > 0 ? ticks - 1 : 0 }
+fn actor_capacity() -> i32 { return 72 }
+fn actor_team(id: i32) -> i32 { return Fighter[id].side }
+fn actor_kind(id: i32) -> i32 { return Fighter[id].kind }
+fn actor_hp(id: i32) -> i32 { return Fighter[id].hp }
+fn actor_mana(id: i32) -> i32 { return Fighter[id].mana }
+fn actor_immunity(id: i32) -> i32 { return Fighter[id].immunity }
+fn actor_stun(id: i32) -> i32 { return Fighter[id].stun }
+fn actor_guard(id: i32) -> i32 { return Fighter[id].guard }
+fn actor_parry(id: i32) -> i32 { return Fighter[id].parry }
+fn actor_recovery(id: i32) -> i32 { return Fighter[id].recovery }
+fn actor_respawn(id: i32) -> i32 { return Fighter[id].respawn }
+fn actor_address(id: i32) -> i32 {
+    if id < 0 or id >= actor_capacity() or Fighter[id].side == 0 { return 0 }
+    return state.generation[id] * actor_capacity() + id
+}
+fn actor_resolve(address: i32) -> i32 {
+    if address <= 0 { return -1 }
+    let id = address % actor_capacity()
+    return actor_address(id) == address ? id : -1
+}
+fn actor_accepts(address: i32) -> bool {
+    let id = actor_resolve(address)
+    return id >= 0 and Fighter[id].hp > 0
+}
+
+fn actors_reset(sandbox: bool, royale: bool, lane: bool) -> i32 {
+    state.sandbox = sandbox
+    state.royale = royale
+    state.lane = lane
+    for id in 0..72 { despawn(Fighter[id]) }
+    return 0
+}
+fn actor_spawn(id: i32, kind: i32, side: i32, wave: i32) -> i32 {
+    if id < 0 or id >= actor_capacity() or side <= 0 or wave < 1 { return 0 }
+    let hp = 100
+    if kind == state.spider { hp = 45 }
+    else if kind == state.zombie { hp = 65 }
+    else if kind == state.troll { hp += wave > 10 ? 100 : (wave - 1) * 10 }
+    else if kind != state.wizard and kind != state.creep and kind != state.core and kind != state.tower { return 0 }
+    let fighter = Fighter[id]
+    spawn(fighter)
+    return ask fighter.configure(kind, side, hp)
+}
+
+fn actor_set_health(id: i32, hp: i32) -> i32 { return ask Fighter[id].set_health(hp) }
+fn actor_set_mana(id: i32, amount: i32) -> i32 { return ask Fighter[id].set_mana(amount) }
+fn actor_spend(id: i32, cost: i32) -> bool { return ask Fighter[id].spend(cost) }
+fn actor_protect(id: i32, ticks: i32) -> i32 { return ask Fighter[id].protect(ticks) }
+fn actor_begin(id: i32, boosted: bool) -> i32 { return ask Fighter[id].begin_turn(boosted) }
+fn actor_on_stun(address: i32, ticks: i32) -> bool {
+    return actor_accepts(address) and ask Fighter[address % actor_capacity()].stagger(ticks)
+}
+fn actor_on_damage(address: i32, source: i32, amount: i32, clock: i32) -> bool {
+    return actor_accepts(address) and ask Fighter[address % actor_capacity()].damage(source, amount, clock)
+}
+fn actor_on_guard(id: i32, edge: bool, held: bool, sphere: bool, ward: bool) -> i32 {
+    return ask Fighter[id].defend(edge, held, sphere, ward)
+}
+fn actor_on_impact(id: i32, front: bool, force: i32, reflectable: bool, percent: i32) -> i32 {
+    return ask Fighter[id].impact(front, force, reflectable, percent)
+}

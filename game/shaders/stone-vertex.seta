@@ -1,0 +1,26 @@
+plugin wizardwars.stone_vertex v1 {}
+
+shader vertex {
+    input position: vec3f location(0)
+    input normal: vec3f location(1)
+    input color: vec4f location(2)
+    uniform view: mat4f binding(0)
+    uniform light: mat4f binding(1)
+    output clip: vec4f builtin(position)
+    output world: vec3f location(0)
+    output surface: vec3f location(1)
+    output albedo: vec3f location(2)
+    output shadow: vec3f location(3)
+    output kind: i32 location(4)
+
+    fn main() -> void {
+        // The scene stream stores pairs of millimetres and a material byte.
+        let p = position * 0.002
+        world = p
+        surface = normal
+        albedo = color.rgb
+        kind = i32(round(255.0 * color.a))
+        shadow = (light * vec4f(p, 1.0)).xyz * 0.5 + 0.5
+        clip = view * vec4f(p, 1.0)
+    }
+}

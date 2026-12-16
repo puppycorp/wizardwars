@@ -1,0 +1,168 @@
+// Bot decisions share the human input mailbox. The host supplies observations,
+// geometric aiming and movement. Timers use simulation ticks on both peers.
+state {
+    sprintKey: i32 = 0
+    jumpKey: i32 = 0
+    fireKey: i32 = 0
+    blockKey: i32 = 0
+    reloadKey: i32 = 0
+}
+
+extern fn random(limit: i32) -> i32
+extern fn host_target(id: i32, lane: bool) -> i32
+extern fn host_distance(id: i32, target: i32) -> i32
+extern fn host_visible(id: i32, target: i32) -> bool
+extern fn host_aim(id: i32, target: i32, distance: i32, phase: i32, spread: i32, lane: bool) -> bool
+extern fn host_incoming(id: i32) -> bool
+extern fn host_empty(id: i32) -> bool
+extern fn host_face_center(id: i32) -> bool
+extern fn host_shop(id: i32) -> i32
+extern fn host_face_lane(id: i32) -> i32
+
+fn actor_keys(sprint: i32, jump: i32, fire: i32, block: i32, reload: i32) -> i32 {
+    state.sprintKey = sprint
+    state.jumpKey = jump
+    state.fireKey = fire
+    state.blockKey = block
+    state.reloadKey = reload
+    return 0
+}
+
+actor Brain[72] {
+    state {
+        pub trigger: i32
+        pub sidestep: i32
+        pub reaction: i32
+        pub windup: i32
+    }
+
+    message prepare(delay: i32, direction: i32) -> i32
+    on prepare(delay, direction) {
+        trigger = delay
+        sidestep = direction
+        return 0
+    }
+
+    message wizard_turn(clock: i32, royale: bool) -> bool
+    on wizard_turn(clock, royale) {
+        let target = host_target(id, false)
+        let held = 0
+        let pressed = 0
+        let slot = 1
+        let phase = clock + id * 39
+        trigger = countdown_tick(trigger)
+        reaction = countdown_tick(reaction)
+        if phase % 80 == 0 { sidestep = 4 + random(2) * 4 }
+        if target >= 0 {
+            let d = host_distance(id, target)
+            let visible = host_visible(id, target)
+            let aimed = host_aim(id, target, d, phase, royale ? 3400 : 2200, false)
+            if d > 17200 or not visible { held = 1 }
+            if d < 8500 { held = 2 }
+            if phase % 110 < 30 or (royale and phase % 95 < 62) or not visible {
+                held = held | sidestep
+            }
+            if not visible and phase % 65 == 0 { pressed = pressed | state.jumpKey }
+            slot = bot_slot(id, d)
+            if slot == 7 and host_empty(id) { pressed = pressed | state.reloadKey }
+            if trigger == 0 and aimed and (visible or d < 20000) {
+                held = held | state.fireKey
+                if slot == 1 { trigger = 53 + random(32) }
+                else { trigger = 9 + random(7) }
+            }
+            if reaction == 0 and Fighter[id].recovery == 0 and host_incoming(id) {
+                reaction = 42
+                if random(100) < 38 {
+                    pressed = pressed | state.blockKey
+                    held = state.blockKey
+                }
+            }
+        }
+        if royale and host_face_center(id) {
+            held = state.sprintKey | 1
+            if phase % 50 == 0 { pressed = state.jumpKey }
+        }
+        return actor_send_input(actor_address(id), held, pressed, 0, 0, slot)
+    }
+
+    message lane_turn() -> bool
+    on lane_turn() {
+        host_shop(id)
+        let target = host_target(id, true)
+        let d = host_distance(id, target)
+        let held = 0
+        let pressed = 0
+        let slot = 1
+        trigger = countdown_tick(trigger)
+        if d > 11900 {
+            host_face_lane(id)
+            held = 1
+        } else {
+            let aimed = host_aim(id, target, d, 0, 0, true)
+            if d > 9400 { held = 1 }
+            if d < 4300 { held = 2 }
+            slot = bot_slot(id, d)
+            if slot == 7 and host_empty(id) { pressed = state.reloadKey }
+            if trigger == 0 and aimed {
+                held = held | state.fireKey
+                trigger = 45 + random(25)
+                if slot == 7 { trigger = 9 }
+            }
+        }
+        return actor_send_input(actor_address(id), held, pressed, 0, 0, slot)
+    }
+
+    message fort_turn() -> i32
+    on fort_turn() {
+        trigger = countdown_tick(trigger)
+        if trigger == 0 and host_fort(id) { trigger = 32 }
+        return 0
+    }
+
+    message creep_turn() -> i32
+    on creep_turn() {
+        if host_creep(id) { windup = 39 }
+        windup = countdown_tick(windup)
+        return 0
+    }
+
+    // Losing contact cancels a monster's windup. A completed attack consumes
+    // that windup even if another creature has just hit the same target.
+    message bite(inReach: bool) -> i32
+    on bite(inReach) {
+        if not inReach {
+            windup = 0
+            return 0
+        }
+        let kind = Fighter[id].kind
+        let delay = 24
+        let damage = 15
+        if kind == state.spider { delay = 18 damage = 8 }
+        if kind == state.zombie { delay = 22 damage = 12 }
+        windup += 1
+        if windup < delay { return 0 }
+        windup = 0
+        return damage
+    }
+}
+
+fn actor_trigger(id: i32) -> i32 { return Brain[id].trigger }
+fn actor_sidestep(id: i32) -> i32 { return Brain[id].sidestep }
+fn actor_reaction(id: i32) -> i32 { return Brain[id].reaction }
+fn actor_windup(id: i32) -> i32 { return Brain[id].windup }
+fn actor_prepare_bot(id: i32, delay: i32, sidestep: i32) -> i32 {
+    return ask Brain[id].prepare(delay, sidestep)
+}
+fn actor_bite(id: i32, inReach: bool) -> i32 { return ask Brain[id].bite(inReach) }
+fn bot_slot(id: i32, distance: i32) -> i32 {
+    if distance < 2450 { return 8 }
+    return Fighter[id].mana < 1450 ? 7 : 1
+}
+fn actor_speed(id: i32, wave: i32, mission: i32, distance: i32) -> i32 {
+    if distance < 1050 { return 0 }
+    let speed = 51 + wave * 3
+    if speed > 91 { speed = 91 }
+    if Fighter[id].kind == state.spider { return speed + 20 }
+    if Fighter[id].kind == state.zombie { return 74 + mission * 6 }
+    return speed
+}

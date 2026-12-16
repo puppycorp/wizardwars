@@ -1,0 +1,20 @@
+plugin wizardwars.hud_fragment v1 {}
+
+shader fragment {
+    input uv: vec2f location(0)
+    input color: vec4f location(1)
+    texture atlas binding(0)
+    output pixel: vec4f location(0)
+
+    fn main() -> void {
+        // Reduce the glyph footprint by a quarter mip level. Negative U
+        // selects solid UI geometry, which shares the same draw call.
+        let dx = dpdx(uv) * 0.8408964
+        let dy = dpdy(uv) * 0.8408964
+        let opacity = 1.0
+        if uv.x >= 0.0 {
+            opacity = smoothstep(0.13, 0.84, sample_grad(atlas, uv, dx, dy).r)
+        }
+        pixel = vec4f(color.rgb, color.a * opacity)
+    }
+}

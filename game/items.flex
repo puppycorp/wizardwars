@@ -1,0 +1,244 @@
+import "arena.flex";
+
+// A pickup carries the slot payload, including remaining ammo and cooldown.
+// Gear swaps leave the previous wearable at the pickup location.
+global loot=0;
+global loot_bodies=0;
+global loot_max=128;
+fn pickup(i) {return loot+i*80;}
+fn loot_body(i) {return loot_bodies+i*chunk_size;}
+fn sync_loot(i) {
+    let q=loot_body(i);let d=pickup(i);
+    store64(d+48,game_x(q));store64(d+56,game_z(q));store64(d+64,game_y(q));
+}
+fn capacity(k) {
+    if k==PULSE {return 24;}
+    if k==REPLAY {return 12;}
+    if k==ARC {return 36;}
+    if k==BOMB {return 3;}
+    if k==BOW {return 8;}
+    return 0;
+}
+fn make_item(s,k) {
+    bytes_fill(s,0,item_bytes);store64(s,k);store64(s+AMMO,capacity(k));
+}
+fn place_loot(x,z,k) {
+    let i=0;
+    while i<loot_max && load64(pickup(i)) {i=i+1;}
+    if i==loot_max {return 0;}
+    let s=pickup(i);
+    bytes_fill(s,0,80);make_item(s,k);
+    let q=loot_body(i);bytes_fill(q,0,chunk_size);
+    game_place(q,x,0,z);store64(q+24,137);store64(q+32,760);store64(q+88,6);
+    sync_loot(i);return s;
+}
+fn stock() {
+    bytes_fill(loot,0,loot_max*80);bytes_fill(loot_bodies,0,loot_max*chunk_size);
+    let i=STAFF;
+    while i<=POTION {
+        let x=(i-STAFF)%7*2000-6000;
+        let z=15000+((i-STAFF)/7)*3000;
+        place_loot(x,z,i);place_loot(-x,-z,i);
+        i=i+1;
+    }
+    place_loot(3000,10000,POTION);place_loot(-3000,-10000,POTION);
+    place_loot(-3000,10000,HELM);place_loot(3000,-10000,HELM);
+}
+fn equip(p,n) {
+    if n<1 || n>max_slots || !load64(bag(p,n)) {return 0;}
+    if n!=load64(p+ACTIVE) {
+        store64(p+ACTIVE,n);store64(p+SWING,0);store64(p+CHARGE,0);
+        release_grab(p);store64(p+ROPE,0);
+    }
+    return 1;
+}
+fn wheel(p,step) {
+    let i=0;let n=load64(p+ACTIVE);
+    while i<max_slots {
+        n=(n-1+step+max_slots)%max_slots+1;
+        if equip(p,n) {return 1;}
+        i=i+1;
+    }
+    return 0;
+}
+fn discard(p) {
+    let s=hand(p);
+    if load64(s)==BUILD_TOOL || load64(s)<=GRAVITY || load64(s+LOCKED) {notice(p,"Bound to you");return 0;}
+    let d=place_loot(game_x(p),game_z(p),load64(s));
+    if !d {notice(p,"Ground is full");return 0;}
+    store64(loot_body((d-loot)/80)+8,game_y(p));store64(d+64,game_y(p));
+    bytes_copy(d,s,item_bytes);store64(d+LOADING,0);
+    make_item(s,0);equip(p,1);notice(p,"Dropped");return 1;
+}
+fn closest_pickup(p) {
+    let best=2200*2200;let found=0;let i=0;
+    while i<loot_max {
+        let d=pickup(i);
+        if load64(d) && !load64(d+72) {
+            let dx=load64(d+48)-game_x(p);let dz=load64(d+56)-game_z(p);
+            let dy=load64(d+64)+400-eye(p);
+            let distance=dist2(dx,dz)+dy*dy/2;
+            if distance<best && scenery_hit(game_x(p),eye(p),game_z(p),dx,dy,dz)>1000000 {
+                found=d;best=distance;
+            }
+        }
+        i=i+1;
+    }
+    return found;
+}
+fn take(p,d) {
+    if !d || !load64(d) || load64(d+72) {return 0;}
+    let k=load64(d);let replaced=0;
+    if k==POTION {store64(p+BOTTLES,load64(p+BOTTLES)+1);}
+    else if k==TONIC {store64(p+MANA_BOOST,600);}
+    else if k==PLATE || k==CLOAK {
+        replaced=load64(p+ROBE);store64(p+ROBE,k);
+    }else if k==HELM {
+        if load64(p+HELMET) {notice(p,"Helmet equipped");return 0;}
+        store64(p+HELMET,1);
+    }else {
+        let n=1;
+        while n<=max_slots && load64(bag(p,n)) {n=n+1;}
+        if n>max_slots {notice(p,"Inventory full");return 0;}
+        bytes_copy(bag(p,n),d,item_bytes);equip(p,n);
+    }
+    forget_object(-1-(d-loot)/80);
+    if p==self() {sounds=sounds|512;}
+    make_item(d,replaced);notice(p,name_of(k));return 1;
+}
+fn reload(p) {
+    let s=hand(p);let cap=capacity(ability(p));
+    if cap && ability(p)!=BOMB && load64(s+AMMO)<cap && !load64(s+LOADING) {
+        store64(s+LOADING,72);store64(p+CHARGE,0);
+    }
+}
+fn inventory_tick(p,pressed) {
+    let n=1;
+    while n<=max_slots {
+        let s=bag(p,n);
+        countdown(s+WAIT);countdown(s+POWER_CD);
+        if load64(s+LOADING) {
+            countdown(s+LOADING);
+            if !load64(s+LOADING) {store64(s+AMMO,capacity(load64(s)));}
+        }
+        n=n+1;
+    }
+    if pressed&LOCK {
+        if ability(p)>GRAVITY && ability(p)!=BUILD_TOOL {
+            store64(hand(p)+LOCKED,!load64(hand(p)+LOCKED));
+            if load64(hand(p)+LOCKED) {notice(p,"Item locked");}
+            else {notice(p,"Item unlocked");}
+        }else {notice(p,"Spell bound");}
+    }
+    if pressed&DROP {discard(p);}
+    if pressed&PICK {take(p,closest_pickup(p));}
+    if pressed&RELOAD {reload(p);}
+    if pressed&ELIXIR && load64(p+BOTTLES) && mana(p)<10000 {
+        countdown(p+BOTTLES);set_mana(p,mana(p)+4500);
+        notice(p,"+45 mana");
+    }
+}
+fn init_fighter(i,kind,side,class,x,y,z,yaw) {
+    // A held object belongs to the old occupant until the grab is released.
+    if actor_address(i) {release_grab(actor(i));}
+    require(actor_spawn(i,kind,side,wave),"Invalid actor spawn");
+    let p=actor(i);
+    bytes_fill(p,0,fighter_bytes);
+    game_place(p,x,y,z);
+    store64(p+CLASS,class);
+    store64(p+24,320);store64(p+32,1800);
+    store64(p+ACTIVE,1);store64(p+BOTTLES,1);
+    set_angles(p,yaw,0);
+    if kind==WIZARD {
+        let n=1;
+        while n<=max_slots {
+            make_item(bag(p,n),starting_ability(class,n));n=n+1;
+        }
+    }else {
+        store64(p+24,390);store64(p+32,2100);
+        if kind==SPIDER {store64(p+32,900);}
+        if kind==ZOMBIE {store64(p+32,1750);}
+    }
+    store64(p+MAX_HP,health(p));bounds(p);return p;
+}
+// Test the whole footprint at the destination, including head clearance.
+fn fits(p,x,y,z,h) {return clearance(x,y,z,load64(p+24),h);}
+fn clearance(x,y,z,r,h) {
+    let i=0;
+    if game_abs(x)>49100 || game_abs(z)>49100 || y<0 || y>11500 {return 0;}
+    while i<load64(solids) {
+        let b=solids+16+i*48;
+        if game_overlap(x-r,x+r,b,0) && game_overlap(y,y+h,b,8) && game_overlap(z-r,z+r,b,16) {return 0;}
+        i=i+1;
+    }
+    return 1;
+}
+fn inside_fighter(x,y,z) {
+    let i=0;
+    while i<max_fighters {
+        let p=actor(i);
+        let r=load64(p+24)+500;
+        if living(p) && game_abs(game_x(p)-x)<r && game_abs(game_z(p)-z)<r &&
+           game_y(p)<y+1000 && game_y(p)+load64(p+32)>y {return 1;}
+        i=i+1;
+    }
+    return 0;
+}
+fn trace(p,length) {
+    return scenery_hit(game_x(p),eye(p),game_z(p),load64(p+AIM_X)*length/1000000,
+        load64(p+AIM_Y)*length/1000000,load64(p+AIM_Z)*length/1000000)*length/1000000;
+}
+fn blink(p) {
+    let d=as_min(12500,trace(p,15000)-480);
+    while d>1100 {
+        let x=game_x(p)+load64(p+AIM_X)*d/1000000;
+        let z=game_z(p)+load64(p+AIM_Z)*d/1000000;
+        let y=as_clamp(game_y(p)+load64(p+AIM_Y)*d/1000000,0,11000);
+        if fits(p,x,y,z,load64(p+32)) && !inside_fighter(x,y,z) &&
+           scenery_hit(game_x(p),eye(p),game_z(p),x-game_x(p),y-game_y(p),z-game_z(p))>1000000 {
+            if !spend(p,spell_cost(p,2400)) {return 0;}
+            burst(game_x(p),eye(p),game_z(p),0x92eaff);
+            game_place(p,x,y,z);bounds(p);burst(x,y+900,z,0x92eaff);
+            store64(p+ROPE,0);return 1;
+        }
+        d=d-400;
+    }
+    notice(p,"No clear landing");return 0;
+}
+fn change_state(p,melt) {
+    let d=trace(p,16000);
+    let x=game_x(p)+load64(p+AIM_X)*d/1000000;
+    let z=game_z(p)+load64(p+AIM_Z)*d/1000000;
+    let y=0;
+    if last_cell {
+        x=cx(last_cell);z=cz(last_cell);y=cy(last_cell)/1000;
+        if load8(last_cell)!=ICE && !melt {y=y+1;}
+    }
+    x=(x+50500)/1000-50;z=(z+50500)/1000-50;
+    let c=site(x,y,z);
+    if !c || game_abs(x)>48 || game_abs(z)>48 || inside_fighter(x*1000,y*1000,z*1000) {return 0;}
+    if melt {
+        if load8(c)!=ICE || !spend(p,spell_cost(p,500)) {return 0;}
+        put_cell(x,y,z,WATER);
+    }else {
+        if (load8(c) && load8(c)!=WATER) || (!load8(c) && piece_count>=2048) || !spend(p,spell_cost(p,1400)) {return 0;}
+        put_cell(x,y,z,ICE);
+    }
+    burst(x*1000,y*1000+700,z*1000,0x89faff);rebuild();return 1;
+}
+fn ground_tick() {
+    let i=0;
+    while i<loot_max {
+        let d=pickup(i);
+        if load64(d) {
+            countdown(d+WAIT);countdown(d+POWER_CD);
+            if !load64(d+72) {
+                let body=loot_body(i);
+                if game_y(body) || load64(body+72) || load64(body+80) || load64(body+40) || load64(body+88)<0 {
+                    drift(body);sync_loot(i);
+                }
+            }
+        }
+        i=i+1;
+    }
+}

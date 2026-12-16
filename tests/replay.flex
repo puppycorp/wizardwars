@@ -1,0 +1,101 @@
+import "../game/app.flex";
+
+// Feed the same two streams into both seats. Varying presentation cadence
+// and local camera must have no effect on a single simulation decision.
+global stream=0;
+global history=0;
+fn fuzz(n) {
+    stream=(stream*22695477+1)&4294967295;
+    return (stream*n)>>32;
+}
+fn vary_seat(i) {
+    let c=command(i);let held=load64(c);let previous=held;
+    let slot=0;let yaw=0;let pitch=0;
+    if tick%17==0 {
+        held=fuzz(16);
+        if fuzz(2) {held=held|SPRINT;}
+        let a=fuzz(8);
+        if a<4 {held=held|FIRE;}
+        if a==4 {held=held|ALT;}
+        if a==5 {held=held|FIRE|ALT;}
+        if a==6 {held=held|THIRD;}
+        if a==7 {held=held|BLOCK;}
+        if fuzz(9)==0 {held=held|CROUCH;}
+        slot=1+fuzz(12);
+        if rules==MOBA && fuzz(5)==0 {slot=21+fuzz(10);}
+        yaw=fuzz(120001)-60000;pitch=fuzz(44001)-22000-load64(actor(i)+PITCH);
+    }
+    let pressed=held&(previous^ -1);
+    if fuzz(29)==0 {pressed=pressed|JUMP;}
+    if fuzz(65)==0 {pressed=pressed|DASH;}
+    if fuzz(280)==0 {pressed=pressed|PRONE;}
+    if fuzz(62)==0 {pressed=pressed|PICK;}
+    if fuzz(109)==0 {pressed=pressed|RELOAD;}
+    if fuzz(230)==0 {pressed=pressed|DROP;}
+    if fuzz(300)==0 {pressed=pressed|LOCK;}
+    if fuzz(180)==0 {pressed=pressed|ELIXIR;}
+    write_command(c,held,pressed,yaw,pitch,slot);
+    require(valid_command(c),"Generated invalid frame");
+}
+fn verify_position(p) {
+    require(game_abs(game_x(p))<=49500 && game_abs(game_z(p))<=49500,"Character escaped perimeter");
+    require(game_y(p)>=0 && game_y(p)<=11000,"Character height out of bounds");
+    require(mana(p)>=0 && mana(p)<=10000,"Mana outside bounds");
+    require(health(p)>0 && health(p)<=load64(p+MAX_HP),"Health outside bounds");
+    require(load64(p+ACTIVE)>=1 && load64(p+ACTIVE)<=max_slots && ability(p),"Empty active slot");
+    let id=load64(p+GRAB);
+    if id {require(load64(grab_owner(id))==seat(p)+1,"Grab ownership mismatch");}
+}
+// Fold every tick of the pre-migration simulation in order. A deterministic
+// change on both peers should still be caught by these seven reference runs.
+fn reference_run(id) {
+    if id==DUEL {return 105525523;}
+    if id==SURVIVAL {return 280201890;}
+    if id==SANDBOX {return 2684834732;}
+    if id==ROYALE {return 3371078937;}
+    if id==ESCAPE {return 1206740347;}
+    if id==CAMPAIGN {return 33344261;}
+    return 754729660;
+}
+fn play_stream(id,n,viewer) {
+    let digest=2166136261;
+    rules=id;local_id=viewer;humans=2;mode=PLAY;
+    build=id%3;guest_build=(id+2)%3;stream=812311+id;
+    restart(777+id);
+    let i=0;
+    while i<n {
+        if result {restart(777+i+id);}
+        vary_seat(0);vary_seat(1);step_pair();
+        if living(actor(0)) {verify_position(actor(0));}
+        if living(actor(1)) {verify_position(actor(1));}
+        if i%(71+viewer*23)==0 {
+            camera_update();let casters=effects();
+            require(casters>0 && game_scene_ok(scene),"Replay exceeded scene capacity");
+        }
+        let hash=checksum();
+        digest=mix_word(digest,hash);
+        if viewer {
+            if hash!=load64(history+i*8) {
+                say("Desync in ");say(mode_name(id));say(" frame ");write_number(i);say("\n");return 0;
+            }
+        }else {store64(history+i*8,hash);}
+        i=i+1;
+    }
+    if digest!=reference_run(id) {
+        say("Simulation changed in ");say(mode_name(id));say(" with digest ");write_number(digest);say("\n");
+        return 0;
+    }
+    return 1;
+}
+fn run_game() {
+    survival_init();let n=2100;history=alloc(n*8);
+    scene=game_scene(300000);local_points=alloc(96);grips=alloc(max_fighters*24);
+    frame=alloc(224);view=game_view();require(build_arena(),"Replay environment");
+    let i=0;
+    while i<=MOBA {
+        require(play_stream(i,n,0) && play_stream(i,n,1),"Replay mismatch");
+        i=i+1;
+    }
+    say("Both viewpoints matched all seven reference runs over 14,700 mixed-input frames.\n");
+    return 0;
+}

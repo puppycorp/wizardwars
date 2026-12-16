@@ -1,0 +1,33 @@
+plugin wizardwars.model_fragment v1 {}
+
+shader fragment {
+    struct Pose { origin: vec4f, action: vec4f, camera: vec4f }
+    uniform pose: Pose binding(4)
+    input surface: vec3f location(0)
+    input pigment: vec3f location(1)
+    input point: vec3f location(2)
+    input kind: i32 location(3)
+    input coord: vec4f builtin(position)
+    output pixel: vec4f location(0)
+
+    fn main() -> void {
+        let normal = normalize(surface)
+        let eye = normalize(pose.camera.xyz - point)
+        let light = normalize(vec3f(-0.72, 0.78, -0.46))
+        let diff = max(0.0, dot(normal, light))
+        let rim = pow(1.0 - abs(dot(normal, eye)), 3.0)
+        let rgb = pigment * (vec3f(0.52, 0.56, 0.81) + vec3f(1.0, 0.72, 0.46) * diff)
+        rgb += vec3f(0.74, 0.49, 0.3) * rim * (0.12 + diff)
+        let spec = pow(max(0.0, dot(normal, normalize(light + eye))), 24.0)
+        rgb += spec * vec3f(0.65, 0.5, 0.32)
+        if kind == 1 or kind == 3 {
+            rgb += vec3f(0.1, 0.065, 0.09) + vec3f(0.78, 0.32, 0.11) * pose.action.w * pose.action.w
+            rgb = mix(rgb, vec3f(0.76, 0.55, 0.69), 1.0 - exp(-0.009 / coord.w))
+            rgb = mix(rgb, vec3f(1.0, 0.87, 0.64), pose.action.z * 0.83)
+        } else {
+            rgb += vec3f(0.87, 0.41, 0.13) * pose.action.z * smoothstep(0.32, 0.85, distance(point, pose.origin.xyz))
+            rgb += vec3f(0.04, 0.035, 0.065)
+        }
+        pixel = vec4f(rgb, 1.0)
+    }
+}

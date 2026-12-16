@@ -1,0 +1,69 @@
+plugin wizardwars.model_vertex v1 {}
+
+shader vertex {
+    struct Pose { origin: vec4f, action: vec4f, camera: vec4f }
+    uniform view: mat4f binding(0)
+    uniform pose: Pose binding(4)
+    input position: vec3f location(0)
+    input normal: vec3f location(1)
+    input material: u32 location(3)
+    output clip: vec4f builtin(position)
+    output surface: vec3f location(0)
+    output pigment: vec3f location(1)
+    output point: vec3f location(2)
+    output kind: i32 location(3)
+
+    fn rotation(a: f32) -> mat2f {
+        return mat2f(cos(a), sin(a), -sin(a), cos(a))
+    }
+
+    fn main() -> void {
+        let model = i32(pose.origin.w)
+        let action = pose.action
+        let p = position
+        let n = normal
+        let color = vec3f(0.0)
+        if model == 1 or model == 3 {
+            // Animated troll and zombie meshes share material indices.
+            if model == 3 { p *= vec3f(0.76, 0.83, 0.76) }
+            p.z -= action.w * 0.35 * smoothstep(0.35, 2.0, p.y)
+            color = select(vec3f(0.23, 0.36, 0.56), vec3f(0.4, 0.63, 0.44), model == 3)
+            if material == 1u { color = vec3f(0.69, 0.33, 0.2) }
+            if material == 2u { color = vec3f(3.0, 1.5, 0.38) }
+        } else if model == 11 or model == 14 {
+            p.x -= 1.46
+            p *= select(0.51, 0.42, model == 11)
+            let arch = rotation(-1.90 + action.w * 1.72)
+            p = vec3f(arch * p.xy, p.z)
+            n = vec3f(arch * n.xy, n.z)
+            let tilt = rotation(-0.58 - action.w * 0.7)
+            p = vec3f(p.x, tilt * p.yz)
+            n = vec3f(n.x, tilt * n.yz)
+            color = vec3f(0.17, 0.14, 0.21)
+            if material == 1u { color = vec3f(0.95, 0.60, 0.25) }
+            if material == 2u {
+                color = select(vec3f(1.8, 0.53, 0.15), vec3f(0.25, 1.35, 1.82), model == 11)
+            }
+            if material == 3u { color = vec3f(0.72, 0.76, 0.9) }
+        } else {
+            // The other equipment has a packed RGB vertex stream.
+            p = vec3f(position.z, position.y + 0.003, -position.x - 0.014) * 11.0
+            n = vec3f(normal.z, normal.y, -normal.x)
+            p += vec3f(0.0, action.z * 0.025, action.z * 0.041)
+            color = vec3f(f32(material >> 16u), f32((material >> 8u) & 255u), f32(material & 255u)) / 255.0
+            color = pow(color, vec3f(0.83))
+            if model != 10 {
+                color += select(vec3f(0.32, 0.08, 0.28), vec3f(0.02, 0.39, 0.39), model == 13)
+            }
+        }
+        let turn = mat2f(action.y, action.x, -action.x, action.y)
+        let xz = turn * p.xz
+        let nn = turn * n.xz
+        let world = vec3f(xz.x, p.y, xz.y) + pose.origin.xyz
+        kind = model
+        pigment = color
+        surface = vec3f(nn.x, n.y, nn.y)
+        point = world
+        clip = view * vec4f(world, 1.0)
+    }
+}

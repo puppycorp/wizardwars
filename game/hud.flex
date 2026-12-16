@@ -1,0 +1,676 @@
+import "render.flex";
+
+global hud_material=0;
+global hud_texture=0;
+global hud_mesh=0;
+global hud_buffer=0;
+global hud_size=0;
+global hud_count=0;
+global hud_digits=0;
+global advances=0;
+global sw=1280;
+global sh=720;
+global ivory=0xfffff4d6;
+global gold=0xffffcc79;
+global ink=0xe0151028;
+global muted=0xffc6bbd1;
+global holding_help=0;
+global cyan=0xff77e3ff;
+global red=0xffff8269;
+global pale=0xffedeaf7;
+global plum=0xff1a132c;
+global hover_x= -1;
+global hover_y= -1;
+
+fn hud_init() {
+    hud_material=require(render_material(device,shader_hud_vertex(device),shader_hud_fragment(device)),"HUD material");
+    render_material_state(hud_material,1,0);
+    render_material_depth(hud_material,0,0);
+    hud_buffer=alloc(32000*36);
+    hud_size=alloc(16);hud_digits=alloc(32);
+    hud_mesh=require(render_packed_mesh(device),"HUD mesh");
+    let file=read_asset("target/font.atlas");
+    require(load64(file-8)==192+1024*768,"Font atlas");
+    advances=bytes_copy(alloc(192),file,192);
+    hud_texture=require(render_texture_2d(device,1024,768,1,file+192,1024*768,1,1,0),"Font texture");
+    release_asset(file);
+}
+fn hud_close() {
+    render_texture_close(device,hud_texture);
+    render_mesh_close(hud_mesh);render_material_close(hud_material);
+}
+fn vertex(x,y,u,v,col) {
+    require(hud_count<32000,"HUD capacity");
+    let p=hud_buffer+hud_count*36;
+    render_float(p,x,1);render_float(p+4,y,1);
+    render_float(p+24,u,1);render_float(p+28,v,1);
+    bytes_store32(p+32,col);
+    hud_count=hud_count+1;
+}
+fn triangle(ax,ay,bx,by,cx,cy,c) {
+    vertex(ax,ay,-1,0,c);vertex(bx,by,-1,0,c);vertex(cx,cy,-1,0,c);
+}
+fn rect(x,y,w,h,c) {
+    triangle(x,y,x+w,y,x,y+h,c);triangle(x+w,y,x+w,y+h,x,y+h,c);
+}
+fn gem(x,y,w,h,c) {
+    triangle(x-w,y,x,y-h,x+w,y,c);
+    triangle(x-w,y,x,y+h,x+w,y,c);
+}
+fn panel(x,y,w,h,c) {
+    rect(x+7,y,w-14,h,c);
+    triangle(x,y+h/2,x+7,y,x+7,y+h,c);
+    triangle(x+w,y+h/2,x+w-7,y,x+w-7,y+h,c);
+}
+fn digits(n,pad) {
+    let end=hud_digits+31;
+    store8(end,0);
+    while n>0 || pad>0 {
+        end=end-1;store8(end,48+n%10);n=n/10;pad=pad-1;
+    }
+    return end;
+}
+fn measure(s,size,face,tracking) {
+    let total=0;
+    while load8(s) {
+        let i=load8(s)-32+face*96;
+        total=total+load8(advances+i)*size+tracking*46;
+        s=s+1;
+    }
+    return total/46-tracking;
+}
+fn label(x,y,s,size,face,tracking,col) {
+    let offset=0;
+    while load8(s) {
+        let i=load8(s)-32+face*96;
+        let u=i%16*64;let v=i/16*64;
+        let x0=x+(offset-4*size)/46;let y0=y-size*48/46;
+        let x1=x+(offset+60*size)/46;let y1=y+size*16/46;
+        vertex(x0,y0,u,v,col);vertex(x1,y0,u+64,v,col);vertex(x1,y1,u+64,v+64,col);
+        vertex(x0,y0,u,v,col);vertex(x1,y1,u+64,v+64,col);vertex(x0,y1,u,v+64,col);
+        offset=offset+load8(advances+i)*size+tracking*46;s=s+1;
+    }
+    return x+offset/46;
+}
+fn center(x,y,s,size,face,tracking,col) {
+    return label(x-measure(s,size,face,tracking)/2,y,s,size,face,tracking,col);
+}
+fn flourish(x,y,r) {
+    rect(x-r,y,r-14,1,gold);rect(x+14,y,r-14,1,gold);
+    gem(x,y,5,8,gold);gem(x-r,y,3,3,gold);gem(x+r,y,3,3,gold);
+}
+fn right_label(x,y,s,size,col) {label(x-measure(s,size,0,0),y,s,size,0,0,col);}
+fn gradient(x,y,w,h,c,d) {
+    vertex(x,y,-1,0,c);vertex(x+w,y,-1,0,d);vertex(x,y+h,-1,0,c);
+    vertex(x+w,y,-1,0,d);vertex(x+w,y+h,-1,0,d);vertex(x,y+h,-1,0,c);
+}
+fn icon_color(k) {
+    if k==CAST_FLAME || k==METHUSELAH || k==BOMB {return 0xffff9054;}
+    if k==WARD || k==FROST || k==KATANA || k==ARC {return cyan;}
+    if k==BLINK || k==GRAVITY || k==VEIL || k==STAFF {return 0xffc399ff;}
+    if k==LASSO || k==FLIGHT || k==BUILD_TOOL {return 0xff77eeca;}
+    return gold;
+}
+fn rune(x,y,k,c) {
+    if k==CAST_FLAME {
+        triangle(x-11,y+3,x+4,y-15,x+2,y+12,c);
+        triangle(x+10,y-5,x+11,y+5,x-3,y+12,c);
+        triangle(x-10,y+5,x-7,y-7,x+2,y+12,c);
+        gem(x,y+6,4,7,0xffffefae);
+    }else if k==WARD {
+        triangle(x-11,y-7,x+11,y-7,x,y-13,c);
+        rect(x-10,y-7,20,10,c);triangle(x-10,y+3,x+10,y+3,x,y+13,c);
+        gem(x,y,5,9,plum);gem(x,y,2,5,c);
+    }else if k==BLINK {
+        let i= -1;
+        while i<=1 {
+            let b=x+5*i;
+            triangle(b-6,y-11,b+6,y,b-1,y,c);
+            triangle(b-6,y+11,b+6,y,b-1,y,c);i=i+2;
+        }
+    }else if k==FLIGHT {
+        triangle(x-14,y-10,x-2,y+2,x-1,y+13,c);
+        triangle(x+14,y-10,x+2,y+2,x+1,y+13,c);
+        gem(x,y-5,3,7,c);
+    }else if k==FROST {
+        gem(x,y,3,14,c);gem(x,y,14,3,c);
+        triangle(x-10,y-10,x+10,y+10,x+4,y,c);
+        triangle(x+10,y-10,x-10,y+10,x-4,y,c);
+    }else if k==GRAVITY || k==VEIL || k==LASSO {
+        gem(x,y,14,10,c);gem(x,y,10,7,plum);
+        if k==VEIL {gem(x,y,3,6,c);}
+        if k==GRAVITY {gem(x,y-9,3,5,c);gem(x,y+9,3,5,c);gem(x,y,5,4,c);}
+        if k==LASSO {triangle(x-12,y+14,x,y+5,x-3,y+5,c);}
+    }else if k==STAFF || k==METHUSELAH || k==KATANA || k==SPEAR {
+        triangle(x-11,y+12,x+5,y-7,x+8,y-5,c);
+        triangle(x-6,y+1,x+1,y+8,x-9,y+1,c);
+        if k==STAFF {gem(x+6,y-7,7,8,c);gem(x+6,y-7,3,4,ivory);}
+        else {triangle(x-6,y+3,x+12,y-13,x+5,y-2,c);}
+    }else if k==PULSE || k==ARC || k==REPLAY || k==GRAV_GUN {
+        rect(x-12,y-6,17,9,c);rect(x+5,y-5,9,4,c);
+        triangle(x-12,y+11,x-9,y+2,x-3,y+2,c);
+        rect(x,y+1,4,6,c);rect(x-9,y-9,7,3,c);
+    }else if k {gem(x,y,10,12,c);gem(x,y,5,7,plum);}
+    else {rect(x-5,y,10,1,muted);rect(x,y-5,1,10,muted);}
+}
+fn slot_ui(p,x,y,n) {
+    let s=bag(p,n);let k=load64(s);let c=icon_color(k);
+    let bg=0xe019142d;let fg=pale;
+    if !k {bg=0x9a171024;fg=muted;}
+    if n==load64(p+ACTIVE) {
+        y=y-6;rect(x-2,y-2,68,67,gold);bg=0xff36213a;
+        triangle(x+24,y-6,x+40,y-6,x+32,y-12,gold);
+    }
+    rect(x,y,64,63,bg);
+    if k {rect(x,y+60,64,3,c);}
+    label(x+5,y+15,digits(n%10,1),12,0,0,muted);
+    rune(x+33,y+24,k,c);
+    if k {
+        let title=name_of(k);let size=12;
+        if measure(title,size,0,0)>60 {size=9;}
+        center(x+32,y+52,title,size,0,0,fg);
+    }
+    if load64(s+LOCKED) {
+        rect(x+52,y+10,8,7,gold);rect(x+54,y+6,4,4,gold);
+    }
+    let cd=as_max(load64(s+WAIT),load64(s+LOADING));
+    if cd>0 {
+        rect(x+2,y+2,60,55,0x96140f25);
+        if cd>=15 {center(x+32,y+33,digits((cd+59)/60,1),18,0,0,ivory);}
+        rect(x,y+60,64*as_min(1+cd,75)/75,3,ivory);
+    }
+}
+fn hint(k) {
+    if k==CAST_FLAME {return "Fireball  /  Flame jet";}
+    if k==WARD {return "Front  /  All sides";}
+    if k==BLINK {return "Blink within sight";}
+    if k==FLIGHT {return "Fly  /  Descend";}
+    if k==FROST {return "Freeze  /  Melt";}
+    if k==VEIL {return "Hold to vanish";}
+    if k==GRAVITY || k==GRAV_GUN {return "Grab  /  Throw  /  Lift";}
+    if k==LASSO {return "Reel  /  Slack  /  Bind";}
+    if k==STAFF {return "Stun  /  Block  /  Disarm";}
+    if k==KATANA {return "Slash  /  Block  /  Heavy";}
+    if k==PULSE {return "Rapid fire  /  Grenade";}
+    if k==REPLAY {return "Mark  /  Replay";}
+    if k==ARC {return "Charge to detonate";}
+    if k==METHUSELAH {return "Slash  /  Sea of flames";}
+    if k==SPEAR {return "Thrust";}
+    if k==BOW {return "Hold and release";}
+    if k==BOMB {return "Throw";}
+    if k==BUILD_TOOL {return "Place  /  Erase  /  Cycle";}
+    return "";
+}
+fn material_name(k) {
+    if k==WOOD {return "Wood";}
+    if k==ROCK {return "Stone";}
+    if k==ICE {return "Ice";}
+    return "Water";
+}
+fn skill_help(p) {
+    let y=sh-82;let k=ability(p);let s=hand(p);
+    gradient(0,y-18,sw/2-350,100,0xd90d0b1c,0x86100e1d);
+    let right=label(26,y+11,name_of(k),20,1,1,ivory);
+    if capacity(k) {
+        if load64(s+LOADING) {label(right+13,y+10,"RELOADING",11,0,0,gold);}
+        else {
+            right=label(right+13,y+11,digits(load64(s+AMMO),1),17,0,0,gold);
+            right=label(right+3,y+10,"/",13,0,0,muted);
+            label(right+3,y+10,digits(capacity(k),1),13,0,0,muted);
+        }
+    }else if k==BUILD_TOOL {label(right+8,y+10,material_name(load64(p+BLOCK_TYPE)),14,0,1,cyan);}
+    else if k==METHUSELAH && load64(s+POWER_CD) {
+        label(right+12,y+11,digits((load64(s+POWER_CD)+59)/60,1),16,0,0,red);
+    }
+    label(27,y+37,hint(k),13,0,0,ivory);
+    let binding="LMB   /   RMB";
+    if k==LASSO || k==GRAVITY || k==GRAV_GUN || k==KATANA || k==STAFF || k==BUILD_TOOL {
+        binding="LMB   /   RMB   /   MMB";
+    }
+    if k==BLINK || k==VEIL || k==ARC || k==BOMB || k==SPEAR || k==BOW {binding="LMB";}
+    label(27,y+60,binding,11,0,1,muted);
+    gradient(sw/2+350,y-18,sw/2-350,100,0x86100e1d,0xd90d0b1c);
+    let x=sw-191;
+    right=label(x,y+10,"Q",14,0,0,gold);
+    label(x+26,y+10,"Parry",14,0,0,pale);
+    let c=cyan;
+    if parry_cooldown(p) {c=muted;}
+    rect(x+90,y+3,75,5,0xff433453);rect(x+90,y+3,75*(34-parry_cooldown(p))/34,5,c);
+    label(x,y+34,"F",14,0,0,gold);label(x+26,y+34,"Dash",14,0,0,pale);
+    rect(x+90,y+27,75,5,0xff433453);rect(x+90,y+27,75-load64(p+DASH_CD),5,cyan);
+    label(x,y+59,"TAB",11,0,0,gold);label(x+39,y+59,"Controls",12,0,0,muted);
+}
+fn meter(x,y,w,n,cap,c) {
+    rect(x,y,w,8,0xff443351);rect(x,y,w*n/cap,8,c);
+    let i=1;while i<5 {rect(x+w*i/5,y,2,8,0x850d0a1c);i=i+1;}
+}
+fn vitals(p) {
+    gradient(0,14,332,83,0xeb100d21,0x98150e29);
+    let h=health(p);let m=mana(p);
+    gem(46,55,24,29,gold);gem(46,55,22,27,plum);
+    gem(46,55,13,16,icon_color(ability(p)));gem(46,55,5,10,ivory);
+    meter(86,37,177,h,load64(p+MAX_HP),0xffef546c);meter(86,64,177,m,10000,0xff45c9ff);
+    right_label(309,47,digits(h,1),17,ivory);
+    right_label(309,74,digits(m/100,1),17,cyan);
+    gradient(0,97,332,28,0xb1100d21,0x30100d21);
+    label(25,116,"X",13,0,0,gold);label(46,116,"Flask",13,0,0,ivory);
+    label(94,116,digits(load64(p+BOTTLES),1),13,0,0,cyan);
+    let at=126;
+    if load64(p+HELMET) {at=label(at,116,"Helm",12,0,0,gold)+9;}
+    if load64(p+ROBE) {at=label(at,116,name_of(load64(p+ROBE)),12,0,0,gold)+9;}
+    if load64(p+MANA_BOOST) {label(at,116,"Tonic",12,0,0,cyan);}
+}
+fn compass_dot(x,y,dx,dz,c) {
+    let sn=render__sin(load64(observed+YAW));let cs=render__cos(load64(observed+YAW));
+    let scale=as_max(26000,render_root(dist2(dx,dz)));
+    let u=x+(dx*cs+dz*sn)*51/scale/1000000;
+    let v=y+(dz*cs-dx*sn)*51/scale/1000000;
+    gem(u,v,4,5,c);
+}
+fn radar(x,y) {
+    let i=0;
+    while i<40 {
+        let a=i*9000;
+        let u=render__sin(a);let v=render__cos(a);
+        let b=render__sin(a+9000);let c=render__cos(a+9000);
+        triangle(x,y,x+u*58/1000000,y-v*58/1000000,x+b*58/1000000,y-c*58/1000000,0xc7100d24);
+        gem(x+u*58/1000000,y-v*58/1000000,1+i%2,1+i%2,0xdfedcc90);
+        i=i+1;
+    }
+    triangle(x,y,x-30,y-47,x+30,y-47,0x3046cdfc);
+    i=0;
+    while i<max_fighters {
+        let q=actor(i);
+        if q!=observed && living(q) && !load64(q+HIDDEN) {
+            let c=red;
+            if !hostile(q,observed) {c=cyan;}
+            compass_dot(x,y,game_x(q)-game_x(observed),game_z(q)-game_z(observed),c);
+        }
+        i=i+1;
+    }
+    if rules==CAMPAIGN && chapter==2 {
+        let z= -4000;if gate_open() {z= -14500;}
+        compass_dot(x,y,-game_x(observed),z-game_z(observed),gold);
+    }
+    if rules==ESCAPE {compass_dot(x,y,rune_x(mission)-game_x(observed),rune_z(mission)-game_z(observed),gold);}
+    if rules==ROYALE {compass_dot(x,y,-game_x(observed),-game_z(observed),gold);}
+    triangle(x,y-7,x-5,y+5,x+5,y+5,ivory);
+}
+fn timer(x,y,t) {
+    t=(t+59)/60;
+    let u=label(x-20,y,digits(t/60,1),13,0,0,gold);
+    label(label(u,y,":",13,0,0,gold),y,digits(t%60,2),13,0,0,gold);
+}
+fn scoreboard(x) {
+    panel(x-148,14,296,62,ink);rect(x-139,14,278,2,gold);
+    center(x,41,mode_name(rules),19,1,2,ivory);
+    if rules==DUEL {
+        let a=score_a;let b=score_b;
+        if local_id {a=score_b;b=score_a;}
+        center(x-100,48,digits(a,1),28,1,0,cyan);
+        center(x+100,48,digits(b,1),28,1,0,red);
+        center(x-100,66,"YOU",10,0,1,muted);
+        if humans==2 {center(x+100,66,"RIVAL",10,0,1,muted);}
+        else {center(x+100,66,"BOT",10,0,1,muted);}
+        timer(x+2,63,5400-round_tick);
+        let i=0;
+        while i<duel_score() {
+            let ca=0xff4a4866;let cb=ca;
+            if a>i {ca=cyan;}
+            if b>i {cb=red;}
+            gem(x-39-i*12,59,4,5,ca);gem(x+39+i*12,59,4,5,cb);i=i+1;
+        }
+    }else if rules==SURVIVAL {
+        let end=label(x-89,63,"WAVE",12,0,1,muted);
+        label(end+7,63,digits(wave,1),14,0,0,gold);
+        end=label(x+7,63,digits(quota-spawned+alive,1),14,0,0,gold);
+        label(end+6,63,"LEFT",12,0,1,muted);
+    }else if rules==ESCAPE {
+        if mission==3 {label(x-86,63,"EXTRACT",12,0,1,cyan);}
+        else {label(x-86,63,"RUNE",12,0,1,muted);label(x-25,63,digits(mission+1,1),14,0,0,cyan);}
+        timer(x+60,63,10800-tick);rect(x-136,72,272*capture_ticks/goal_ticks(),4,cyan);
+    }else if rules==ROYALE {
+        let end=label(x-80,63,digits(alive,1),14,0,0,gold);
+        label(end+6,63,"ALIVE",12,0,1,muted);
+        end=label(x+21,63,digits(ring/1000,1),14,0,0,gold);
+        label(end+3,63,"m",12,0,0,muted);
+    }else if rules==MOBA {lane_status();}
+    else if rules==CAMPAIGN {
+        let name="I    THE SOUTH GATE";
+        if chapter==2 {name="II    ICE LOCKS";}
+        if chapter==3 {name="III    THE REGENT";}
+        center(x,63,name,12,0,1,gold);
+    }else {center(x,63,"0   /   BUILD TOOL",12,0,1,cyan);}
+}
+fn aim_hud(p) {
+    let i=0;
+    while i<max_fighters {
+        let q=actor(i);
+        if living(q) && p!=q && !load64(q+HIDDEN) && range2(p,q)<34000*34000 &&
+            project(game_x(q),eye(q)+940,game_z(q),sw,sh) &&
+            projected_depth>1100 && projected_y>100 && see(p,q) {
+            let x=projected_x;let y=projected_y;let col=red;
+            if !hostile(p,q) {col=cyan;}
+            let w=as_clamp(890000/projected_depth,38,77);
+            let maxhp=load64(q+MAX_HP);
+            let far=rules==MOBA && projected_depth>14500 && species(q)==WIZARD;
+            if far {gem(x,y,4,5,col);}
+            else if species(q)!=CREEP || projected_depth<8500 {
+                rect(x-w/2-2,y-2,w+4,8,ink);
+                rect(x-w/2,y,w*health(q)/maxhp,4,col);
+            }
+            if stunned(q) {center(x,y-8,"STUN",11,0,1,gold);}
+        }
+        i=i+1;
+    }
+    if !project(cursor_x,cursor_y,cursor_z,sw,sh) {return 0;}
+    let x=projected_x;let y=projected_y;let color=ivory;
+    let hit=load64(p+HIT);
+    if hit {color=0xff77ffe5;}
+    let gap=7;
+    gem(x,y,3,3,ink);gem(x,y,2,2,color);
+    i= -1;
+    while i<=1 {
+        rect(x+i*(gap+4)-4,y-2,9,4,ink);rect(x-2,y+i*(gap+4)-4,4,9,ink);
+        rect(x+i*(gap+4)-3,y-1,7,2,color);rect(x-1,y+i*(gap+4)-3,2,7,color);
+        if hit {gem(x+i*12,y+12,3,3,color);gem(x+i*12,y-12,3,3,color);}
+        i=i+2;
+    }
+    if load64(p+CHARGE) {rect(x-30,y+22,60,3,plum);rect(x-30,y+22,load64(p+CHARGE),3,gold);}
+}
+fn toast(y,text,color) {
+    let w=measure(text,14,0,1)+48;
+    panel((sw-w)/2,y-22,w,32,ink);center(sw/2,y,text,14,0,1,color);
+}
+fn status() {
+    let p=observed;let x=sw/2;let hurt=load64(p+HURT);
+    if hurt {
+        let i=0;
+        while i<16 {
+            let c=0x00ff3020|((16-i)*hurt/2<<24);
+            rect(0,i*3,sw,3,c);rect(0,sh-i*3-3,sw,3,c);
+            rect(i*3,0,3,sh,c);rect(sw-i*3-3,0,3,sh,c);
+            i=i+1;
+        }
+    }
+    aim_hud(p);scoreboard(x);vitals(p);radar(sw-91,87);
+    let i=1;
+    while i<=10 {slot_ui(p,x-339+(i-1)*68,sh-78,i);i=i+1;}
+    skill_help(p);
+    let d=closest_pickup(p);
+    if d {
+        panel(x-111,sh-143,222,34,ink);
+        label(x-84,sh-121,"E",14,0,0,gold);center(x+12,sh-121,name_of(load64(d)),15,0,1,ivory);
+    }
+    if load64(p+TOAST) {toast(sh-165,load64(p+MESSAGE),gold);}
+    if stunned(p) {toast(117,"STUNNED",red);}
+    else if load64(p+HIDDEN) {toast(117,"INVISIBLE",cyan);}
+    else if parrying(p) {toast(117,"PARRY",gold);}
+    else if guarding(p)==1 {toast(117,"FRONT GUARD",cyan);}
+    else if guarding(p)==2 {toast(117,"ALL SIDES",cyan);}
+    else if rules==ROYALE && dist2(game_x(p),game_z(p))>=ring*ring {toast(117,"LAVA   /   MOVE INWARD",red);}
+    else if rules==ESCAPE {
+        if mission==0 {toast(117,"Charge the rune inside the circle",gold);}
+        if mission==1 {
+            if remaining_seals() {toast(117,"Break both ice seals at the rune",gold);}
+            else {toast(117,"Return to the rune",gold);}
+        }
+        if mission==2 {
+            if banished<5 {toast(117,"Defeat five zombies near the rune",gold);}
+            else {toast(117,"Return to the rune",gold);}
+        }
+        if mission==3 {toast(117,"Hold the extraction gate",gold);}
+    }
+    else if rules==CAMPAIGN {
+        if chapter==1 {toast(117,"Defend the south gate",gold);}
+        if chapter==2 && !gate_open() {toast(117,"Shatter the two marked blocks of ice",gold);}
+        if chapter==2 && gate_open() {toast(117,"Reach the northern beacon",cyan);}
+        if chapter==3 {toast(117,"Defeat the Ember Regent",gold);}
+    }
+    if !living(self()) && !round_wait {toast(154,"SPECTATING",muted);}
+    if intermission {toast(154,"WAVE CLEARED",gold);}
+    if round_wait {
+        panel(x-188,sh/2-55,376,110,ink);
+        let text="ROUND LOST";
+        if winner==team(self()) {text="ROUND WON";}
+        if winner== -1 {text="DRAW";}
+        center(x,sh/2-2,text,31,1,2,ivory);
+        center(x,sh/2+27,"Next round",15,0,1,gold);
+    }
+}
+fn description(id) {
+    if id==DUEL {return "First to three wins";}
+    if id==SURVIVAL {return "Endless waves";}
+    if id==SANDBOX {return "Build and experiment";}
+    if id==ROYALE {return "Last wizard standing";}
+    if id==CAMPAIGN {return "Three encounters";}
+    if id==MOBA {return "One lane, two teams";}
+    return "Capture and escape";
+}
+fn build_description(id) {
+    if id==0 {return "Frost, Gravity, Pulse and Katana";}
+    if id==1 {return "Flight, Veil, Arc and Katana";}
+    return "Lasso, Gravity, Replay and Methuselah";
+}
+fn menu_left() {return as_max(54,sw/2-553);}
+fn menu_top() {return (sh-720)/2;}
+fn hover(x,y,w,h) {return hover_x>=x && hover_x<x+w && hover_y>=y && hover_y<y+h;}
+fn main_menu() {
+    let x=menu_left();let y=menu_top();
+    rect(0,0,x+374,sh,0xf1100e22);
+    gradient(x+374,0,as_max(171,sw/2-x-28),sh,0xf1100e22,0x00100e22);
+    gradient(x+120,0,372,sh,0x00221641,0x22221641);
+    label(x,y+100,"WizardWars",62,1,0,ivory);
+    flourish(x+207,y+127,200);
+    let first=0;let count=5;
+    if rules>=CAMPAIGN {
+        first=CAMPAIGN;count=2;
+        label(x,y+173,"EXPERIMENTAL",13,0,2,gold);
+        right_label(x+411,y+173,"V   Main modes",13,pale);
+        if rules==CAMPAIGN {
+            label(x+12,y+337,"The Ember Regent",21,1,0,ivory);
+            label(x+12,y+372,"Defend the gate, break through the ice and",14,0,0,muted);
+            label(x+12,y+397,"face the Regent alone or with a friend.",14,0,0,muted);
+        }else {
+            label(x+12,y+337,"Destroy the rival core",21,1,0,ivory);
+            label(x+12,y+372,"Take down the tower first. Earn gold near",14,0,0,muted);
+            label(x+12,y+397,"fallen creeps and press B for the shop.",14,0,0,muted);
+        }
+    }else {
+        label(x,y+173,"GAME MODE",13,0,3,gold);
+        right_label(x+411,y+173,"V   More modes",13,pale);
+    }
+    let i=0;
+    while i<count {
+        let yy=y+192+i*48;let c=ivory;
+        if rules==first+i {
+            panel(x-7,yy,434,43,0xff493657);
+            gem(x+14,yy+22,6,8,gold);c=gold;
+        }else if hover(x,yy,420,43) {panel(x-7,yy,434,43,0xff302642);}
+        else {gem(x+14,yy+22,3,4,0xff7c718a);}
+        label(x+35,yy+28,mode_name(first+i),16,1,1,c);
+        right_label(x+405,yy+27,description(first+i),13,muted);
+        i=i+1;
+    }
+    label(x,y+475,"SPELL BUILD",13,0,3,gold);
+    i=0;
+    while i<3 {
+        let xx=x+i*143;let c=0xe630253f;
+        if hover(xx,y+495,133,44) {c=0xff483053;}
+        if i==build {c=0xff493657;}
+        rect(xx,y+495,133,44,c);
+        if i==build {rect(xx,y+536,133,3,gold);}
+        center(xx+66,y+522,build_name(i),14,0,1,ivory);
+        i=i+1;
+    }
+    label(x,y+568,build_description(build),14,0,0,pale);
+    let color=gold;
+    if hover(x,y+597,200,52) {color=ivory;}
+    panel(x-5,y+597,207,52,color);
+    center(x+98,y+629,"ENTER   Play",16,0,1,plum);
+    let i2=0;
+    while i2<2 {
+        let left=x+211+i2*109;let bg=0xff493657;
+        if hover(left,y+597,99,52) {bg=0xff63456d;}
+        panel(left,y+597,99,52,bg);
+        let text="H  Host";if i2 {text="J  Join";}
+        center(left+49,y+629,text,14,0,0,ivory);
+        i2=i2+1;
+    }
+    center(x+210,y+684,"Arrows   Select       Tab   Build       Esc   Quit",13,0,0,muted);
+}
+fn lobby_ui() {
+    let x=sw/2;let y=sh/2;
+    rect(0,0,sw,sh,0x82110d22);panel(x-322,y-200,644,400,0xf70e0b20);
+    let title="HOST ON LAN";
+    if lobby==2 {title="JOIN ON LAN";}
+    if lobby==3 {title="WAITING FOR RIVAL";}
+    center(x,y-142,title,29,1,3,ivory);flourish(x,y-118,180);
+    let instruction="Type this computer's LAN IPv4 address";
+    if lobby==2 {instruction="Type the host's LAN IPv4 address";}
+    if lobby==3 {instruction="Give this address to the other player";}
+    center(x,y-78,instruction,16,0,0,pale);
+    rect(x-186,y-56,372,59,0xff29203b);rect(x-186,y,372,3,gold);
+    let ip=lobby_ip;let color=ivory;
+    if !load8(ip) {color=muted;ip="127.0.0.1";}
+    center(x,y-18,ip,24,0,2,color);
+    if lobby_error {center(x,y+38,lobby_error,15,0,0,red);}
+    else if lobby==3 {center(x,y+38,mode_name(rules),15,0,2,cyan);}
+    else {center(x,y+36,"Leave blank to play on this computer",13,0,0,muted);}
+    if lobby==3 {
+        center(x,y+89,"Listening on TCP port 42420",16,0,0,ivory);
+        center(x,y+117,"The match starts when the other player joins",13,0,0,muted);
+    }else {
+        let prompt="ENTER   /   HOST";
+        if lobby==2 {prompt="ENTER   /   JOIN";}
+        panel(x-185,y+72,370,50,gold);
+        center(x,y+102,prompt,15,0,2,plum);
+    }
+    center(x,y+164,"ESC   /   BACK",14,0,1,muted);
+}
+fn guide_row(x,y,key,action) {
+    label(x,y,key,13,0,1,gold);label(x+111,y,action,14,0,0,ivory);
+}
+fn controls() {
+    let x=sw/2;let y=sh/2;
+    rect(0,0,sw,sh,0x48120323);
+    panel(x-392,y-224,784,448,0xf1100d22);
+    let title="CONTROLS";if mode==PAUSE {title="PAUSED";}
+    center(x,y-164,title,38,1,3,ivory);flourish(x,y-138,210);
+    let a=x-338;let b=x+5;
+    guide_row(a,y-94,"WASD","Move");guide_row(b,y-94,"MOUSE","Aim");
+    guide_row(a,y-62,"SHIFT","Sprint");guide_row(b,y-62,"1 - 0","Select slot");
+    guide_row(a,y-30,"SPACE","Jump");guide_row(b,y-30,"L / R / MID","Primary, secondary, third");
+    guide_row(a,y+2,"CTRL / Z","Crouch, toggle prone");guide_row(b,y+2,"Q","Time a parry or hold guard");
+    guide_row(a,y+34,"F","Dash");guide_row(b,y+34,"E / G","Take, drop");
+    guide_row(a,y+66,"X","Drink mana flask");guide_row(b,y+66,"L / R","Lock item, reload");
+    if mode==PAUSE {
+        panel(x-144,y+107,288,46,gold);center(x,y+136,"ENTER   /   RESUME",15,0,2,plum);
+        center(x,y+190,"M   Main menu        Esc   Quit",14,0,1,muted);
+    }else {
+        center(x,y+128,"Press Q just before impact to reflect a spell toward your aim.",15,0,0,gold);
+        center(x,y+176,"Release Tab to close",13,0,1,muted);
+    }
+}
+fn outcome() {
+    let x=sw/2;let y=sh/2;let title="DEFEAT";
+    if result==team(self()) {title="VICTORY";}
+    if rules==ESCAPE && result==1 {title="ESCAPED";}
+    if rules==MOBA && result== -1 {title="DRAW";}
+    if rules==CAMPAIGN && result==1 {title="REGENT FALLEN";}
+    if net_error {title="DISCONNECTED";}
+    rect(0,0,sw,sh,0x68100323);panel(x-313,y-166,626,332,0xe2100d22);
+    center(x,y-111,mode_name(rules),16,0,3,gold);
+    center(x,y-46,title,46,1,3,ivory);flourish(x,y-18,188);
+    if net_error {center(x,y+24,net_error,16,0,1,muted);}
+    else if rules==DUEL {
+        let a=score_a;let b=score_b;
+        if local_id {a=score_b;b=score_a;}
+        center(x-43,y+30,digits(a,1),29,1,0,cyan);center(x,y+28,"/",24,0,0,muted);
+        center(x+43,y+30,digits(b,1),29,1,0,red);
+    }else {
+        let n=label(x-67,y+26,"DEFEATED",15,0,2,muted);
+        label(n+12,y+29,digits(load64(self()+KILLS),1),21,1,0,gold);
+    }
+    let prompt="ENTER   /   RETRY";
+    if humans==2 {prompt="ENTER   /   MENU";}
+    panel(x-135,y+63,270,45,gold);center(x,y+92,prompt,15,0,2,plum);
+    center(x,y+140,"M   Main menu        Esc   Quit",14,0,1,muted);
+}
+fn hud_scale() {sh=as_max(720,1160*height/width);sw=sh*width/height;}
+fn draw_hud() {
+    hud_count=0;hud_scale();
+    if overview {
+        panel(sw/2-130,10,260,40,ink);
+        center(sw/2,36,"ARENA MAP",19,1,3,gold);
+        panel(sw/2-110,sh-47,220,38,ink);
+        label(sw/2-84,sh-23,"SEED",13,0,2,muted);
+        label(sw/2-16,sh-23,digits(seed,1),15,0,1,gold);
+    }else if mode==MENU {main_menu();if lobby {lobby_ui();}}
+    else if mode==PLAY && !holding_help {status();if market_open {store_ui();}}
+    else if mode==LOST {outcome();}
+    else {controls();}
+    render_float(hud_size,sw,1);render_float(hud_size+4,sh,1);
+    require(render_mesh_upload(hud_mesh,hud_buffer,hud_count,0x88e0) &&
+        render_texture(hud_material,1,"sw_r4000",0,0x0de1,hud_texture) &&
+        render_block(hud_material,1,"sw_block5",5,hud_size,16) &&
+        render_mesh_draw(hud_mesh,hud_material,1,0,hud_count),"HUD");
+}
+fn lane_status() {
+    let p=self();
+    gradient(0,128,337,60,0xe90d1020,0x65100a1f);
+    label(26,151,"LV",13,0,1,gold);label(53,151,digits(load64(p+LEVEL),1),16,0,1,ivory);
+    let at=label(88,151,digits(load64(p+GOLD),1),16,0,0,gold);
+    label(at+5,151,"gold",13,0,0,ivory);
+    meter(27,165,148,load64(p+XP),100,0xffac86f4);
+    label(201,151,"B   Shop",14,0,0,ivory);
+    if load64(p+POINTS) {
+        label(201,174,digits(load64(p+POINTS),1),13,0,0,cyan);
+        label(218,174,"unspent",12,0,0,cyan);
+    }
+    let i=1;
+    while i<=2 {
+        let q=tower(i);let text="TOWER";
+        if !living(q) {q=nexus(i);text="CORE";}
+        let c=cyan;let x=sw/2-99;
+        if i==2 {c=red;x=sw/2+99;}
+        center(x,34,text,11,0,1,c);
+        center(x,60,digits(health(q),1),19,0,0,ivory);
+        i=i+1;
+    }
+    timer(sw/2+2,63,10800-tick);
+    if !living(p) {
+        panel(sw/2-105,171,210,40,ink);
+        label(sw/2-76,198,"RESPAWN",16,1,1,ivory);
+        label(sw/2+50,198,digits((actor_respawn(seat(p))+59)/60,1),20,0,0,gold);
+    }
+}
+fn store_ui() {
+    let p=self();let x=sw/2;let y=sh/2;
+    panel(x-360,y-204,720,408,0xf5100d22);
+    center(x,y-151,"NEXUS MARKET",29,1,2,ivory);flourish(x,y-128,242);
+    let a=x-306;let b=x+18;
+    label(a,y-94,"SPELLS",14,0,2,gold);label(a+119,y-94,digits(load64(p+POINTS),1),15,0,1,cyan);
+    label(a+142,y-94,"points",13,0,0,muted);
+    label(b,y-94,"ITEMS",14,0,2,gold);
+    right_label(b+209,y-94,digits(load64(p+GOLD),1),15,gold);label(b+216,y-94,"gold",13,0,0,muted);
+    let i=1;
+    while i<=5 {
+        let top=y-51+(i-1)*35;let n=i+5;let c=gold;
+        if price(n)>load64(p+GOLD) {c=muted;}
+        gem(a+6,top-5,13,14,0xff483652);center(a+6,top,digits(i,1),14,0,0,ivory);
+        label(a+37,top,name_of(load64(bag(p,i))),15,0,0,pale);
+        let j=0;
+        while j<3 {
+            let on=0xff4a3e68;
+            if j<skill_rank(p,i) {on=cyan;}
+            gem(a+188+j*20,top-5,6,9,on);j=j+1;
+        }
+        gem(b+6,top-5,13,14,0xff483652);center(b+6,top,digits(n%10,1),14,0,0,ivory);
+        label(b+37,top,name_of(wares(n)),15,0,0,pale);right_label(b+246,top,digits(price(n),1),16,c);
+        i=i+1;
+    }
+    center(x,y+142,"1 - 5   Upgrade a spell       6 - 0   Buy an item",14,0,1,gold);
+    center(x,y+173,"The match continues. Press B to close.",13,0,0,muted);
+    if load64(p+TOAST) {toast(y+242,load64(p+MESSAGE),gold);}
+}

@@ -1,0 +1,128 @@
+// One input per wizard per 60 Hz tick. The second mailbox holds an instant
+// attack until all wizards have had the chance to move or raise a shield.
+// No wall-clock time, per-thread scheduling or viewer identity enters a turn.
+state {
+    sandbox: bool = false
+    royale: bool = false
+    lane: bool = false
+
+    wizard: i32 = 0
+    troll: i32 = 0
+    spider: i32 = 0
+    zombie: i32 = 0
+    core: i32 = 0
+    tower: i32 = 0
+    creep: i32 = 0
+}
+
+// Bind the same identifiers used by the level, models and mod hooks.
+fn actor_roles(wizard: i32, troll: i32, spider: i32, zombie: i32, core: i32, tower: i32, creep: i32) -> i32 {
+    state.wizard = wizard
+    state.troll = troll
+    state.spider = spider
+    state.zombie = zombie
+    state.core = core
+    state.tower = tower
+    state.creep = creep
+    return actor_capacity()
+}
+
+extern fn host_begin(id: i32) -> bool
+extern fn host_look(id: i32, buttons: i32, yaw: i32, pitch: i32) -> i32
+extern fn host_action(id: i32, held: i32, pressed: i32, slot: i32) -> i32
+extern fn host_strike(id: i32, strike: i32) -> i32
+extern fn host_lane_spawn() -> i32
+extern fn host_respawn(id: i32) -> i32
+extern fn host_fort(id: i32) -> bool
+extern fn host_creep(id: i32) -> bool
+extern fn wave_routes() -> i32
+extern fn host_chase(id: i32) -> i32
+
+// Local controls and the LAN decoder accept exactly the same messages.
+message input(held: i32, pressed: i32, yaw: i32, pitch: i32, slot: i32)
+
+fn actor_valid_input(held: i32, pressed: i32, yaw: i32, pitch: i32, slot: i32) -> bool {
+    if held < 0 or held >= 1048576 or pressed < 0 or pressed >= 1048576 { return false }
+    if yaw < -360000 or yaw > 360000 or pitch < -180000 or pitch > 180000 { return false }
+    return (slot >= 0 and slot <= 12) or (state.lane and slot >= 21 and slot <= 30)
+}
+fn actor_send_input(address: i32, held: i32, pressed: i32, yaw: i32, pitch: i32, slot: i32) -> bool {
+    if not actor_accepts(address) { return false }
+    let fighter = Fighter[address % actor_capacity()]
+    if fighter.kind != state.wizard or not actor_valid_input(held, pressed, yaw, pitch, slot) { return false }
+    return send fighter.input(held, pressed, yaw, pitch, slot)
+}
+fn actor_take_input(id: i32, human: bool) -> bool {
+    return ask Fighter[id].take_input(human)
+}
+
+// An attack occupies its own inbox. This lets a strike committed before a
+// same-tick knockout land after every fighter has had a chance to block.
+actor Strike[72] inbox 1 {
+    state { pub kind: i32 }
+
+    message commit(value: i32) -> bool
+    on commit(value) {
+        if not send self.resolve() { return false }
+        kind = value
+        return true
+    }
+
+    message resolve()
+    on resolve {
+        let attack = kind
+        kind = 0
+        host_strike(id, attack)
+    }
+}
+
+fn actor_send_strike(address: i32, strike: i32) -> bool {
+    if not actor_accepts(address) or strike < 1 or strike > 2 { return false }
+    let id = address % actor_capacity()
+    return Fighter[id].kind == state.wizard and ask Strike[id].commit(strike)
+}
+fn actor_strike(id: i32) -> i32 { return Strike[id].kind }
+fn actors_resolve() -> i32 {
+    let count = 0
+    for id in 0..72 {
+        if pending(Strike[id]) != 0 { count += deliver(Strike[id]) }
+    }
+    return count
+}
+
+fn actors_tick(players: i32, clock: i32, waves: bool) -> bool {
+    let lane = state.lane
+    for id in 0..72 {
+        if Fighter[id].hp > 0 {
+            let boosted = host_begin(id)
+            actor_begin(id, boosted)
+        }
+    }
+    for id in 0..2 {
+        if id < players and (Fighter[id].hp > 0 or pending(Fighter[id]) != 0) {
+            if not actor_take_input(id, true) { return false }
+        }
+    }
+    if lane { host_lane_spawn() }
+    for id in 0..72 {
+        if lane and id < 10 and Fighter[id].hp == 0 {
+            if ask Fighter[id].await_respawn() { host_respawn(id) }
+        } else if id >= players and Fighter[id].hp > 0 and Fighter[id].kind == state.wizard {
+            if lane {
+                if not ask Brain[id].lane_turn() { return false }
+            } else if not ask Brain[id].wizard_turn(clock, state.royale) { return false }
+            if not actor_take_input(id, false) { return false }
+        }
+    }
+    actors_resolve()
+    if waves { wave_routes() }
+    for id in 0..72 {
+        if id >= players and Fighter[id].hp > 0 {
+            let kind = Fighter[id].kind
+            if lane and (kind == state.core or kind == state.tower) { ask Brain[id].fort_turn() }
+            else if lane and kind == state.creep { ask Brain[id].creep_turn() }
+            else if waves and (kind == state.troll or kind == state.spider or kind == state.zombie) { host_chase(id) }
+        }
+    }
+    return true
+}

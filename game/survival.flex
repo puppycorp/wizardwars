@@ -1,0 +1,232 @@
+import "combat.flex";
+
+global mob_limit=64;
+global DESCENDING=1104;
+global second_route=0;
+global second_goal=0;
+global second_revision=0;
+fn enemies_left() {
+    let count=0;let i=humans;
+    while i<max_fighters {
+        if living(actor(i)) {count=count+1;}
+        i=i+1;
+    }
+    return count;
+}
+fn add_mob(x,y,z,kind) {
+    let i=humans;
+    while i<humans+mob_limit && living(actor(i)) {i=i+1;}
+    if i>=humans+mob_limit {return 0;}
+    let p=init_fighter(i,kind,2,0,x,y,z,0);
+    store64(p+WALK,i*17000%360000);
+    store64(p+DESCENDING,y>0);
+    spawned=spawned+1;alive=alive+1;
+    return p;
+}
+fn spawn_enemy() {
+    let tries=0;
+    while tries<60 {
+        let x=(random(51)-25)*1000;let z=(random(51)-25)*1000;
+        if rules==ESCAPE {
+            let focus=actor(0);
+            if !living(focus) {focus=actor(1);}
+            let angle=random(360000);let reach=8400+random(7100);
+            x=as_clamp(game_x(focus)+render__cos(angle)*reach/1000000,-47000,47000);
+            z=as_clamp(game_z(focus)+render__sin(angle)*reach/1000000,-47000,47000);
+        }
+        // A walkable courtyard can have a roof. Only drop enemies from
+        // above when the entire approach is clear.
+        let clear=!load8(occupied+world_cell(x,z)) && clearance(x,0,z,390,8500);
+        let j=0;
+        while j<humans {
+            let p=actor(j);
+            if living(p) && dist2(x-game_x(p),z-game_z(p))<64000000 {clear=0;}
+            j=j+1;
+        }
+        if clear {
+            if rules==ESCAPE {return add_mob(x,0,z,ZOMBIE);}
+            let kind=TROLL;
+            if spawned%3==1 {kind=SPIDER;}
+            return add_mob(x,7000,z,kind);
+        }
+        tries=tries+1;
+    }
+    return 0;
+}
+fn see(p,q) {
+    return scenery_hit(game_x(p),eye(p),game_z(p),game_x(q)-game_x(p),
+        eye(q)-eye(p),game_z(q)-game_z(p))>1000000;
+}
+fn nearest_enemy(p,n) {
+    let i=0;let best=99999999999;let goal=0;
+    while i<n {
+        let q=actor(i);
+        if living(q) && hostile(p,q) && !load64(q+HIDDEN) {
+            let d=range2(p,q);
+            if d<best {best=d;goal=q;}
+        }
+        i=i+1;
+    }
+    return goal;
+}
+// Trace both edges of the traveller's footprint. A centre-only trace
+// can leave one shoulder caught on a wall when cutting a corner.
+fn direct_path(x,z,dx,dz) {
+    let edge=389;
+    if (dx<0)==(dz<0) {edge= -389;}
+    return scenery_hit(x+389,500,z+edge,dx,0,dz)>1000000 &&
+           scenery_hit(x-389,500,z-edge,dx,0,dz)>1000000;
+}
+fn wave_routes() {
+    navigate(game_x(actor(0)),game_z(actor(0)));
+    if humans==2 {
+        let first=route;let goal=destination;
+        route=second_route;destination=second_goal;
+        if second_revision!=revision {destination=0;second_revision=revision;}
+        navigate(game_x(actor(1)),game_z(actor(1)));
+        second_goal=destination;route=first;destination=goal;
+    }
+}
+fn chase(p,index) {
+    if load64(p+DESCENDING) {
+        game_walk(p,solids,0,0,0,6);bounds(p);
+        if game_grounded(p) {store64(p+DESCENDING,0);}
+        return 0;
+    }
+    let q=nearest_enemy(p,humans);
+    if !q || stunned(p) {
+        game_walk(p,solids,0,0,0,6);bounds(p);actor_bite(index,0);return 0;
+    }
+    let x=game_x(p);let z=game_z(p);
+    let dx=game_x(q)-x;let dz=game_z(q)-z;
+    let dist=render_root(dist2(dx,dz));let dy=game_y(q)-game_y(p);
+    if (tick+index)%8==0 || dist<1800 || load64(p+AI_TARGET)!=seat(q)+1 {
+        store64(p+DIRECT,direct_path(x,z,dx,dz));store64(p+AI_TARGET,seat(q)+1);
+    }
+    let kind=species(p);
+    // When the target camps directly above a troll, break the separating
+    // floor instead of repeatedly jumping into the underside of a deck.
+    if kind==TROLL && dist<1980 && dy>1150 && (tick+index)%39==0 && !see(p,q) && last_cell {
+        let c=last_cell;
+        if cy(c)<eye(p)+2000 {
+            affect_cell(c,64,0);burst(cx(c),cy(c),cz(c),0xffcc79);
+        }
+    }
+    let close=dist<1450 && game_abs(dy)<1550 && see(p,q);
+    let damage=actor_bite(index,close);
+    if damage && !actor_immunity(seat(q)) {
+        let defense=defend(q,-dx,-dz,damage*100,1);
+        if defense==2 {stun(p,55);}
+        if !defense {hurt_player(q,p,damage);actor_protect(seat(q),28);}
+    }
+    if !load64(p+DIRECT) && dist>=1000 {
+        let here=world_cell(x,z);let path=route;
+        if seat(q)==1 {path=second_route;}
+        let next=load64(path+here*8);
+        if next && next!=here {
+            // Centre the 780 mm body before the next 90-degree turn.
+            dx=cell_x(next)-x;dz=cell_z(next)-z;
+            if game_abs(next-here)==1 && game_abs(dz)>95 {dx=0;}
+            if game_abs(next-here)==101 && game_abs(dx)>95 {dz=0;}
+        }
+    }
+    if (tick+index)%4==0 {store64(p+YAW,angle_toward(dx,-dz));}
+    let speed=actor_speed(index,wave,mission,dist);
+    let length=as_max(1,render_root(dist2(dx,dz)));
+    let vx=dx*speed/length;let vz=dz*speed/length;
+    let j=humans;
+    while j<humans+mob_limit {
+        let other=actor(j);
+        if other!=p && living(other) {
+            let ox=x-game_x(other);let oz=z-game_z(other);
+            if game_abs(ox)<980 && game_abs(oz)<980 {
+                let r=as_max(1,render_root(dist2(ox,oz)));
+                let force=as_max(0,980-r)/6;
+                vx=vx+ox*force/r;vz=vz+oz*force/r;
+            }
+        }
+        j=j+1;
+    }
+    let jump=0;
+    if dy>850 && dist<2400 {jump=170;}
+    game_walk(p,solids,as_clamp(vx,-105,105),as_clamp(vz,-105,105),jump,6);
+    if speed {store64(p+WALK,(load64(p+WALK)+speed*105)%360000);}
+    bounds(p);
+}
+fn revive_team() {
+    let i=0;
+    while i<humans {
+        let p=actor(i);
+        if !living(p) {
+            let q=actor(1-i);let kills=load64(p+KILLS);
+            init_fighter(i,WIZARD,1,load64(p+CLASS),game_x(q),game_y(q),game_z(q),load64(q+YAW));
+            store64(p+KILLS,kills);set_health(p,50);
+        }else {set_health(p,as_min(100,health(p)+25));}
+        set_mana(p,10000);
+        i=i+1;
+    }
+}
+fn wave_rules() {
+    if spawned==quota && !alive {
+        if !intermission {intermission=180;sounds=sounds|16;}
+        intermission=intermission-1;
+        if !intermission {
+            wave=wave+1;quota=wave_size(wave);spawned=0;spawn_in=120;
+            revive_team();
+        }
+    }else if spawned<quota {
+        spawn_in=as_max(0,spawn_in-1);
+        if !spawn_in && alive<mob_limit && spawn_enemy() {spawn_in=120;}
+    }
+}
+// Follow the beacons north. The last one is the extraction gate.
+fn rune_x(n) {
+    if n==0 {return -11000;}
+    if n==1 {return 13000;}
+    if n==2 {return -4000;}
+    return 0;
+}
+fn rune_z(n) {return 20000-n*20000;}
+fn escape_sites() {
+    let sign= -1;
+    while sign<=1 {
+        let x=13+sign*2;
+        put_cell(x,0,-1,ROCK);put_cell(x,1,-1,ICE);
+        let y=0;
+        while y<5 {
+            put_cell(3*sign,y,-42,ROCK);y=y+1;
+        }
+        sign=sign+2;
+    }
+    let i= -3;
+    while i<=3 {put_cell(i,5,-42,WOOD);i=i+1;}
+}
+fn remaining_seals() {
+    return (load8(site(11,1,-1))==ICE)+(load8(site(15,1,-1))==ICE);
+}
+fn goal_ticks() {
+    if mission==3 {return 360;}
+    return 240;
+}
+fn escape_rules() {
+    let i=0;let present=0;
+    while i<humans {
+        let p=actor(i);
+        if living(p) && game_y(p)<2300 &&
+            dist2(game_x(p)-rune_x(mission),game_z(p)-rune_z(mission))<2750*2750 {present=1;}
+        i=i+1;
+    }
+    if mission==1 {capture_ticks=(2-remaining_seals())*goal_ticks()/2;}
+    else if mission==2 {capture_ticks=banished*goal_ticks()/5;}
+    else if present {capture_ticks=capture_ticks+1;}
+    else {capture_ticks=as_max(0,capture_ticks-2);}
+    if present && capture_ticks>=goal_ticks() {
+        burst(rune_x(mission),1800,rune_z(mission),0xa2feff);
+        capture_ticks=0;sounds=sounds|16;
+        if mission==3 {result=1;return 1;}
+        mission=mission+1;revive_team();
+    }
+    spawn_in=as_max(0,spawn_in-1);
+    if !spawn_in && alive<mob_limit && spawn_enemy() {spawn_in=58-mission*8;}
+    if tick>=10800 {result= -1;}
+}

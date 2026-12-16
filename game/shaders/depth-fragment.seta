@@ -1,0 +1,6 @@
+plugin wizardwars.depth_fragment v1 {}
+
+// The shadow pass only writes hardware depth.
+shader fragment {
+    fn main() -> void {}
+}

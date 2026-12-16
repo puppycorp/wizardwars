@@ -1,0 +1,247 @@
+import "campaign.flex";
+import "lane.flex";
+
+global start_slot=1;
+global commands=0;
+fn command(i) {return commands+i*40;}
+fn write_command(c,held,pressed,yaw,pitch,n) {
+    store64(c,held);store64(c+8,pressed);store64(c+16,yaw);store64(c+24,pitch);store64(c+32,n);
+}
+fn clear_input() {
+    game_input_clear(input);mouse_x=0;mouse_y=0;choice=0;
+}
+fn sample_command() {
+    write_command(command(local_id),game_input_held(input),game_input_pressed(input),
+        as_clamp(mouse_x,-360000,360000),as_clamp(mouse_y,-180000,180000),choice);
+    mouse_x=0;mouse_y=0;choice=0;
+}
+fn survival_init() {
+    require(max_fighters==actor_roles(WIZARD,TROLL,SPIDER,ZOMBIE,CORE,TOWER,CREEP),"Actor capacity mismatch");
+    actor_keys(SPRINT,JUMP,FIRE,BLOCK,RELOAD);
+    arena_init();
+    input=game_input();commands=alloc(80);
+    fighters=alloc(max_fighters*fighter_bytes);
+    loot=alloc(loot_max*80);loot_bodies=alloc(loot_max*chunk_size);
+    tethers=alloc(max_fighters*cord_bytes);endpoint_tmp=alloc(40);
+    shots=alloc(shot_max*shot_bytes);
+    second_route=alloc(10201*8);
+}
+fn enter_arena(i,class) {
+    let side=1;let x=0;let z=9000;let yaw=0;
+    if rules==DUEL || rules==ROYALE {side=i+1;}
+    if rules==DUEL && i==1 {z= -9000;yaw=180000;}
+    if rules==ESCAPE {z=37500;}
+    if rules==SURVIVAL {z=0;}
+    if rules==ROYALE {
+        yaw=i*45000;
+        x= -render__sin(yaw)*32000/1000000;z=render__cos(yaw)*32000/1000000;
+        while load8(occupied+world_cell(x,z)) && game_abs(z)<45000 {z=z+1000;}
+    }else if humans==2 && rules!=DUEL {x=i*2400-1200;}
+    let p=init_fighter(i,WIZARD,side,class,x,0,z,yaw);
+    if i<humans {
+        if rules==SANDBOX {
+            make_item(bag(p,10),BUILD_TOOL);store64(bag(p,10)+LOCKED,1);store64(p+BLOCK_TYPE,WOOD);
+        }
+        equip(p,start_slot);
+    }else {
+        let delay=72+random(24);
+        actor_prepare_bot(i,delay,4+4*random(2));
+    }
+    game_walk(p,solids,0,0,0,6);bounds(p);return p;
+}
+fn reset_round() {
+    round_wait=0;round_tick=0;winner=0;
+    actors_reset(rules==SANDBOX,rules==ROYALE,rules==MOBA);
+    bytes_fill(fighters,0,max_fighters*fighter_bytes);
+    bytes_fill(tethers,0,max_fighters*cord_bytes);
+    bytes_fill(shots,0,shot_max*shot_bytes);
+    arena_generate(seed);
+    if rules!=MOBA {stock();}
+    else {bytes_fill(loot,0,loot_max*80);bytes_fill(loot_bodies,0,loot_max*chunk_size);}
+    if rules==ESCAPE {escape_sites();}
+    if rules==CAMPAIGN {campaign_start();}
+    mod_arena();
+    if dirty {rebuild();}
+    if rules==MOBA {lane_start();return 1;}
+    enter_arena(0,build);
+    if humans==2 {enter_arena(1,guest_build);}
+    if rules==DUEL && humans==1 {enter_arena(1,(build+round_no)%3);}
+    if rules==ROYALE {
+        let i=humans;
+        while i<8 {enter_arena(i,(i+1)%3);i=i+1;}
+    }
+    alive=enemies_left();
+    if rules==ROYALE {alive=8;}
+}
+fn restart(value) {
+    seed=value;clear_input();bytes_fill(commands,0,80);
+    tick=0;round_no=1;score_a=0;score_b=0;result=0;
+    chapter=0;regent=0;lane_waves=0;market_open=0;
+    mission=0;banished=0;capture_ticks=0;ring=49000;reflected=0;
+    wave=1;quota=wave_size(wave);spawned=0;spawn_in=120;
+    if rules==ESCAPE {spawn_in=15;}
+    intermission=0;sounds=0;reset_round();
+}
+fn host_begin(id) {
+    let p=actor(id);
+    countdown(p+SEA_TIME);countdown(p+HIT);countdown(p+HURT);countdown(p+CAST);
+    countdown(p+DASH_CD);countdown(p+TOAST);
+    countdown(p+MANA_BOOST);
+    if tick%6==0 {countdown(p+ARC_HEAT);}
+    store64(p+CHANNEL,0);
+    return load64(p+MANA_BOOST)!=0;
+}
+// The sandbox tool places on the actual struck face, including side walls.
+fn construct(p,pressed) {
+    if pressed&THIRD {
+        store64(p+BLOCK_TYPE,load64(p+BLOCK_TYPE)%4+1);
+    }
+    if !(pressed&(FIRE|ALT)) {return 0;}
+    let d=trace(p,12000);
+    if pressed&ALT {
+        if last_cell {
+            store8(last_cell+1,0);rebuild();return 1;
+        }
+        return 0;
+    }
+    d=as_min(d-30,6300);
+    let x=(game_x(p)+load64(p+AIM_X)*d/1000000+50500)/1000-50;
+    let z=(game_z(p)+load64(p+AIM_Z)*d/1000000+50500)/1000-50;
+    let y=as_max(0,eye(p)+load64(p+AIM_Y)*d/1000000)/1000;
+    if !last_cell {y=0;}
+    let c=site(x,y,z);
+    if c && (!load8(c) || load8(c)==WATER) && !inside_fighter(x*1000,y*1000,z*1000) {
+        put_cell(x,y,z,load64(p+BLOCK_TYPE));rebuild();
+        return 1;
+    }
+    return 0;
+}
+fn host_action(id,held,pressed,n) {
+    let p=actor(id);
+    if stunned(p) {
+        release_grab(p);
+        store64(p+SWING,0);store64(p+CHARGE,0);
+    }
+    if rules==MOBA && n>=21 {market(p,n-20);n=0;}
+    if n==11 {wheel(p,-1);}
+    else if n==12 {wheel(p,1);}
+    else if n {equip(p,n);}
+    inventory_tick(p,pressed);
+    guard_input(p,held,pressed);
+    move_player(p,held,pressed);
+    if ability(p)==BUILD_TOOL && rules==SANDBOX {construct(p,pressed);}
+    else {weapon(p,held,pressed);}
+    store64(p+HELD,held);
+}
+fn host_look(id,held,dx,dy) {
+    let p=actor(id);
+    let yaw=load64(p+YAW)+dx;
+    if held&TURN_LEFT {yaw=yaw-2400;}
+    if held&TURN_RIGHT {yaw=yaw+2400;}
+    set_angles(p,yaw,load64(p+PITCH)+dy);
+}
+fn host_chase(id) {return chase(actor(id),id);}
+fn incoming(p) {
+    let i=0;
+    while i<shot_max {
+        let b=bolt(i);
+        let owner=0;
+        if load64(b) {owner=bolt_owner(b);}
+        if owner && hostile(p,owner) {
+            let dx=load64(b+8)-game_x(p);let dz=load64(b+24)-game_z(p);
+            if dist2(dx,dz)<5200*5200 && facing(p,dx,dz) &&
+                contact(load64(b+8),load64(b+16),load64(b+24),load64(b+32)*8,
+                    load64(b+40)*8,load64(b+48)*8,p+BOX)<=1000000 {return 1;}
+        }
+        i=i+1;
+    }
+    return 0;
+}
+// Queries use seat IDs. The physics pointers and fixed-point trigonometry
+// stay on this side of the SetaScript boundary.
+fn host_target(id,lane) {
+    let p=actor(id);
+    if lane {return seat(lane_target(p));}
+    let q=nearest_enemy(p,8);
+    if !q {return -1;}
+    return seat(q);
+}
+fn host_distance(id,target) {return as_max(1,render_root(range2(actor(id),actor(target))));}
+fn host_visible(id,target) {return see(actor(id),actor(target));}
+fn host_incoming(id) {return incoming(actor(id));}
+fn host_empty(id) {return !load64(bag(actor(id),7)+AMMO);}
+fn host_aim(id,target,d,phase,spread,lane) {
+    let p=actor(id);let q=actor(target);
+    let heading=angle_toward(game_x(q)-game_x(p),game_z(p)-game_z(q));
+    let err=render__sin(phase*2100%360000)*spread/1000000;
+    let y=eye(q)-eye(p)-340;let speed=3900;
+    if lane {y=game_y(q)+load64(q+32)*2/3-eye(p);speed=6500;}
+    turn_to(p,heading+err,angle_toward(y,d),speed);
+    return game_abs(angle_delta(heading,load64(p+YAW)))<5800;
+}
+fn host_face_center(id) {
+    let p=actor(id);let safe=as_max(0,ring-2500);
+    if dist2(game_x(p),game_z(p))<=safe*safe {return 0;}
+    set_angles(p,angle_toward(-game_x(p),game_z(p)),0);return 1;
+}
+fn duel_rules() {
+    let a=health(actor(0));let b=health(actor(1));
+    if a && b && round_tick<5400 {return 0;}
+    if a>b {score_a=score_a+1;winner=1;}
+    else if b>a {score_b=score_b+1;winner=2;}
+    else {winner= -1;}
+    if score_a>=duel_score() || score_b>=duel_score() {result=winner;}
+    else {round_wait=108;}
+    sounds=sounds|16;
+}
+fn royale_rules() {
+    ring=as_max(0,49000-as_max(0,tick-120)*12);
+    let left=0;let last= -1;let i=0;
+    while i<8 {
+        let p=actor(i);
+        if living(p) && tick%20==0 && dist2(game_x(p),game_z(p))>=ring*ring {hurt_player(p,0,12);}
+        if living(p) {left=left+1;last=team(p);}
+        i=i+1;
+    }
+    alive=left;
+    if left<=1 {result=last;}
+}
+fn step_pair() {
+    if result {return 0;}
+    tick=tick+1;
+    if round_wait {
+        round_wait=round_wait-1;
+        if !round_wait {round_no=round_no+1;reset_round();}
+        return 1;
+    }
+    round_tick=round_tick+1;
+    let i=0;
+    while i<humans {
+        if living(actor(i)) {
+            let c=command(i);
+            require(actor_send_input(actor_address(i),load64(c),load64(c+8),load64(c+16),
+                load64(c+24),load64(c+32)),"Invalid or duplicate player input");
+        }
+        i=i+1;
+    }
+    let waves=alive && (rules==SURVIVAL || rules==ESCAPE || rules==CAMPAIGN);
+    require(actors_tick(humans,round_tick,waves),"Missing actor input");
+    i=0;
+    while i<32 {countdown(spark(i));i=i+1;}
+    i=0;
+    while i<shot_max {
+        if load64(bolt(i)) {fly(bolt(i));}
+        i=i+1;
+    }
+    tension_tick();world_materials();ground_tick();
+    alive=enemies_left();
+    if rules==DUEL {duel_rules();}
+    else if rules==ROYALE {royale_rules();}
+    else if rules==MOBA {lane_rules();}
+    else if !living(actor(0)) && (humans==1 || !living(actor(1))) {result= -1;}
+    else if rules==SURVIVAL {wave_rules();}
+    else if rules==ESCAPE {escape_rules();}
+    else if rules==CAMPAIGN {campaign_rules();}
+    return 1;
+}
+fn step_world() {sample_command();return step_pair();}

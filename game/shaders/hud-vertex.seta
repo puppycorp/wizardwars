@@ -1,0 +1,19 @@
+plugin wizardwars.hud_vertex v1 {}
+
+shader vertex {
+    input position: vec3f location(0)
+    input st: vec2f location(2)
+    input tint: u32 location(3)
+    uniform screen: vec4f binding(5)
+    output clip: vec4f builtin(position)
+    output uv: vec2f location(0)
+    output color: vec4f location(1)
+
+    fn main() -> void {
+        let p = position.xy / screen.xy * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0)
+        clip = vec4f(p, 0.0, 1.0)
+        color = vec4f(f32((tint >> 16u) & 255u), f32((tint >> 8u) & 255u),
+                      f32(tint & 255u), f32(tint >> 24u)) / 255.0
+        uv = st / vec2f(1024.0, 768.0)
+    }
+}
