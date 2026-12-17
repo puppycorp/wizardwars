@@ -11,6 +11,9 @@ global ESCAPE=4;
 global CAMPAIGN=5;
 global MOBA=6;
 global RAID=7;
+global DUNGEON=8;
+global dungeon_bound=27500;
+global dungeon_floor=1;
 global rules=0;
 global build=0;
 // Human seats stay fixed for a match, even if a player leaves. Packed
@@ -216,7 +219,7 @@ fn random(limit) {
     return (random_state*limit)>>32;
 }
 fn skill_rank(p,n) {
-    if rules!=MOBA || n<1 || n>5 {return 0;}
+    if (rules!=MOBA && rules!=DUNGEON) || n<1 || n>5 {return 0;}
     return load64(p+RANK+(n-1)*8);
 }
 fn spell_cost(p,cost) {return cost*(100-12*skill_rank(p,load64(p+ACTIVE)))/100;}
@@ -242,6 +245,7 @@ fn mode_name(id) {
     if id==CAMPAIGN {return "CAMPAIGN";}
     if id==MOBA {return "NEXUS 5v5";}
     if id==RAID {return "BOSS HUNT";}
+    if id==DUNGEON {return "DUNGEON";}
     return "DUEL";
 }
 fn build_name(id) {

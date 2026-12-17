@@ -1,6 +1,7 @@
 import "campaign.flex";
 import "lane.flex";
 import "king.flex";
+import "dungeon.flex";
 
 global start_slot=1;
 global commands=0;
@@ -58,11 +59,12 @@ fn enter_arena(i,class) {
 }
 fn reset_round() {
     round_wait=0;round_tick=0;winner=0;
-    actors_reset(rules==SANDBOX,rules==ROYALE,rules==MOBA);
+    actors_reset(rules==SANDBOX,rules==ROYALE,rules==MOBA,rules==DUNGEON);
     bytes_fill(fighters,0,max_fighters*fighter_bytes);
     bytes_fill(tethers,0,max_fighters*cord_bytes);
     bytes_fill(shots,0,shot_max*shot_bytes);
     bytes_fill(explosions,0,explosion_max*40);explosion_next=0;
+    if rules==DUNGEON {dungeon_start();return 1;}
     arena_generate(seed);
     if rules!=MOBA && rules!=RAID {stock();}
     else {bytes_fill(loot,0,loot_max*80);bytes_fill(loot_bodies,0,loot_max*chunk_size);}
@@ -135,7 +137,7 @@ fn host_action(id,held,pressed,n) {
         release_grab(p);
         actor_swing(seat(p),-1);store64(p+CHARGE,0);
     }
-    if rules==MOBA && n>=21 {market(p,n-20);n=0;}
+    if (rules==MOBA || rules==DUNGEON) && n>=21 {market(p,n-20);n=0;}
     if n==11 {wheel(p,-1);}
     else if n==12 {wheel(p,1);}
     else if n {equip(p,n);}
@@ -189,6 +191,18 @@ fn host_aim(id,target,d,phase,spread,lane) {
     let err=render__sin(phase*2100%360000)*spread/1000000;
     let y=eye(q)-eye(p)-340;let speed=3900;
     if lane {y=game_y(q)+load64(q+32)*2/3-eye(p);speed=6500;}
+    if rules==DUNGEON && id>=humans && !see(p,q) {
+        let here=world_cell(game_x(p),game_z(p));
+        let path=route;if target>0 {path=extra_routes+(target-1)*10201*8;}
+        let next=load64(path+here*8);
+        if next && next!=here {
+            let wx=cell_x(next)-game_x(p);let wz=cell_z(next)-game_z(p);
+            if game_abs(next-here)==1 && game_abs(wz)>95 {wx=0;}
+            if game_abs(next-here)==101 && game_abs(wx)>95 {wz=0;}
+            turn_to(p,angle_toward(wx,-wz),0,6500);
+            return 0;
+        }
+    }
     if bot_slot(id,d)==8 {
         y=game_y(q)-game_y(p);
         if load64(q+32)<1100 {y=y-180;}
@@ -260,7 +274,7 @@ fn step_pair() {
         }
         i=i+1;
     }
-    let waves=alive && (rules==SURVIVAL || rules==ESCAPE || rules==CAMPAIGN);
+    let waves=alive && (rules==SURVIVAL || rules==ESCAPE || rules==CAMPAIGN || rules==DUNGEON);
     require(actors_tick(humans,departed,round_tick,waves),"Missing actor input");
     i=0;
     while i<32 {countdown(spark(i));i=i+1;}
@@ -275,6 +289,7 @@ fn step_pair() {
     else if rules==ROYALE {royale_rules();}
     else if rules==MOBA {lane_rules();}
     else if rules==RAID {king_rules();}
+    else if rules==DUNGEON {dungeon_rules();}
     else if !living_ally() {result= -1;}
     else if rules==SURVIVAL {wave_rules();}
     else if rules==ESCAPE {escape_rules();}

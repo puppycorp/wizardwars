@@ -70,6 +70,19 @@ fn checksum() {
         h=mix_word(h,king_fall);h=mix_word(h,king_hits);
         h=mix_record(h,king_marks,humans*24);
     }
+    if rules==DUNGEON {
+        h=mix_word(h,dungeon_floor);h=mix_word(h,dungeon_biome);
+        h=mix_word(h,dungeon_layout);h=mix_word(h,dungeon_boss);
+        h=mix_word(h,dungeon_reserve);
+        h=mix_word(h,dungeon_cleared);h=mix_word(h,dungeon_gate_z);
+        h=mix_word(h,dungeon_gate_ticks);h=mix_word(h,dungeon_banner);
+        h=mix_word(h,dungeon_total_kills);h=mix_word(h,dungeon_enraged_adds);
+        h=mix_word(h,dungeon_bound);
+        if dungeon_boss==2 {
+            h=mix_word(h,king_fall);h=mix_word(h,king_hits);
+            h=mix_record(h,king_marks,humans*24);
+        }
+    }
     let i=0;
     while i<max_fighters {h=mix_fighter(h,i);i=i+1;}
     i=0;

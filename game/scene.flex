@@ -191,11 +191,13 @@ fn draw_loot(d,i) {
     if k>=TONIC {col=0x0371efc9;}
     if k==POTION || k==TONIC {col=0x035fd6ff;}
     if k==STAFF {col=0x03bd72ff;}
+    let gy=0;
+    if rules==DUNGEON {gy=ground_y(x,z);}
     let h=load64(d+64)+408+render__sin(a)/14700;
     basis(x,h,z,a,0);
-    if !load64(d+64) {
-        band(0,21-h,0,23,368,368,col);
-        band(0,27-h,0,18,310,310,brass);
+    if load64(d+64)==gy {
+        band(0,gy+21-h,0,23,368,368,col);
+        band(0,gy+27-h,0,18,310,310,brass);
     }
     if dist>15400*15400 {jewel(0,0,0,105,182,col);return 0;}
     if k==POTION || k==TONIC {
@@ -429,6 +431,63 @@ fn blade_trail(p) {
         age=age-1;
     }
 }
+fn draw_dungeon_walls() {
+    let b=dungeon_bound;
+    let wall=0x0246404a;let trim=0x02645a62;
+    stone(-b-1000,-2400,-b-1000,-b,11000,b+1000,wall);
+    stone(b,-2400,-b-1000,b+1000,11000,b+1000,wall);
+    stone(-b,-2400,-b-1000,b,11000,-b,wall);
+    stone(-b,-2400,b,b,11000,b+1000,wall);
+    stone(-b-1100,3200,-b-1100,b+1100,3600,-b+120,trim);
+    stone(-b-1100,3200,b-120,-b+1100,3600,b+1100,trim);
+    stone(-b-1100,3200,-b-1100,-b+120,3600,b+1100,trim);
+    stone(b-120,3200,-b-1100,b+1100,3600,b+1100,trim);
+    let side= -1;
+    while side<=1 {
+        let edge=side*(b+120);
+        let i= -18000;
+        while i<=18000 {
+            column(i,edge,-2400,13400,620,0x02554e58);
+            column(edge,i,-2400,13400,620,0x02554e58);
+            column(i,edge,3300,340,720,trim);
+            column(edge,i,3300,340,720,trim);
+            lantern(i,edge-side*480,3640);
+            lantern(edge-side*480,i,3640);
+            i=i+9000;
+        }
+        side=side+2;
+    }
+}
+fn draw_dungeon_gate() {
+    let gz=dungeon_gate_z;
+    let gy=ground_y(0,gz);
+    let tag=0x07000000;
+    if dungeon_cleared {tag=0x07ff0000;}
+    decal(0,gz,3500,tag);
+    basis(0,gy,gz,0,0);
+    let s= -1;
+    while s<=1 {
+        column(s*2600,gz-2100,gy,4200,520,0x02554e58);
+        column(s*2600,gz-2100,gy+4200,240,620,0x02766a70);
+        s=s+2;
+    }
+    stone(-3200,gy+4200,gz-2620,3200,gy+4900,gz-1580,0x0246404a);
+    stone(-2050,gy,gz-2300,2050,gy+180,gz-1700,0x02645a62);
+    if !dungeon_cleared {
+        let y=gy+1200;
+        while y<=gy+3200 {
+            stone(-2080,y,gz-2160,2080,y+150,gz-2040,0x03ff9638);
+            y=y+1000;
+        }
+    }else {
+        basis(0,gy,gz,clock_fx*1300%360000,0);
+        let h=2490;
+        if dist2(game_x(observed),gz-game_z(observed))<4100*4100 {h=4900;}
+        jewel(0,h,0,403,955,0x0666ffef);
+        thread(0,h-768,0,0,13400,0,51,0x037bffe3);
+        band(0,h-1089,0,27,461,461,brass);
+    }
+}
 // Keep the floor and intact structures at the front of the
 // batch. Only a change to the arena or the spread of fire replaces them.
 fn build_arena() {
@@ -437,15 +496,24 @@ fn build_arena() {
     while i<terrain_tiles {
         let floor=solids+16+i*48;
         let col=0x01685e78;
-        if load64(floor+32)<0 {col=0x183f3345;}
-        stone(game_x(floor),game_y(floor),game_z(floor),
-            load64(floor+24),load64(floor+32),load64(floor+40),col);
+        if load64(floor+32)<0 && rules!=DUNGEON {col=0x183f3345;}
+        let x0=game_x(floor);let z0=game_z(floor);
+        let x1=load64(floor+24);let z1=load64(floor+40);
+        if rules==DUNGEON {
+            let cap=dungeon_bound+1000;
+            x0=as_max(x0,-cap);z0=as_max(z0,-cap);
+            x1=as_min(x1,cap);z1=as_min(z1,cap);
+        }
+        if x0<x1 && z0<z1 {
+            stone(x0,game_y(floor),z0,x1,load64(floor+32),z1,col);
+        }
         i=i+1;
     }
     floor_vertices=game_count(scene);draw_fractures();
     i=0;
     while i<piece_count {draw_piece(piece(i));i=i+1;}
-    ground_cover();
+    if rules==DUNGEON {draw_dungeon_walls();}
+    else {ground_cover();}
     game_scene_mark(scene);
     cached_scenery=scenery_revision;
     return game_scene_ok(scene);
@@ -465,7 +533,7 @@ fn effects() {
         }
         i=i+1;
     }
-    if rules==RAID {draw_king();}
+    if has_king() {draw_king();}
     let casters=game_count(scene);
     i=0;
     while i<piece_count {
@@ -523,7 +591,8 @@ fn effects() {
         }
     }
     projectiles();
-    if rules==RAID {king_fx();}
+    if has_king() {king_fx();}
+    if rules==DUNGEON {draw_dungeon_gate();}
     // Draw the translucent strips last, over the complete opaque depth.
     trail_start=game_count(scene);dust_clouds();i=0;
     while i<max_fighters {

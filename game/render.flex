@@ -192,7 +192,7 @@ fn camera_update() {
             let dx=render__cos(yaw)*shoulder/1000000-load64(p+AIM_X)*4370/1000000;
             let dy=702+fall*3/2-load64(p+AIM_Y)*4370/1000000;
             let dz=render__sin(yaw)*shoulder/1000000-load64(p+AIM_Z)*4370/1000000;
-            if rules==RAID {
+            if has_king() {
                 // A slightly higher shoulder keeps the arena floor and
                 // raised hands visible when aiming up at the core.
                 dy=as_max(-780,dy+348);
@@ -219,7 +219,9 @@ fn camera_update() {
     }
     render_float(frame+12,clock_fx,60);
     render_float(frame+16,ring,1000);render_float(frame+20,rules==ROYALE,1);
-    render_float(frame+24,game_x(p),1000);render_float(frame+28,game_z(p),1000);
+    let mood=0;let biome=0;
+    if rules==DUNGEON {mood=1000+as_min(3000,(dungeon_floor-1)*375);biome=dungeon_biome;}
+    render_float(frame+24,mood,1000);render_float(frame+28,biome,1);
 }
 fn draw_model(pass,handle,index,kind,x,y,z,sn,cs,flash,action) {
     render_float(pose,x,1000);render_float(pose+4,y,1000);render_float(pose+8,z,1000);
@@ -311,7 +313,7 @@ fn emit_light(x,y,z,strength) {
 fn wand_light(x,y,z,strength) {return emit_color(x,y,z,strength,62,24,100);}
 fn scene_lights() {
     bytes_fill(frame+32,0,192);emitters=0;
-    if rules==RAID {king_light();}
+    if has_king() {king_light();}
     let i=0;
     while i<explosion_max && emitters<6 {
         let f=explosion((explosion_next+explosion_max-1-i)%explosion_max);
@@ -372,6 +374,27 @@ fn scene_lights() {
         i=i+1;
     }
     if rules==ESCAPE {emit_light(rune_x(mission),1290,rune_z(mission),-3650);}
+    if rules==DUNGEON && emitters<6 {
+        let gz=dungeon_gate_z;
+        if dist2(camera_x,gz-camera_z)<=33000*33000 {
+            let power=2900;if dungeon_cleared {power= -3800;}
+            emit_light(0,1650,gz,power);
+        }
+        let d=dungeon_bound+120;let side= -1;
+        while side<=1 && emitters<6 {
+            let k= -18000;
+            while k<=18000 && emitters<6 {
+                if dist2(k-game_x(observed),side*d-game_z(observed))<18000*18000 {
+                    emit_light(k,3850,side*d,4100);
+                }
+                if emitters<6 && dist2(side*d-game_x(observed),k-game_z(observed))<18000*18000 {
+                    emit_light(side*d,3850,k,4100);
+                }
+                k=k+9000;
+            }
+            side=side+2;
+        }
+    }
 }
 fn draw_costumes(material,pass) {
     let i=0;
@@ -419,7 +442,7 @@ fn draw_view() {
         render_block(material,2,"sw_block11",11,frame,16) &&
         render_mesh_draw(arena_mesh,material,2,floor_vertices,fixed-floor_vertices) &&
         render_mesh_draw(mesh,material,2,0,casters-fixed) &&
-        render_mesh_draw(skyline_mesh,material,2,0,game_count(skyline)),"Arena shadows");
+        (rules==DUNGEON || render_mesh_draw(skyline_mesh,material,2,0,game_count(skyline))),"Arena shadows");
     draw_costumes(material,2);draw_actors(2);
     require(render_begin(device,hdr,width,height) &&
         render_block(material,0,"sw_block0",0,view,64) &&
@@ -433,13 +456,13 @@ fn draw_view() {
         render_block(material,0,"sw_block11",11,frame,16) &&
         render_mesh_draw(arena_mesh,material,0,0,fixed) &&
         render_mesh_draw(mesh,material,0,0,trail_start-fixed) &&
-        render_mesh_draw(skyline_mesh,material,0,0,game_count(skyline)),"Drawing the arena");
+        (rules==DUNGEON || render_mesh_draw(skyline_mesh,material,0,0,game_count(skyline))),"Drawing the arena");
     draw_costumes(material,0);
     require(render_block(sky,0,"sw_block0",0,view,64) &&
         render_block(sky,0,"sw_block1",1,light,64) &&
         render_texture(sky,0,"sw_r4006",6,0x0de1,horizon_map) &&
         render_texture(sky,0,"sw_r4008",8,0x0de1,slate_map) &&
-        render_block(sky,0,"sw_block4",4,frame,16) && render_fullscreen(sky,0),"Sky");
+        render_block(sky,0,"sw_block4",4,frame,32) && render_fullscreen(sky,0),"Sky");
     draw_actors(0);
     if trail_start<game_count(scene) {
         // The finish pass reads reciprocal depth from alpha. Blend colour

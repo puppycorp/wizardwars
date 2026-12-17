@@ -40,8 +40,8 @@ fn price(n) {
     if n==6 {return 25;}
     if n==7 {return 70;}
     if n==8 {return 135;}
-    if n==9 {return 110;}
-    if n==10 {return 240;}
+    if n==9 {if rules==DUNGEON {return 40;} return 110;}
+    if n==10 {if rules==DUNGEON {return 220;} return 240;}
     return 0;
 }
 fn wares(n) {
@@ -52,7 +52,7 @@ fn wares(n) {
     return METHUSELAH;
 }
 fn market(p,n) {
-    if n<=0 || n>10 || rules!=MOBA || !living(p) {return 0;}
+    if n<=0 || n>10 || (rules!=MOBA && rules!=DUNGEON) || !living(p) {return 0;}
     if n<=5 {
         let skill=p+RANK+(n-1)*8;
         if !load64(p+POINTS) {notice(p,"Level up for a point");return 0;}
@@ -62,6 +62,15 @@ fn market(p,n) {
         return 1;
     }
     if load64(p+GOLD)<price(n) {notice(p,"Need more gold");return 0;}
+    if rules==DUNGEON && n==9 {
+        let cap=load64(p+MAX_HP);
+        if health(p)>=cap {notice(p,"Full health");return 0;}
+        set_health(p,as_min(cap,health(p)+40));
+        store64(p+GOLD,load64(p+GOLD)-price(n));
+        notice(p,"+40 health");
+        if p==self() {sounds=sounds|512;}
+        return 1;
+    }
     let k=wares(n);
     if (k==PLATE && load64(p+ROBE)==k) || (k==HELM && load64(p+HELMET)) {
         notice(p,"Already equipped");return 0;
@@ -73,15 +82,18 @@ fn market(p,n) {
 }
 fn gain_xp(p,xp,gold) {
     store64(p+GOLD,load64(p+GOLD)+gold);
-    if load64(p+LEVEL)>=8 {return 0;}
+    let cap=8;if rules==DUNGEON {cap=10;}
+    if load64(p+LEVEL)>=cap {return 0;}
     let value=load64(p+XP)+xp;
-    if value>=100 {
+    while value>=100 && load64(p+LEVEL)<cap {
         value=value-100;store64(p+LEVEL,load64(p+LEVEL)+1);
         store64(p+POINTS,load64(p+POINTS)+1);
         store64(p+MAX_HP,load64(p+MAX_HP)+12);set_health(p,health(p)+12);
-        notice(p,"Level up   /   B to upgrade");
+        if rules==DUNGEON {notice(p,"Level up   /   B for shrine");}
+        else {notice(p,"Level up   /   B to upgrade");}
         if p==self() {sounds=sounds|16;}
     }
+    if load64(p+LEVEL)>=cap {value=0;}
     store64(p+XP,value);
 }
 fn lane_death(victim,source) {
@@ -151,7 +163,8 @@ fn lane_target(p) {
 fn host_fort(id) {
     let p=actor(id);
     let q=lane_target(p);
-    if range2(p,q)>14300*14300 || !see(p,q) {return 0;}
+    if rules==DUNGEON {q=nearest_enemy(p,humans);}
+    if !q || range2(p,q)>14300*14300 || !see(p,q) {return 0;}
     let x=game_x(q)-game_x(p);let z=game_z(q)-game_z(p);
     let y=game_y(q)+load64(q+32)/2-eye(p);
     let d=as_max(1,render_root(dist2(x,z)+y*y));

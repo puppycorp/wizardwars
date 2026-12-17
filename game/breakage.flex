@@ -24,7 +24,7 @@ fn broken_lip(i,j,heading) {
     return 1;
 }
 fn draw_fractures() {
-    if !crater_cells {return 0;}
+    if !crater_cells || rules==DUNGEON {return 0;}
     let i=102;let count=0;
     // Leave room for a full party and every building even on a completely
     // excavated sandbox map. Collision always uses every tile.

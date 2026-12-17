@@ -141,13 +141,16 @@ fn rebuild() {
     // surviving geometry. A removed support cannot leave an invisible wall.
     fracture_solve(grid);
     destination=0;terrain_solids();
-    game_solid(solids,-51000,0,-51000,-49500,30000,51000);
-    game_solid(solids,49500,0,-51000,51000,30000,51000);
-    game_solid(solids,-49500,0,-51000,49500,30000,-49500);
-    game_solid(solids,-49500,0,49500,49500,30000,51000);
+    let b=49500;let floor_y=0;
+    if rules==DUNGEON {b=dungeon_bound;floor_y=-2400;}
+    game_solid(solids,-51000,floor_y,-51000,-b,30000,51000);
+    game_solid(solids,b,floor_y,-51000,51000,30000,51000);
+    game_solid(solids,-b,floor_y,-51000,b,30000,-b);
+    game_solid(solids,-b,floor_y,b,b,30000,51000);
+    let lim=49;if rules==DUNGEON {lim=dungeon_bound/1000;}
     let i=0;
     while i<10201 {
-        store8(occupied+i,i%101==0 || i%101==100 || i<101 || i>=10100);
+        store8(occupied+i,game_abs(i%101-50)>lim || game_abs(i/101-50)>lim);
         i=i+1;
     }
     i=0;let n=0;
@@ -247,6 +250,9 @@ fn world_materials() {
 // target itself can be occupied when the player is standing on a block.
 fn visit(i,parent,tail) {
     if load64(route+i*8) || load8(occupied+i) {return tail;}
+    if rules==DUNGEON && crater_cells {
+        if i<0 || i>=10201 || load8(terrain+i)>load8(terrain+parent)+2 {return tail;}
+    }
     store64(route+i*8,parent);
     store64(queue+tail*8,i);
     return tail+1;

@@ -4,6 +4,7 @@ import "melee.flex";
 import "firebolt.flex";
 import "shield.flex";
 import "stun.flex";
+import "dungeon.flex";
 
 global checks=0;
 fn check(condition,label) {
@@ -623,6 +624,6 @@ fn run_game() {
     survival_init();actor_checks();arena_checks();movement_checks();combat_checks();shield_checks();
     wand_checks();ragdoll_checks();rag_corner_checks();rag_prop_checks();firebolt_checks();crater_checks();debris_checks();
     simultaneous_checks();blade_checks();orc_checks();weapon_checks();inventory_checks();
-    material_checks();interaction_checks();wave_checks();mode_checks();input_checks();extra_modes();scene_checks();sound_checks();path_checks();
+    material_checks();interaction_checks();wave_checks();mode_checks();input_checks();extra_modes();dungeon_checks();scene_checks();sound_checks();path_checks();
     write_number(checks);say(" checks passed including a complete wave and 1,000 enemy paths.\n");return 0;
 }

@@ -38,6 +38,9 @@ fn bolt_color(k) {
     return 0xffdc77;
 }
 fn hurt_player(p,source,amount) {
+    if rules==DUNGEON && source && team(source)==2 && dungeon_floor>1 {
+        amount=amount*(100+as_min(160,(dungeon_floor-1)*10))/100;
+    }
     let sender=0;
     if source {sender=actor_address(seat(source));}
     return actor_on_damage(actor_address(seat(p)),sender,amount,tick);
@@ -65,6 +68,7 @@ fn host_hit(id,attacker,killed) {
     }
     if killed {
         if rules==MOBA {lane_death(p,source);}
+        if rules==DUNGEON {dungeon_death(p,source);}
         burst(game_x(p),eye(p),game_z(p),0xffcf70);release_grab(p);
         store64(p+ROPE,0);
     }

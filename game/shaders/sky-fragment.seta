@@ -6,7 +6,8 @@ shader fragment {
     uniform light: mat4f binding(1)
     texture horizon binding(6)
     texture weatherMap binding(8)
-    uniform eye: vec4f binding(4)
+    struct Frame { eye: vec4f, arena: vec4f }
+    uniform frame: Frame binding(4)
     output pixel: vec4f location(0)
 
     fn hash(p: vec2f) -> f32 {
@@ -69,7 +70,7 @@ shader fragment {
         let zenith = vec3f(0.15, 0.348, 0.595)
         let sky = mix(haze, zenith, 1.0 - exp(-2.6 * elevation))
         sky += vec3f(0.53, 0.31, 0.12) * scatter
-        let wind = vec2f(0.007, -0.003) * eye.w
+        let wind = vec2f(0.007, -0.003) * frame.eye.w
         let uv = ray.xz / (0.115 + elevation)
         let thin = weather(uv * vec2f(0.69, 3.46) + 2.4 * wind)
         sky += (vec3f(0.944, 0.91, 0.79) - sky) * 0.47 * smoothstep(0.52, 0.87, thin)
@@ -89,9 +90,34 @@ shader fragment {
         return sky + aureole * (1.0 - 0.31 * opacity) + (1.0 - smoothstep(0.012, 0.017, r))
     }
 
+    fn cavern(ray: vec3f, depth: f32, biome: f32, time: f32) -> vec3f {
+        let q = ray.xz / max(0.24, abs(ray.y) + 0.14)
+        let rough = noise(q * 0.65) + 0.5 * noise(q * 1.85) + 0.25 * noise(q * 4.4)
+        let vein = smoothstep(0.68, 0.94, 1.0 - abs(noise(q * 1.15 + 7.3) - 0.5) * 8.0)
+        let rock = vec3f(0.035, 0.036, 0.055)
+        let seam = vec3f(0.28, 0.13, 0.05)
+        let mist = vec3f(0.046, 0.042, 0.068)
+        if biome > 0.5 and biome < 1.5 {
+            rock = vec3f(0.032, 0.052, 0.088)
+            seam = vec3f(0.11, 0.36, 0.48)
+            mist = vec3f(0.038, 0.072, 0.112)
+        } else if biome >= 1.5 {
+            rock = vec3f(0.048, 0.025, 0.034)
+            seam = vec3f(0.45, 0.11, 0.03)
+            mist = vec3f(0.072, 0.034, 0.042)
+        }
+        let vault = rock * (0.62 + 0.56 * rough) * (1.0 - clamp((depth - 1.0) * 0.16, 0.0, 0.45))
+        vault += seam * vein * (0.65 + 0.25 * sin(time * 2.1 + rough * 5.0))
+        return mix(mist, vault, smoothstep(-0.04, 0.32, ray.y))
+    }
+
     fn main() -> void {
-        if eye.y > 80.0 {
+        if frame.eye.y > 80.0 {
             pixel = vec4f(parchment(chart), 0.0)
+            return
+        }
+        if frame.arena.z > 0.5 {
+            pixel = vec4f(cavern(normalize(direction), frame.arena.z, frame.arena.w, frame.eye.w), 0.0)
             return
         }
         let ray = normalize(direction)

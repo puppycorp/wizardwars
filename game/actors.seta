@@ -271,10 +271,11 @@ fn actor_accepts(address: i32) -> bool {
     return id >= 0 and Fighter[id].hp > 0
 }
 
-fn actors_reset(sandbox: bool, royale: bool, lane: bool) -> i32 {
+fn actors_reset(sandbox: bool, royale: bool, lane: bool, dungeon: bool) -> i32 {
     state.sandbox = sandbox
     state.royale = royale
     state.lane = lane
+    state.dungeon = dungeon
     for id in 0..72 { despawn(Fighter[id]) }
     return 0
 }

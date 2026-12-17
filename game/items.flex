@@ -29,7 +29,9 @@ fn place_loot(x,z,k) {
     let s=pickup(i);
     bytes_fill(s,0,80);make_item(s,k);
     let q=loot_body(i);bytes_fill(q,0,chunk_size);
-    game_place(q,x,0,z);store64(q+24,137);store64(q+32,760);store64(q+88,6);
+    let y=0;
+    if rules==DUNGEON {y=ground_y(x,z);}
+    game_place(q,x,y,z);store64(q+24,137);store64(q+32,760);store64(q+88,6);
     sync_loot(i);return s;
 }
 fn stock() {
@@ -166,7 +168,7 @@ fn init_fighter(i,kind,side,class,x,y,z,yaw) {
 fn fits(p,x,y,z,h) {return clearance(x,y,z,load64(p+24),h);}
 fn clearance(x,y,z,r,h) {
     let i=0;
-    if game_abs(x)>49100 || game_abs(z)>49100 || y< -depth_limit*ledge || y>11500 {return 0;}
+    if game_abs(x)>49100 || game_abs(z)>49100 || y< -max_terrain_depth()*ledge || y>11500 {return 0;}
     while i<load64(solids) {
         let b=solids+16+i*48;
         if game_overlap(x-r,x+r,b,0) && game_overlap(y,y+h,b,8) && game_overlap(z-r,z+r,b,16) {return 0;}

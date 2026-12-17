@@ -59,7 +59,7 @@ actor Brain[72] {
             let visible = host_visible(id, target)
             let aimed = host_aim(id, target, d, phase, royale ? 3400 : 2200, false)
             if d > 17200 or not visible { held = 1 }
-            if d < 8500 { held = 2 }
+            if d < 8500 and (visible or not state.dungeon) { held = 2 }
             if phase % 110 < 30 or (royale and phase % 95 < 62) or not visible {
                 held = held | sidestep
             }
@@ -70,7 +70,7 @@ actor Brain[72] {
                 if aimed and visible { held = held | state.fireKey }
             }
             if slot == 7 and host_empty(id) { pressed = pressed | state.reloadKey }
-            if slot != 8 and trigger == 0 and aimed and (visible or d < 20000) {
+            if slot != 8 and trigger == 0 and aimed and (visible or (not state.dungeon and d < 20000)) {
                 if slot == 1 { pressed = pressed | state.fireKey }
                 else { held = held | state.fireKey }
                 if slot == 1 { trigger = 53 + random(32) }

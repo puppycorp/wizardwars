@@ -78,11 +78,28 @@ fn nearest_enemy(p,n) {
 }
 // Trace both edges of the traveller's footprint. A centre-only trace
 // can leave one shoulder caught on a wall when cutting a corner.
-fn direct_path(x,z,dx,dz) {
+fn direct_path_y(x,y,z,dx,dz) {
     let edge=389;
     if (dx<0)==(dz<0) {edge= -389;}
-    return scenery_hit(x+389,500,z+edge,dx,0,dz)>1000000 &&
-           scenery_hit(x-389,500,z-edge,dx,0,dz)>1000000;
+    if scenery_hit(x+389,y,z+edge,dx,0,dz)<=1000000 ||
+       scenery_hit(x-389,y,z-edge,dx,0,dz)<=1000000 {return 0;}
+    if rules==DUNGEON && crater_cells {
+        let dist=render_root(dist2(dx,dz));
+        let steps=dist/900+1;
+        let prev_d=load8(terrain+world_cell(as_clamp(x,-50000,50000),as_clamp(z,-50000,50000)));
+        let k=1;
+        while k<=steps {
+            let sx=x+dx*k/steps;let sz=z+dz*k/steps;
+            let d=load8(terrain+world_cell(as_clamp(sx,-50000,50000),as_clamp(sz,-50000,50000)));
+            if d<prev_d-2 || d>prev_d+3 {return 0;}
+            prev_d=d;
+            k=k+1;
+        }
+    }
+    return 1;
+}
+fn direct_path(x,z,dx,dz) {
+    return direct_path_y(x,500,z,dx,dz);
 }
 fn wave_routes() {
     navigate(game_x(actor(0)),game_z(actor(0)));
@@ -115,7 +132,11 @@ fn chase(p,index) {
     let dx=game_x(q)-x;let dz=game_z(q)-z;
     let dist=render_root(dist2(dx,dz));let dy=game_y(q)-game_y(p);
     if (tick+index)%8==0 || dist<1800 || load64(p+AI_TARGET)!=seat(q)+1 {
-        store64(p+DIRECT,direct_path(x,z,dx,dz));store64(p+AI_TARGET,seat(q)+1);
+        let path_ok=direct_path(x,z,dx,dz);
+        if rules==DUNGEON {
+            path_ok=dy<=450 && direct_path_y(x,game_y(p)+460,z,dx,dz);
+        }
+        store64(p+DIRECT,path_ok);store64(p+AI_TARGET,seat(q)+1);
     }
     // When the target camps directly above a troll, break the separating
     // floor instead of repeatedly jumping into the underside of a deck.
@@ -136,7 +157,7 @@ fn chase(p,index) {
         if defense==2 {stun(p,55);}
         if !defense {hurt_player(q,p,damage);actor_protect(seat(q),28);}
     }
-    if !load64(p+DIRECT) && dist>=1000 {
+    if !load64(p+DIRECT) && (dist>=1000 || (rules==DUNGEON && dy>450)) {
         let here=world_cell(x,z);let path=route;
         if seat(q)>0 {path=extra_routes+(seat(q)-1)*10201*8;}
         let next=load64(path+here*8);

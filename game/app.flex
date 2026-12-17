@@ -55,7 +55,7 @@ fn menu_action(code,click) {
         if code==11 || (click && hover(menu_left()+211,menu_top()+597,99,52)) {show_lobby(1);return 1;}
         if code==13 || (click && hover(menu_left()+320,menu_top()+597,99,52)) {show_lobby(2);return 1;}
         let first=0;let count=5;
-        if rules>=CAMPAIGN {first=CAMPAIGN;count=3;}
+        if rules>=CAMPAIGN {first=CAMPAIGN;count=4;}
         if code==25 || (click && hover(menu_left()+201,menu_top()+143,218,40)) {
             if first {choose_match(DUEL,build);}
             else {choose_match(CAMPAIGN,build);}
@@ -126,7 +126,7 @@ fn handle_event(e) {
     let bit=0;
     if down || kind==GUI_KEY_UP {
         if code==43 {holding_help=down;return 1;}
-        if down && code==5 && rules==MOBA {market_open=!market_open;return 1;}
+        if down && code==5 && (rules==MOBA || rules==DUNGEON) {market_open=!market_open;return 1;}
         if down && code>=30 && code<=39 {
             choice=code-29;
             if market_open {choice=choice+20;}
@@ -214,6 +214,7 @@ fn parse_rules(value) {
     if same(value,"campaign") {return CAMPAIGN;}
     if same(value,"moba") {return MOBA;}
     if same(value,"boss") {return RAID;}
+    if same(value,"dungeon") {return DUNGEON;}
     require(0,"Unknown game mode");return 0;
 }
 fn parse_build(value) {
@@ -232,7 +233,7 @@ fn arguments(argc,argv) {
         else if same(arg,"--menu") {title=1;}
         else if same(arg,"--once") {single_match=1;}
         else if same(arg,"--help") {
-            say("Usage: target/wizardwars [--mode duel|survival|sandbox|royale|escape|campaign|moba|boss] [--build ember|tempest|weaver]\n");
+            say("Usage: target/wizardwars [--mode duel|survival|sandbox|royale|escape|campaign|moba|boss|dungeon] [--build ember|tempest|weaver]\n");
             say("  [--seed N] [--map] [--blade] [--mute] [--capture PNG [--ticks N | --menu]]\n");
             say("  [--host IP | --join IP | --server IP] [--port N]  (trusted network, TCP 42420)\n");
             say("  --players N   Total humans including the host. Duel 2, Nexus 2-10, others 2-8.\n");

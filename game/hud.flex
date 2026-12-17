@@ -341,6 +341,10 @@ fn radar(x,y) {
     }
     if rules==ESCAPE {compass_dot(x,y,rune_x(mission)-game_x(observed),rune_z(mission)-game_z(observed),gold);}
     if rules==ROYALE {compass_dot(x,y,-game_x(observed),-game_z(observed),gold);}
+    if rules==DUNGEON {
+        let c=gold;if dungeon_cleared {c=cyan;}
+        compass_dot(x,y,-game_x(observed),dungeon_gate_z-game_z(observed),c);
+    }
     triangle(x,y-7,x-5,y+5,x+5,y+5,ivory);
 }
 fn timer(x,y,t) {
@@ -377,7 +381,10 @@ fn king_bar(x) {
     let impact=king_impact(style);
     if !age || age>impact+59 {
         if enraged() {center(x,76,"ENRAGED",13,0,1,red);}
-        else {center(x,76,"BOSS HUNT",12,0,2,gold);}
+        else if rules==DUNGEON {
+            let end=label(x-28,76,"FLOOR",12,0,2,gold);
+            label(end+7,76,digits(dungeon_floor,1),13,0,0,ivory);
+        }else {center(x,76,"BOSS HUNT",12,0,2,gold);}
     }else {
         right_label(x-13,76,king_action(style),13,ivory);
         gem(x,71,3,4,gold);
@@ -386,7 +393,22 @@ fn king_bar(x) {
     }
 }
 fn scoreboard(x) {
-    if rules==RAID {return king_bar(x);}
+    if rules==DUNGEON {dungeon_status();}
+    if has_king() {return king_bar(x);}
+    if rules==DUNGEON && dungeon_boss==1 && living(actor(humans)) {
+        let boss=actor(humans);let hp=health(boss);let cap=load64(boss+MAX_HP);
+        panel(x-206,12,412,75,ink);
+        center(x,35,dungeon_floor_title(),18,1,2,ivory);
+        let fill=hp*360/cap;
+        rect(x-181,44,362,11,0xff653837);
+        if fill {gradient(x-180,45,fill,9,0xffbf2536,0xffff7141);rect(x-180,45,fill,2,0xffffb274);}
+        gem(x-183,49,7,10,gold);gem(x+183,49,7,10,gold);
+        let end=label(x-86,76,"FLOOR",12,0,2,gold);
+        end=label(end+7,76,digits(dungeon_floor,1),13,0,0,ivory);
+        end=label(end+18,76,digits(alive+dungeon_reserve,1),13,0,0,gold);
+        label(end+6,76,"LEFT",12,0,1,muted);
+        return 1;
+    }
     panel(x-148,14,296,62,ink);rect(x-139,14,278,2,gold);
     if rules==MOBA {center(x,41,mode_name(rules),16,1,1,ivory);}
     else {center(x,41,mode_name(rules),19,1,2,ivory);}
@@ -426,6 +448,16 @@ fn scoreboard(x) {
         if chapter==2 {name="II    ICE LOCKS";}
         if chapter==3 {name="III    THE REGENT";}
         center(x,63,name,12,0,1,gold);
+    }else if rules==DUNGEON {
+        let end=label(x-92,63,"FLOOR",12,0,1,muted);
+        label(end+7,63,digits(dungeon_floor,1),14,0,0,gold);
+        if dungeon_cleared {
+            label(x+22,63,"DESCEND",12,0,1,cyan);
+            rect(x-136,72,272*dungeon_gate_ticks/dungeon_gate_goal,4,cyan);
+        }else {
+            end=label(x+16,63,digits(alive+dungeon_reserve,1),14,0,0,gold);
+            label(end+6,63,"LEFT",12,0,1,muted);
+        }
     }else {center(x,63,"0   /   BUILD TOOL",12,0,1,cyan);}
 }
 // Reserve the limited space over a crowd for attacks about to land on
@@ -503,7 +535,7 @@ fn actor_bars(p,priority) {
 }
 fn aim_hud(p) {
     shown_bars=0;
-    if rules==SURVIVAL {
+    if rules==SURVIVAL || rules==DUNGEON {
         let priority=0;
         while priority<4 {actor_bars(p,priority);priority=priority+1;}
     }else {actor_bars(p,-1);}
@@ -584,6 +616,11 @@ fn status() {
         if chapter==2 && gate_open() {toast(117,"Reach the northern beacon",cyan);}
         if chapter==3 {toast(117,"Defeat the Ember Regent",gold);}
     }
+    else if rules==DUNGEON {
+        if dungeon_banner {toast(117,dungeon_floor_title(),gold);}
+        else if dungeon_cleared && dungeon_gate_ticks {toast(117,"DESCENDING...",cyan);}
+        else if dungeon_cleared {toast(117,"FLOOR CLEARED   /   ENTER THE DESCENT GATE",cyan);}
+    }
     if !living(self()) && !round_wait {toast(154,"SPECTATING",muted);}
     if intermission {toast(154,"WAVE CLEARED",gold);}
     if round_wait {
@@ -603,6 +640,7 @@ fn description(id) {
     if id==CAMPAIGN {return "Three encounters";}
     if id==MOBA {return "One lane, two teams";}
     if id==RAID {return "The Hollow King";}
+    if id==DUNGEON {return "Descend with friends";}
     return "Capture and escape";
 }
 fn build_description(id) {
@@ -621,21 +659,25 @@ fn main_menu() {
     flourish(x+207,y+127,200);
     let first=0;let count=5;
     if rules>=CAMPAIGN {
-        first=CAMPAIGN;count=3;
+        first=CAMPAIGN;count=4;
         label(x,y+173,"EXPERIMENTAL",13,0,2,gold);
         right_label(x+411,y+173,"V   Main modes",13,pale);
         if rules==CAMPAIGN {
-            label(x+12,y+374,"The Ember Regent",21,1,0,ivory);
-            label(x+12,y+405,"Defend the gate, break through the ice and",14,0,0,muted);
-            label(x+12,y+429,"face the Regent solo or with allies.",14,0,0,muted);
+            label(x+12,y+406,"The Ember Regent",19,1,0,ivory);
+            label(x+12,y+430,"Defend the gate, break through the ice and",14,0,0,muted);
+            label(x+12,y+451,"face the Regent solo or with allies.",14,0,0,muted);
         }else if rules==RAID {
-            label(x+12,y+374,"The Hollow King",21,1,0,ivory);
-            label(x+12,y+405,"Leap over the shockwave, dodge the spires",14,0,0,muted);
-            label(x+12,y+429,"and reflect his fire back into his heart.",14,0,0,muted);
+            label(x+12,y+406,"The Hollow King",19,1,0,ivory);
+            label(x+12,y+430,"Leap over the shockwave, dodge the spires",14,0,0,muted);
+            label(x+12,y+451,"and reflect his fire back into his heart.",14,0,0,muted);
+        }else if rules==DUNGEON {
+            label(x+12,y+406,"Endless Descent",19,1,0,ivory);
+            label(x+12,y+430,"Clear each floor to unseal the descent gate.",14,0,0,muted);
+            label(x+12,y+451,"Go deeper for tougher foes, bosses and loot.",14,0,0,muted);
         }else {
-            label(x+12,y+374,"Destroy the rival core",21,1,0,ivory);
-            label(x+12,y+405,"Take down the tower first. Earn gold near",14,0,0,muted);
-            label(x+12,y+429,"fallen creeps and press B for the shop.",14,0,0,muted);
+            label(x+12,y+406,"Destroy the rival core",19,1,0,ivory);
+            label(x+12,y+430,"Take down the tower first. Earn gold near",14,0,0,muted);
+            label(x+12,y+451,"fallen creeps and press B for the shop.",14,0,0,muted);
         }
     }else {
         label(x,y+173,"GAME MODE",13,0,3,gold);
@@ -711,6 +753,7 @@ fn outcome() {
     if rules==MOBA && result== -1 {title="DRAW";}
     if rules==CAMPAIGN && result==1 {title="REGENT FALLEN";}
     if rules==RAID && result==1 {title="KING FALLEN";}
+    if rules==DUNGEON {title="FALLEN";}
     if net_error {title="DISCONNECTED";}
     rect(0,0,sw,sh,0x68100323);panel(x-313,y-166,626,332,0xe2100d22);
     center(x,y-111,mode_name(rules),16,0,3,gold);
@@ -725,6 +768,12 @@ fn outcome() {
     }else if rules==RAID {
         center(x,y+21,"THE HOLLOW KING",18,1,2,muted);
         timer(x+2,y+49,tick);
+    }else if rules==DUNGEON {
+        let end=label(x-116,y+26,"FLOOR",15,0,2,muted);
+        end=label(end+10,y+28,digits(dungeon_floor,1),21,1,0,gold);
+        end=label(end+26,y+26,"DEFEATED",15,0,2,muted);
+        label(end+10,y+28,digits(dungeon_total_kills,1),21,1,0,gold);
+        timer(x+2,y+54,tick);
     }else {
         let n=label(x-67,y+26,"DEFEATED",15,0,2,muted);
         label(n+12,y+29,digits(load64(self()+KILLS),1),21,1,0,gold);
@@ -788,10 +837,24 @@ fn lane_status() {
         label(sw/2+50,198,digits((actor_respawn(seat(p))+59)/60,1),20,0,0,gold);
     }
 }
+fn dungeon_status() {
+    let p=self();
+    gradient(0,128,337,60,0xe90d1020,0x65100a1f);
+    label(26,151,"LV",13,0,1,gold);label(53,151,digits(load64(p+LEVEL),1),16,0,1,ivory);
+    let at=label(88,151,digits(load64(p+GOLD),1),16,0,0,gold);
+    label(at+5,151,"gold",13,0,0,ivory);
+    meter(27,165,148,load64(p+XP),100,0xffac86f4);
+    label(201,151,"B   Shrine",14,0,0,ivory);
+    if load64(p+POINTS) {
+        label(201,174,digits(load64(p+POINTS),1),13,0,0,cyan);
+        label(218,174,"unspent",12,0,0,cyan);
+    }
+}
 fn store_ui() {
     let p=self();let x=sw/2;let y=sh/2;
     panel(x-360,y-204,720,408,0xf5100d22);
-    center(x,y-151,"NEXUS MARKET",29,1,2,ivory);flourish(x,y-128,242);
+    let title="NEXUS MARKET";if rules==DUNGEON {title="DUNGEON SHRINE";}
+    center(x,y-151,title,29,1,2,ivory);flourish(x,y-128,242);
     let a=x-306;let b=x+18;
     label(a,y-94,"SPELLS",14,0,2,gold);label(a+119,y-94,digits(load64(p+POINTS),1),15,0,1,cyan);
     label(a+142,y-94,"points",13,0,0,muted);
@@ -810,7 +873,9 @@ fn store_ui() {
             gem(a+188+j*20,top-5,6,9,on);j=j+1;
         }
         gem(b+6,top-5,13,14,0xff483652);center(b+6,top,digits(n%10,1),14,0,0,ivory);
-        label(b+37,top,name_of(wares(n)),15,0,0,pale);right_label(b+246,top,digits(price(n),1),16,c);
+        let item_name=name_of(wares(n));
+        if rules==DUNGEON && n==9 {item_name="Mend +40 HP";}
+        label(b+37,top,item_name,15,0,0,pale);right_label(b+246,top,digits(price(n),1),16,c);
         i=i+1;
     }
     center(x,y+142,"1 - 5   Upgrade a spell       6 - 0   Buy an item",14,0,1,gold);

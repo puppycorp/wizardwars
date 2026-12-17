@@ -5,6 +5,7 @@ state {
     sandbox: bool = false
     royale: bool = false
     lane: bool = false
+    dungeon: bool = false
 
     wizard: i32 = 0
     troll: i32 = 0
@@ -52,7 +53,7 @@ message input(held: i32, pressed: i32, yaw: i32, pitch: i32, slot: i32)
 fn actor_valid_input(held: i32, pressed: i32, yaw: i32, pitch: i32, slot: i32) -> bool {
     if held < 0 or held >= 1048576 or pressed < 0 or pressed >= 1048576 { return false }
     if yaw < -360000 or yaw > 360000 or pitch < -180000 or pitch > 180000 { return false }
-    return (slot >= 0 and slot <= 12) or (state.lane and slot >= 21 and slot <= 30)
+    return (slot >= 0 and slot <= 12) or ((state.lane or state.dungeon) and slot >= 21 and slot <= 30)
 }
 fn actor_send_input(address: i32, held: i32, pressed: i32, yaw: i32, pitch: i32, slot: i32) -> bool {
     if not actor_accepts(address) { return false }
@@ -217,7 +218,7 @@ fn actors_tick(players: i32, departed: i32, clock: i32, waves: bool) -> bool {
         if id >= players and Fighter[id].hp > 0 and not Fighter[id].toppled {
             let kind = Fighter[id].kind
             if kind == state.king { ask Brain[id].siege() }
-            else if lane and (kind == state.core or kind == state.tower) { ask Brain[id].fort_turn() }
+            else if (lane or state.dungeon) and (kind == state.core or kind == state.tower) { ask Brain[id].fort_turn() }
             else if lane and kind == state.creep { ask Brain[id].creep_turn() }
             else if waves and (kind == state.troll or kind == state.spider or kind == state.zombie) { host_chase(id) }
         }

@@ -67,11 +67,15 @@ fn draw_timber(c,x,y,z,color) {
 fn draw_piece(c) {
     let x=cx(c);let z=cz(c);let y=cy(c);
     let kind=load8(c);let color=matter_color(kind);
-    if !y && crater_cells {
+    if !y && crater_cells && !(rules==DUNGEON && kind==WATER) {
         let base=ground_y(x,z);
         if base<0 {column(x,z,base,-base,500,color);}
     }
-    if kind==WATER {column(x,z,y,145,500,color);return 1;}
+    if kind==WATER {
+        let wy=y;
+        if !wy && rules==DUNGEON {wy=ground_y(x,z);}
+        column(x,z,wy,145,500,color);return 1;
+    }
     if kind==ICE {
         column(x,z,y,997,499,color);
         if load8(c+1)<91 {draw_splits(c,505);}

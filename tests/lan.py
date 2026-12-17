@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 GAME = str(Path("target/wizardwars").resolve())
-MODES = ("duel", "survival", "sandbox", "royale", "escape", "campaign", "moba", "boss")
+MODES = ("duel", "survival", "sandbox", "royale", "escape", "campaign", "moba", "boss", "dungeon")
 
 
 def line(process, expected):
@@ -132,6 +132,7 @@ def invalid_options():
         ["--server", "127.0.0.1", "--mode", "duel", "--players", "3"],
         ["--host", "127.0.0.1", "--mode", "survival", "--players", "9"],
         ["--host", "127.0.0.1", "--mode", "moba", "--players", "11"],
+        ["--host", "127.0.0.1", "--mode", "dungeon", "--players", "9"],
         ["--host", "127.0.0.1", "--players", "1"],
         ["--join", "127.0.0.1", "--players", "2"],
         ["--server", "127.0.0.1", "--capture", "target/invalid.png"],
@@ -151,7 +152,7 @@ if __name__ == "__main__":
     headless()
     menu()
     cases = [(mode, 2, 480) for mode in range(len(MODES))]
-    cases += [(mode, size, 405) for mode, size in enumerate((2, 8, 4, 8, 4, 3, 10, 6)) if size > 2]
+    cases += [(mode, size, 405) for mode, size in enumerate((2, 8, 4, 8, 4, 3, 10, 6, 4)) if size > 2]
     with ThreadPoolExecutor(max_workers=3) as pool:
         for report in pool.map(match, cases):
             print(report, flush=True)

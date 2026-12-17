@@ -3,11 +3,11 @@ import numpy as np
 from PIL import Image
 
 
-def frame(name):
+def frame(name, min_std=25):
     with Image.open(f"target/{name}.png") as image:
         assert image.size == (1280, 720), name
         pixels = np.asarray(image.convert("RGB"), dtype=np.int16)
-    assert pixels.std() > 25, name
+    assert pixels.std() > min_std, name
     return pixels
 
 
@@ -139,4 +139,8 @@ assert down[:420].sum() < 600 and down[420:].sum() > 8000, "Ragdoll did not land
 assert up[:420].sum() > 1500 and up[420:].sum() > 5000, "Wizard did not get back up"
 r, g, b = frame("wand-orc")[120:364, 365:560].transpose(2, 0, 1)
 assert ((g > r + 6) & (g > b + 6) & (g > 33)).sum() > 5000, "Missing airborne orc legs"
-print("Native OpenGL frame checks passed, including Boss Hunt.")
+dungeon = frame("dungeon")
+assert dungeon[20:140, 350:930].mean() < play[20:140, 350:930].mean() * 0.5, "Dungeon ceiling should be dark"
+assert dungeon[37:45, 90:260, 0].mean() > 195 and dungeon[64:72, 90:260, 2].mean() > 205
+assert frame("dungeon-map", 18)[150:570, 440:840].std() > 24
+print("Native OpenGL frame checks passed, including Boss Hunt and Dungeon.")

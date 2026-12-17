@@ -22,7 +22,7 @@ fn vary_seat(i) {
         if a==7 {held=held|BLOCK;}
         if fuzz(9)==0 {held=held|CROUCH;}
         slot=1+fuzz(12);
-        if rules==MOBA && fuzz(5)==0 {slot=21+fuzz(10);}
+        if (rules==MOBA || rules==DUNGEON) && fuzz(5)==0 {slot=21+fuzz(10);}
         yaw=fuzz(120001)-60000;pitch=fuzz(44001)-22000-load64(actor(i)+PITCH);
     }
     let pressed=held&(previous^ -1);
@@ -56,7 +56,8 @@ fn reference_run(id) {
     if id==ESCAPE {return 2250790554;}
     if id==CAMPAIGN {return 509012955;}
     if id==MOBA {return 1667226488;}
-    return 3238162041;
+    if id==RAID {return 3238162041;}
+    return 714668128;
 }
 fn play_stream(id,n,viewer) {
     let digest=2166136261;
@@ -93,10 +94,10 @@ fn run_game() {
     scene=game_scene(world_triangles);local_points=alloc(96);grips=alloc(max_fighters*24);
     frame=alloc(224);view=game_view();require(build_arena(),"Replay environment");
     let i=0;
-    while i<=RAID {
+    while i<=DUNGEON {
         require(play_stream(i,n,0) && play_stream(i,n,1),"Replay mismatch");
         i=i+1;
     }
-    say("Both viewpoints matched all eight reference runs over 16,800 mixed-input frames.\n");
+    say("Both viewpoints matched all nine reference runs over 18,900 mixed-input frames.\n");
     return 0;
 }

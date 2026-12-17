@@ -9,6 +9,10 @@ global crater_cells=0;
 global excavated=0;
 global ledge=225;
 global depth_limit=4;
+fn max_terrain_depth() {
+    if rules==DUNGEON {return 7;}
+    return depth_limit;
+}
 fn terrain_init() {
     terrain=alloc(10208);terrain_runs=alloc(101*8);
     // Each entry pairs a cell index with its surface before the blast.
@@ -56,9 +60,15 @@ fn carve_ground(x,y,z,power) {
                     render__cos(a*5+(salt/17)%360000)*459/1000000;
                 let chip=fracture_hash(salt+i)%679-339;
                 let rim=radius+(lobe+chip)*power*as_min(radius,d)/(radius*90);
-                let depth=0;
-                if d<rim {depth=as_min(depth_limit,1+(rim-d)/1100);}
                 let before=load8(terrain+i);
+                let depth=0;
+                if d<rim {
+                    if rules==DUNGEON {
+                        depth=as_min(7,before+as_min(2,1+(rim-d)/1400));
+                    }else {
+                        depth=as_min(depth_limit,1+(rim-d)/1100);
+                    }
+                }
                 if depth>before {
                     if !before {crater_cells=crater_cells+1;}
                     store64(excavated+n*8,i*8+before);n=n+1;
@@ -76,8 +86,10 @@ fn carve_ground(x,y,z,power) {
 // stays one box. Only changes to the fracture grid rebuild these spans.
 fn terrain_solids() {
     store64(solids,0);
+    let bottom=-2000;
+    if rules==DUNGEON {bottom=-2400;}
     if !crater_cells {
-        game_solid(solids,-51000,-2000,-51000,51000,0,51000);
+        game_solid(solids,-51000,bottom,-51000,51000,0,51000);
     }else {
         bytes_fill(terrain_runs,0,101*8);
         let row=0;
@@ -93,7 +105,7 @@ fn terrain_solids() {
                     store64(span+40,z+1000);
                 }else {
                     store64(terrain_runs+col*8,solids+16+load64(solids)*48);
-                    game_solid(solids,col*1000-50500,-2000,z,x1,y,z+1000);
+                    game_solid(solids,col*1000-50500,bottom,z,x1,y,z+1000);
                 }
                 col=end;
             }

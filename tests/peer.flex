@@ -29,7 +29,7 @@ fn run_game() {
     let role=number(load64(argv+8));let port=load64(argv+16);
     let expected=number(load64(argv+24));let count=number(load64(argv+32));let limit=number(load64(argv+40));
     build=role%3;rules=expected;
-    if role {rules=(expected+1)%(RAID+1);}
+    if role {rules=(expected+1)%(DUNGEON+1);}
     survival_init();
     // Joining after a different match leaves the guest with newer actor
     // generations. Those local addresses must never desync the wire state.

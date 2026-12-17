@@ -43,7 +43,7 @@ fn palette(p) {
         cloth=0x08653095;lining=0x082e1b54;mantle=0x089958cf;
         light_trim=0x09f1c0ff;magic=0x03ee93ff;
     }
-    if rules==RAID {
+    if (rules==RAID || rules==DUNGEON) && team(p)==1 {
         let seat_id=seat(p);
         if seat_id==0 {cloth=0x08203d9e;lining=0x08172251;mantle=0x083b68cb;magic=0x036eb7ff;}
         if seat_id==1 {cloth=0x08b12734;lining=0x08481029;mantle=0x08ce4338;magic=0x03ff6857;}

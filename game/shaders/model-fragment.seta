@@ -58,8 +58,28 @@ shader fragment {
         let halfLight = max(0.0, dot(n, normalize(eye + key)))
         let sky = 0.5 + 0.5 * n.y
         let time = pose.camera.w
+        let dungeon = frame.arena.z > 0.5 and pose.camera.y <= 80.0
+        let biome = frame.arena.w
         let ambient = mix(vec3f(0.146, 0.12, 0.097), vec3f(0.404, 0.526, 0.675), sky)
-        let lit = sqrt(ambient + vec3f(2.07, 1.445, 0.844) * diffuse)
+        let daylight = vec3f(2.07, 1.445, 0.844)
+        if dungeon {
+            let abyss = clamp((frame.arena.z - 1.0) * 0.18, 0.0, 0.45)
+            let low = vec3f(0.088, 0.072, 0.096)
+            let high = vec3f(0.165, 0.175, 0.245)
+            let keyTint = vec3f(0.84, 0.62, 0.44)
+            if biome > 0.5 and biome < 1.5 {
+                low = vec3f(0.068, 0.105, 0.148)
+                high = vec3f(0.165, 0.275, 0.365)
+                keyTint = vec3f(0.58, 0.82, 0.98)
+            } else if biome >= 1.5 {
+                low = vec3f(0.115, 0.058, 0.068)
+                high = vec3f(0.21, 0.12, 0.145)
+                keyTint = vec3f(0.95, 0.48, 0.30)
+            }
+            ambient = mix(low, high, sky) * (1.0 - abyss * 0.32)
+            daylight = keyTint * (0.96 - abyss * 0.24)
+        }
+        let lit = sqrt(ambient + daylight * diffuse)
         let rgb = pigment * lit
         if kind == 1 or kind == 3 {
             // Weathering and paint move with the skin through a slam.
@@ -90,7 +110,7 @@ shader fragment {
             } else {
                 rgb += vec3f(0.38, 0.13, 0.79) * rim * (0.32 + pose.action.z)
             }
-            rgb += firelight(n, eye)
+            rgb += firelight(n, eye) * select(1.0, 1.28, dungeon)
             rgb = mix(rgb, vec3f(1.0, 0.87, 0.64), pose.action.z * 0.83)
         } else {
             // Polished metal catches a thin horizon reflection and sky fill.
@@ -106,13 +126,22 @@ shader fragment {
                 }
                 if part == 3 { rgb += vec3f(0.31, 0.57, 0.92) * (glint + 0.22) }
             }
-            rgb += firelight(n, eye) * 0.72
+            rgb += firelight(n, eye) * select(0.72, 0.92, dungeon)
             rgb += vec3f(0.87, 0.41, 0.13) * pose.action.z * smoothstep(0.32, 0.85, distance(point, pose.origin.xyz))
         }
         let fog = pow(max(0.0, dot(-eye, key)), 5.0)
         let haze = mix(vec3f(0.535, 0.626, 0.715), vec3f(1.04, 0.812, 0.536), fog)
         let d = length(pose.camera.xyz - point)
-        if pose.camera.y < 80.0 { rgb = mix(rgb, haze, 1.0 - exp(-(0.0067 + 0.0042 * fog) * max(0.0, d - 3.5))) }
+        if pose.camera.y < 80.0 {
+            if dungeon {
+                let caveFog = vec3f(0.046, 0.042, 0.068)
+                if biome > 0.5 and biome < 1.5 { caveFog = vec3f(0.038, 0.072, 0.112) }
+                else if biome >= 1.5 { caveFog = vec3f(0.072, 0.034, 0.042) }
+                rgb = mix(rgb, caveFog, 1.0 - exp(-0.0155 * max(0.0, d - 3.5)))
+            } else {
+                rgb = mix(rgb, haze, 1.0 - exp(-(0.0067 + 0.0042 * fog) * max(0.0, d - 3.5)))
+            }
+        }
         pixel = vec4f(rgb, coord.w)
     }
 }

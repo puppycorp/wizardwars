@@ -12,10 +12,11 @@ fn emit_data(data,size) {
 fn run_game() {
     let args=process_args();let name=load64(args+load64(args)*8);
     let skinned=same(name,"orc");let slash=same(name,"slash");let fall=same(name,"tumble");
-    let hunt=same(name,"hunt");let ward=same(name,"ward");
+    let hunt=same(name,"hunt");let ward=same(name,"ward");let dungeon=same(name,"dungeon");
     start_slot=8;mode=PLAY;capture="target/blade-gl.png";
     if hunt {rules=RAID;capture="target/hunt-gl.png";}
     if ward {rules=SANDBOX;capture="target/ward-gl.png";}
+    if dungeon {rules=DUNGEON;start_slot=1;capture="target/dungeon-gl.png";}
     if skinned {rules=SURVIVAL;start_slot=1;capture="target/orc-gl.png";}
     if slash {rules=SURVIVAL;capture="target/slash-gl.png";}
     if fall {rules=SURVIVAL;start_slot=6;capture="target/tumble-gl.png";}
@@ -26,6 +27,8 @@ fn run_game() {
     }else if ward {
         set_angles(self(),0,-6000);game_input_sample(input,BLOCK);step_world();
         require(parrying(self()),"Missing parry window");
+    }else if dungeon {
+        while tick<30 {step_world();}
     }else if slash {
         spawn_in=5000;game_input_sample(input,FIRE);
         while tick<7 {step_world();}
@@ -55,8 +58,10 @@ fn run_game() {
     emit_data(frame,224);emit_data(pose,pose_bytes);emit_data(hud_size,16);
     emit_data(game_vertices(scene),game_count(scene)*16);
     emit_data(hud_buffer,hud_count*36);
-    emit_data(skyline,8);emit_data(identity,64);
-    emit_data(game_vertices(skyline),game_count(skyline)*16);
+    if !dungeon {
+        emit_data(skyline,8);emit_data(identity,64);
+        emit_data(game_vertices(skyline),game_count(skyline)*16);
+    }
     // Rigid upper-body meshes use the same local-to-world matrix for
     // the colour pass and the shadow pass.
     let i=0;

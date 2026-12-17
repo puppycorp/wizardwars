@@ -81,7 +81,9 @@ fn move_body(p,held,pressed,preview) {
     if stance==1 {speed=65;}
     if stance==2 {speed=34;}
     let c=site((game_x(p)+50500)/1000-50,0,(game_z(p)+50500)/1000-50);
-    if c && load8(c)==WATER && game_y(p)<330 {speed=speed/2;}
+    let wy=0;
+    if rules==DUNGEON {wy=ground_y(game_x(p),game_z(p));}
+    if c && load8(c)==WATER && game_y(p)<wy+330 {speed=speed/2;}
     if forward && right {speed=speed*707/1000;}
     let dx=(sn*forward+cs*right)*speed/1000000;
     let dz=(sn*right-cs*forward)*speed/1000000;

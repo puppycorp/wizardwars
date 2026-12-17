@@ -50,7 +50,7 @@ In Survival, orcs plant their feet and commit to the orange warning. For **SLAM*
 | E / G / L | Take nearby item / drop active item / toggle its lock |
 | R / X | Reload / drink one flask for 45 mana |
 | Tab | Hold for controls and the multiplayer roster |
-| B | Open or close the Nexus shop |
+| B | Open or close the Nexus shop or Dungeon Shrine |
 | Esc | Pause solo, cancel a form, leave a multiplayer match or quit from a menu |
 | M / Enter | From pause or the result screen, return to menu / resume or retry |
 
@@ -68,6 +68,7 @@ The game keeps moving under the controls overlay and shop. In multiplayer, losin
 | Campaign, experimental | Defend the southern gate, shatter the two marked ice locks and reach the beacon. Defeat the Ember Regent. The arena keeps any damage between encounters. | 2–8 allies |
 | Nexus 5v5, experimental | Advance behind your creeps. Destroy the opposing tower to expose the core, then destroy the core. After three minutes the side with more combined structure health wins. | 2–10 humans, alternating sides. Bots fill both teams to five. |
 | Boss Hunt, experimental | Bring down the Hollow King before the last wizard falls. | 2–8 allies |
+| Dungeon, experimental | Fight through procedural underground chambers, upgrade at the Shrine and descend through the northern gate for harder foes and deeper bosses. | 2–8 allies, revived on floor clear |
 
 In Nexus, nearby enemy defeats give gold and experience. A finishing blow earns a bonus. Each level gives 12 more maximum health and one spell point, up to level eight. Press **B** and use **1–5** to improve a spell, or **6–0** to buy an item. Fire gains damage, Shield pays less per impact, and the other spells cost less mana. Each spell has three upgrades. You keep your upgrades and gear through a six-second respawn.
 
@@ -81,6 +82,15 @@ Watch the King's hands and the gold bar under his health. Each attack gives you 
 - **Cinder Volley** targets each visible wizard in turn. Aim at the King and tap **Q** just before your fireball lands. At half health he can send a second volley.
 - **Basalt Spires** marks the ground under your team. Dash clear of every marked circle before the stone erupts.
 - **Reaping Claws** sweeps the space in front of him. Back away beyond ten metres and be ready to parry the stun bolts.
+
+### Dungeon
+
+From the main menu, press **V**, then **4**. Press **Enter** to delve solo or **H** to host a co-op party of 2–8 wizards.
+
+- Each floor generates a distinct multi-elevation dungeon layout (**The Sunken Nave**, **The Shadow Gorge**, **The Spiral Pit**, **The Broken Catacombs**, **The Twin Aqueducts** and **The Shattered Keep**) with sunken halls, bridges, staircases and destructible obstacles. Deeper floors cycle through the **Sunken Crypt**, **Frozen Catacombs** (crystal frost hollows) and **Abyssal Keep** (deadly molten magma chasms) with larger enemy waves, tougher monsters, Dark Wizards and Arcane Obelisks.
+- Every third floor leads to a boss chamber: **The Crypt Regent** on floors 3, 9, ... and **The Hollow Throne** (the Hollow King) on floors 6, 12, ...
+- Defeating enemies shares experience and gold across living allies with a finishing-blow bonus. Press **B** to open the **Dungeon Shrine**: spend skill points (`1–5`) to upgrade spells, or spend gold (`6–0`) on flasks, armour, **Mend (+40 HP)** or Methuselah.
+- Clearing all enemies on a floor revives fallen connected allies and unseals the glowing northern **Descent Gate**. Stand inside the circle to descend to the next floor with your gear, gold and upgrades intact.
 
 ## Builds and spells
 
@@ -169,6 +179,9 @@ These examples use the packaged launcher. Substitute `./run.sh` in a source chec
 
 # Host a six-wizard Boss Hunt
 ./play --host 192.168.1.40 --mode boss --players 6
+
+# Host a four-wizard Dungeon crawl
+./play --host 192.168.1.40 --mode dungeon --players 4
 
 # Run on each other computer, choosing any build
 ./play --join 192.168.1.40 --build tempest --name Lumen7

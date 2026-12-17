@@ -202,6 +202,35 @@ fn raid_checks() {
     set_health(actor(0),0);step_pair();require(!result,"Keep the room live for the final survivor");
     set_health(actor(1),0);step_pair();require(result== -1,"No allies left ends the hunt");
 }
+fn dungeon_net_step(viewer) {
+    baseline(DUNGEON,2,viewer);
+    let i=humans;
+    while i<max_fighters {
+        if living(actor(i)) {set_health(actor(i),0);}
+        i=i+1;
+    }
+    dungeon_reserve=0;alive=enemies_left();
+    step_pair();
+    require(dungeon_cleared,"Dungeon floor cleared across peers");
+    i=0;
+    while i<2 {
+        let p=actor(i);
+        game_place(p,0,0,dungeon_gate_z);bounds(p);
+        i=i+1;
+    }
+    while dungeon_floor==1 && tick<200 {require(step_pair(),"Dungeon descent stalled");}
+    require(dungeon_floor==2,"Peers descended to floor 2");
+    return checksum();
+}
+fn dungeon_net_checks() {
+    baseline(DUNGEON,4,3);
+    require(team(self())==1 && dungeon_floor==1,"Four-player dungeon party");
+    submit(0,0,0,0,21);
+    game_server_step(authority);collect_control(3);
+    require(load64(command(3)+32)==21,"Dungeon shrine command survives transport");
+    let h0=dungeon_net_step(0);
+    require(h0==dungeon_net_step(1),"Dungeon clear and descent matched across peers");
+}
 fn run_game() {
     survival_init();replication_init();
     require(!valid_name(65<<8) && !valid_name(127) && !valid_name(-1) && valid_name(0),
@@ -211,7 +240,7 @@ fn run_game() {
     input_checks();prediction_checks();party_checks();
     let deflected=deflection_turn(0);
     require(deflected==deflection_turn(1),"The two seats disagree on the wing return");
-    raid_checks();replication_clear();
+    raid_checks();dungeon_net_checks();replication_clear();
     say("Multiplayer controls, prediction, authority, departures and party rules passed.\n");
     return 0;
 }

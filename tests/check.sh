@@ -30,6 +30,8 @@ capture nexus --mode moba --ticks 300
 capture boss-123 --mode boss --ticks 123
 capture boss-183 --mode boss --ticks 183
 capture boss-717 --mode boss --ticks 717
+capture dungeon --mode dungeon --ticks 120
+capture dungeon-map --mode dungeon --map
 capture sandbox --mode sandbox --build weaver
 capture map --map
 capture menu --menu

@@ -12,7 +12,7 @@ Run [run.sh](run.sh) to build and start the game. It forwards game options to th
 
 **Enter** starts a duel against a bot. **H** hosts a multiplayer room and **J** joins one. Use the arrows to choose a mode, **Tab** to change builds, and **V** for experimental modes. In a match, hold **Tab** for controls and the player roster.
 
-See the [player guide](PLAY.md) for abilities, pickups, multiplayer instructions and objectives. The main modes are Duel, Survival, Sandbox, Battle Royale and Zombie Escape. Experimental modes include a three-encounter campaign, Nexus 5v5 and [Boss Hunt](PLAY.md#boss-hunt).
+See the [player guide](PLAY.md) for abilities, pickups, multiplayer instructions and objectives. The main modes are Duel, Survival, Sandbox, Battle Royale and Zombie Escape. Experimental modes include a three-encounter campaign, Nexus 5v5, [Boss Hunt](PLAY.md#boss-hunt) and [Dungeon](PLAY.md#dungeon).
 
 Press **V**, **3**, then **Enter** or run `./run.sh --mode boss` to face the Hollow King. His two-handed slam tears up the courtyard and sends a shockwave through the pillars. Jump the wave, dodge falling stone and turn his fireballs back on him.
 
@@ -20,7 +20,7 @@ Press **V**, **3**, then **Enter** or run `./run.sh --mode boss` to face the Hol
 
 Choose the host's mode and build, press **H**, then press **L** to select a LAN IPv4 address. Change the total player count with **Left / Right** and press **Enter**. On the other computers, select a build, press **J** and enter the host's address. The default TCP port is 42420. To test on one machine, leave the address blank. See the [player guide](PLAY.md#multiplayer) for room controls and disconnect rules.
 
-Duel is one-on-one. Battle Royale, Survival, Sandbox, Zombie Escape, Campaign and Boss Hunt accept 2–8 humans. Nexus accepts 2–10 humans on alternating teams. Bots fill the unused wizard seats in Battle Royale and Nexus.
+Duel is one-on-one. Battle Royale, Survival, Sandbox, Zombie Escape, Campaign, Boss Hunt and Dungeon accept 2–8 humans. Nexus accepts 2–10 humans on alternating teams. Bots fill the unused wizard seats in Battle Royale and Nexus.
 
 ```sh
 # Host and play in the same process
@@ -67,9 +67,9 @@ The archive includes the native executable with embedded shaders, baked models, 
 ./build.sh test
 ```
 
-The mode names are `duel`, `survival`, `sandbox`, `royale`, `escape`, `campaign`, `moba` and `boss`. The builds are `ember`, `tempest` and `weaver`. Interactive games pick a new seed at startup unless supplied. A capture defaults to seed 42, advances the specified number of ticks without input, then writes a 1280 × 720 PNG. Use `--menu` or `--map` instead of `--ticks` to capture those views.
+The mode names are `duel`, `survival`, `sandbox`, `royale`, `escape`, `campaign`, `moba`, `boss` and `dungeon`. The builds are `ember`, `tempest` and `weaver`. Interactive games pick a new seed at startup unless supplied. A capture defaults to seed 42, advances the specified number of ticks without input, then writes a 1280 × 720 PNG. Use `--menu` or `--map` instead of `--ticks` to capture those views.
 
-The [tests](tests/) exercise charged spells, [wand knockdowns](tests/stun.flex), [walkable craters and debris hits](tests/firebolt.flex), blade contact, dodging, timed reflection, movement, inventories, collapse, bot navigation, sound and complete matches. They test actor lifetimes and message delivery, compare 16,800 ticks from both viewpoints against eight reference runs, run independent TCP rooms in all eight modes and inspect OpenGL frame readbacks. The [network suite](tests/lan.py) also stalls a client, verifies bot takeover, drives the graphical lobby and exercises the server from an empty directory. No desktop session is needed. Use `LIBGL_ALWAYS_SOFTWARE=1 ./build.sh test` on a machine with Mesa software rendering.
+The [tests](tests/) exercise charged spells, [wand knockdowns](tests/stun.flex), [walkable craters and debris hits](tests/firebolt.flex), blade contact, dodging, timed reflection, movement, inventories, collapse, bot navigation, sound and complete matches. They test actor lifetimes and message delivery, compare 18,900 ticks from both viewpoints against nine reference runs, run independent TCP rooms in all nine modes and inspect OpenGL frame readbacks. The [network suite](tests/lan.py) also stalls a client, verifies bot takeover, drives the graphical lobby and exercises the server from an empty directory. No desktop session is needed. Use `LIBGL_ALWAYS_SOFTWARE=1 ./build.sh test` on a machine with Mesa software rendering.
 
 ## SetaScript
 
@@ -117,7 +117,7 @@ The [renderer](game/render.flex) uses the same sunlight direction for the sky, m
 
 The world renders into a multisampled half-float buffer with reciprocal depth in alpha. Translucent sword trails blend over the depth-tested scene. [The finishing passes](game/finish.flex) add contact shading, collect bright pixels at quarter resolution and blend their glow into the scene. The HUD is drawn last to keep text, aim and attack timing sharp.
 
-The optional WebGPU test uses Node.js, Dawn and a Vulkan adapter. It renders a resting katana, a moving blade with its trail, a charging wizard facing an animated orc, an airborne orc struck by the wand, the Hollow King's shockwave and a frontal shield during a parry. It compares each readback to OpenGL and saves both versions under `target/` with the prefixes `blade-`, `slash-`, `orc-`, `tumble-`, `hunt-` and `ward-`. The test adapts clip depth, shadow orientation and the packed vertex format to WebGPU. It exercises the shaders independently of the desktop window.
+The optional WebGPU test uses Node.js, Dawn and a Vulkan adapter. It renders a resting katana, a moving blade with its trail, a charging wizard facing an animated orc, an airborne orc struck by the wand, the Hollow King's shockwave, a frontal shield during a parry and a Dungeon chamber. It compares each readback to OpenGL and saves both versions under `target/` with the prefixes `blade-`, `slash-`, `orc-`, `tumble-`, `hunt-`, `ward-` and `dungeon-`. The test adapts clip depth, shadow orientation and the packed vertex format to WebGPU. It exercises the shaders independently of the desktop window.
 
 ```sh
 npm install --prefix target/verify-webgpu --no-save webgpu@0.6.2
@@ -130,7 +130,7 @@ WizardWars uses the [Flexscript multiplayer API](https://github.com/J45k4/flexsc
 
 - The authority runs at 60 Hz. Remote players submit sequenced controls only. The SDK checks the sequence and limits outstanding inputs to 16. The game adds the remaining buttons, press edges, slot and full pitch precision in one extra word. A gap briefly retains held controls, clears transient actions and releases held buttons after six ticks. Two catch-up commands still produce just one movement and combat turn.
 - Each SDK snapshot includes poses, the tick and the recipient's acknowledgement. The two public words per wizard encode the accepted controls and stable seat. Clients replay that turn through SetaScript and compare the resulting poses and world checksum. This also covers terrain edits, AI, projectiles and ragdolls. A mismatch ends the affected connection.
-- Clients predict their own movement and aim against the confirmed arena and interpolate remote poses for display. Only confirmed turns apply hits, cast spells, spend mana or change terrain. All peers must use the same build with protocol 13.
+- Clients predict their own movement and aim against the confirmed arena and interpolate remote poses for display. Only confirmed turns apply hits, cast spells, spend mana or change terrain. All peers must use the same build with protocol 14.
 
 ## Modding
 
@@ -150,7 +150,7 @@ Block coordinates use one-metre cells, with horizontal coordinates from -49 to 4
 - [match.flex](game/match.flex) connects the actor scheduler to the world simulation. [network.flex](game/network.flex) runs the room, [stream.flex](game/stream.flex) handles bounded TCP messages and [replication.flex](game/replication.flex) connects the simulation to the SDK. [lobby.flex](game/lobby.flex) and [party.flex](game/party.flex) handle room controls and the roster.
 - [combat.flex](game/combat.flex), [items.flex](game/items.flex), [motion.flex](game/motion.flex) and [tether.flex](game/tether.flex) implement the player actions.
 - [blade.flex](game/blade.flex) shares sword poses between rendering and swept collision. [orc.flex](game/orc.flex) defines the attack areas for both warnings and impacts. [fire.flex](game/fire.flex) draws the spell and explosion. [terrain.flex](game/terrain.flex) carves craters and builds the floor used for rendering and collision.
-- [arena.flex](game/arena.flex) uses the engine's fracture grid and collision controller. [survival.flex](game/survival.flex), [campaign.flex](game/campaign.flex) and [lane.flex](game/lane.flex) contain mode rules and AI.
+- [arena.flex](game/arena.flex) uses the engine's fracture grid and collision controller. [survival.flex](game/survival.flex), [campaign.flex](game/campaign.flex), [lane.flex](game/lane.flex), [king.flex](game/king.flex) and [dungeon.flex](game/dungeon.flex) contain mode rules and AI.
 - [wizard.flex](game/wizard.flex), [scene.flex](game/scene.flex), [render.flex](game/render.flex), [hud.flex](game/hud.flex) and the [shaders](game/shaders/) draw the animated characters, world and interface.
 - [tools/bake.py](tools/bake.py) converts the original GLBs and prepares the glyph atlas. [tools/orc.py](tools/orc.py) bakes the walk, slam and sweep poses for GPU skinning.
 

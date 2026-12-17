@@ -264,7 +264,7 @@ fn accept_roster(p,n) {
     let stage=load64(p+8);let size=load64(p+16);let me=load64(p+24);
     let mask=load64(p+32);let classes=load64(p+40);let id=load64(p+48);
     let map=load64(p+56);let slot=load64(p+64);
-    if (stage!=WAITING && stage!=SYNCING) || id<0 || id>RAID || size<2 || size>player_limit(id) ||
+    if (stage!=WAITING && stage!=SYNCING) || id<0 || id>DUNGEON || size<2 || size>player_limit(id) ||
         n!=72+size*8 || me<0 || me>=size || map<0 || map>4294967295 || (slot!=1 && slot!=8) ||
         mask<1 || mask>=(1<<size) || !(mask&(1<<me)) || classes<0 || classes>=(1<<(2*size)) ||
         ((classes>>(2*me))&3)!=build || load64(p+72+me*8)!=load64(local_name()) ||

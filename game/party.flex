@@ -136,6 +136,10 @@ fn party_board() {
     let x=sw/2;let y=sh/2;
     rect(0,0,sw,sh,0x62120323);panel(x-411,y-239,822,478,0xf5100d22);
     label(x-362,y-180,mode_name(rules),25,1,1,ivory);
+    if rules==DUNGEON {
+        let at=label(x-216,y-180,"FLOOR",15,0,2,gold);
+        label(at+8,y-180,digits(dungeon_floor,1),18,0,0,ivory);
+    }
     label(x+114,y-180,"Controls",24,1,1,ivory);
     rect(x-362,y-156,724,1,gold);
     label(x-355,y-125,"PLAYER",12,0,1,muted);
