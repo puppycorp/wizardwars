@@ -1,39 +1,158 @@
-"""Exercise the actual two-process protocol on an ephemeral loopback port."""
+"""Loopback rooms using production sockets, the real clock and independent processes."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from pathlib import Path
+import os
 import re
 import selectors
+import signal
 import socket
+import struct
 import subprocess
+import tempfile
+
+GAME = str(Path("target/wizardwars").resolve())
+MODES = ("duel", "survival", "sandbox", "royale", "escape", "campaign", "moba", "boss")
 
 
-def pair(arguments):
+def line(process, expected):
+    with selectors.DefaultSelector() as selector:
+        selector.register(process.stderr, selectors.EVENT_READ)
+        assert selector.select(15), f"Timed out waiting for {expected}"
+        text = process.stderr.readline()
+        assert expected in text, (process.args, text)
+        return text
+
+
+def start(command, cwd=None):
+    return subprocess.Popen(command, cwd=cwd, stderr=subprocess.PIPE, text=True)
+
+
+def peer(index, port, mode, size, ticks):
+    return ["target/test-peer", str(index), port, str(mode), str(size), str(ticks)]
+
+
+@contextmanager
+def room(command, cwd=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = str(sock.getsockname()[1])
-    host, guest = (arguments(i, port) for i in range(2))
-    with subprocess.Popen(host, stderr=subprocess.PIPE, text=True) as server:
+    processes = [start(command(port), cwd)]
+    try:
+        line(processes[0], "Waiting for")
+        yield processes, port
+    finally:
+        for process in processes:
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+            process.stderr.close()
+
+
+def finish(processes, tick):
+    logs = [p.communicate(timeout=24)[1] for p in processes]
+    assert all(p.returncode == 0 for p in processes), logs
+    hashes = [re.search(r"Shared state (\d+) at tick (\d+)", log) for log in logs]
+    assert all(hashes) and len({h.groups() for h in hashes}) == 1, logs
+    assert int(hashes[0][2]) == tick, logs
+    return logs, hashes[0][1]
+
+
+def match(case):
+    mode, size, ticks = case
+    with room(lambda port: peer(0, port, mode, size, ticks)) as (players, port):
+        for i in range(1, size):
+            players.append(start(peer(i, port, mode, size, ticks)))
+        logs, checksum = finish(players, ticks)
+        assert all("Departed mask 0" in log for log in logs), logs
+        seats = {int(re.search(r"as player (\d+)", s)[1]) for s in logs}
+        assert seats == set(range(1, size + 1)), logs
+        return f"{MODES[mode]}   {size} players   {ticks} ticks   state {checksum}"
+
+
+def graphical():
+    def command(index, port):
+        return [GAME, ("--host", "--join")[index], "127.0.0.1", "--port", port,
+                "--seed", str(235 + index), "--build", ("ember", "tempest")[index],
+                "--name", ("Solar", "Lumen7")[index],
+                "--capture", f"target/lan-{index}.png", "--ticks", "480"]
+
+    with room(lambda port: command(0, port)) as (players, port):
+        players.append(start(command(1, port)))
+        _, checksum = finish(players, 480)
+        print("Graphical duel   480 ticks   state", checksum)
+
+
+def menu():
+    def command(index, port):
+        return ["target/test-room-ui", str(index), port]
+
+    with room(lambda port: command(0, port)) as (players, port):
+        # The first socket never finishes its hello. Starting early must
+        # skip it and preserve the builds and streams of the other guests.
+        with socket.create_connection(("127.0.0.1", int(port)), timeout=3) as silent:
+            silent.sendall(b"\x18")
+            players.extend(start(command(i, port)) for i in (1, 2))
+            _, checksum = finish(players, 72)
+            print("Menu host, join, early start, roster, movement and return to solo   state", checksum)
+
+
+def headless():
+    # The server has neither display nor game assets. A stalled peer must
+    # not block anyone else, including a third player who leaves mid-round.
+    def server(port):
+        return [GAME, "--server", "127.0.0.1", "--mode", "royale", "--players", "3",
+                "--seed", "183", "--port", port, "--ticks", "210"]
+
+    with tempfile.TemporaryDirectory() as work, room(server, work) as (players, port):
+        for length in (-8, 1024, 17):
+            with socket.create_connection(("127.0.0.1", int(port)), timeout=3) as sock:
+                # Invalid envelope split over two writes. The slot is reusable.
+                prefix = struct.pack("<q", length)
+                sock.sendall(prefix[:2])
+                sock.sendall(prefix[2:])
+                assert not sock.recv(1), "Accepted malformed framing"
+        for i, limit in enumerate((210, 210, 52), 1):
+            players.append(start(peer(i, port, 3, 3, limit)))
+        line(players[1], "Connected for BATTLE ROYALE")
+        os.kill(players[1].pid, signal.SIGSTOP)
         try:
-            with selectors.DefaultSelector() as selector:
-                selector.register(server.stderr, selectors.EVENT_READ)
-                assert selector.select(10), "Host failed to start"
-                ready = server.stderr.readline()
-                assert "Waiting for one player" in ready, ready
-            client = subprocess.run(guest, capture_output=True, text=True, timeout=30, check=False)
-            _, log = server.communicate(timeout=10)
-            assert server.returncode == client.returncode == 0, (log, client.stderr)
-            states = [re.search(r"Shared state (\d+) at tick (\d+)", s) for s in (log, client.stderr)]
-            assert all(states) and states[0].groups() == states[1].groups(), (log, client.stderr)
-            assert states[0].group(2) == "480"
-            print("LAN", host[0], states[0].group(0))
+            # Progress is determined by the host while a guest is frozen.
+            guests, _ = finish(players[3:], 52)
+            left = int(re.search(r"as player (\d+)", guests[0])[1]) - 1
         finally:
-            if server.poll() is None:
-                server.kill()
+            os.kill(players[1].pid, signal.SIGCONT)
+        logs, checksum = finish(players[:3], 210)
+        assert all(f"Departed mask {1 << left}\n" in log for log in logs[1:]), logs
+        print("Headless server   stalled player caught up, bot replaced leaver   state", checksum)
 
 
-for mode in range(7):
-    pair(lambda seat, port: ["target/test-peer", str(seat), port, str(mode)])
+def invalid_options():
+    for args in (
+        ["--server", "127.0.0.1", "--mode", "duel", "--players", "3"],
+        ["--host", "127.0.0.1", "--mode", "survival", "--players", "9"],
+        ["--host", "127.0.0.1", "--mode", "moba", "--players", "11"],
+        ["--host", "127.0.0.1", "--players", "1"],
+        ["--join", "127.0.0.1", "--players", "2"],
+        ["--server", "127.0.0.1", "--capture", "target/invalid.png"],
+        ["--server", "127.0.0.1", "--join", "127.0.0.1"],
+        ["--server", "127.0.0.1", "--name", "Server"],
+        ["--join", "127.0.0.1", "--port", "000001"],
+        ["--name", "123456789"],
+        ["--name", "bad\nname"],
+        ["--once"],
+    ):
+        result = subprocess.run([GAME, *args], capture_output=True, timeout=3)
+        assert result.returncode == 1 and b"WizardWars:" in result.stderr, (args, result.stderr)
 
-pair(lambda seat, port: [
-    "target/wizardwars", ("--host", "--join")[seat], "127.0.0.1", "--port", port,
-    "--seed", str(235 + seat), "--build", ("ember", "tempest")[seat],
-    "--capture", f"target/lan-{seat}.png", "--ticks", "480",
-])
+
+if __name__ == "__main__":
+    invalid_options()
+    headless()
+    menu()
+    cases = [(mode, 2, 480) for mode in range(len(MODES))]
+    cases += [(mode, size, 405) for mode, size in enumerate((2, 8, 4, 8, 4, 3, 10, 6)) if size > 2]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for report in pool.map(match, cases):
+            print(report, flush=True)
+    graphical()

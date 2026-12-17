@@ -2,9 +2,16 @@ import "orc.flex";
 
 global mob_limit=64;
 global DESCENDING=1104;
-global second_route=0;
-global second_goal=0;
-global second_revision=0;
+global extra_routes=0;
+global route_goals=0;
+fn living_ally() {
+    let i=0;
+    while i<humans {
+        if living(actor(i)) {return actor(i);}
+        i=i+1;
+    }
+    return 0;
+}
 fn enemies_left() {
     let count=0;let i=humans;
     while i<max_fighters {
@@ -28,8 +35,8 @@ fn spawn_enemy() {
     while tries<60 {
         let x=(random(51)-25)*1000;let z=(random(51)-25)*1000;
         if rules==ESCAPE {
-            let focus=actor(0);
-            if !living(focus) {focus=actor(1);}
+            let focus=living_ally();
+            if !focus {return 0;}
             let angle=random(360000);let reach=8400+random(7100);
             x=as_clamp(game_x(focus)+render__cos(angle)*reach/1000000,-47000,47000);
             z=as_clamp(game_z(focus)+render__sin(angle)*reach/1000000,-47000,47000);
@@ -79,13 +86,18 @@ fn direct_path(x,z,dx,dz) {
 }
 fn wave_routes() {
     navigate(game_x(actor(0)),game_z(actor(0)));
-    if humans==2 {
-        let first=route;let goal=destination;
-        route=second_route;destination=second_goal;
-        if second_revision!=revision {destination=0;second_revision=revision;}
-        navigate(game_x(actor(1)),game_z(actor(1)));
-        second_goal=destination;route=first;destination=goal;
+    let first=route;let goal=destination;let i=1;
+    while i<humans {
+        if living(actor(i)) {
+            let cache=route_goals+(i-1)*16;
+            route=extra_routes+(i-1)*10201*8;destination=load64(cache);
+            if load64(cache+8)!=revision {destination=0;store64(cache+8,revision);}
+            navigate(game_x(actor(i)),game_z(actor(i)));
+            store64(cache,destination);
+        }
+        i=i+1;
     }
+    route=first;destination=goal;
 }
 fn chase(p,index) {
     if load64(p+DESCENDING) {
@@ -126,7 +138,7 @@ fn chase(p,index) {
     }
     if !load64(p+DIRECT) && dist>=1000 {
         let here=world_cell(x,z);let path=route;
-        if seat(q)==1 {path=second_route;}
+        if seat(q)>0 {path=extra_routes+(seat(q)-1)*10201*8;}
         let next=load64(path+here*8);
         if next && next!=here {
             // Centre the 780 mm body before the next 90-degree turn.
@@ -159,15 +171,19 @@ fn chase(p,index) {
     bounds(p);
 }
 fn revive_team() {
+    let q=living_ally();
+    if !q {return 0;}
     let i=0;
     while i<humans {
         let p=actor(i);
-        if !living(p) {
-            let q=actor(1-i);let kills=load64(p+KILLS);
-            init_fighter(i,WIZARD,1,load64(p+CLASS),game_x(q),game_y(q),game_z(q),load64(q+YAW));
-            store64(p+KILLS,kills);set_health(p,50);
-        }else {set_health(p,as_min(100,health(p)+25));}
-        set_mana(p,10000);
+        if player_present(i) {
+            if !living(p) {
+                let kills=load64(p+KILLS);
+                init_fighter(i,WIZARD,1,load64(p+CLASS),game_x(q),game_y(q),game_z(q),load64(q+YAW));
+                store64(p+KILLS,kills);set_health(p,50);
+            }else {set_health(p,as_min(100,health(p)+25));}
+            set_mana(p,10000);
+        }
         i=i+1;
     }
 }

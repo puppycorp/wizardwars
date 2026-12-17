@@ -10,5 +10,8 @@ shader vertex {
     fn main() -> void {
         clip = view * vec4f(position * 0.002, 1.0)
         stroke = vec3f(color.r * (255.0 / 256.0) + color.g / 32.0, 1.0 - color.b, round(color.a * 3.0))
+        // The sword uses tags 0, 85, 170 and 255. Dust uses tag 51
+        // with ordinary UV coordinates and its age-dependent opacity.
+        if round(color.a * 255.0) == 51.0 { stroke = vec3f(color.gb, 4.0 + color.r) }
     }
 }

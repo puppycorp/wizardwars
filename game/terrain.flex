@@ -6,10 +6,13 @@ global terrain=0;
 global terrain_runs=0;
 global terrain_tiles=0;
 global crater_cells=0;
+global excavated=0;
 global ledge=225;
 global depth_limit=4;
 fn terrain_init() {
     terrain=alloc(10208);terrain_runs=alloc(101*8);
+    // Each entry pairs a cell index with its surface before the blast.
+    excavated=alloc(17*17*8);
 }
 fn terrain_reset() {
     bytes_fill(terrain,0,10208);crater_cells=0;
@@ -22,21 +25,43 @@ fn footing(x,z,r) {
     return as_max(as_max(ground_y(x-r,z-r),ground_y(x+r,z-r)),
                   as_max(ground_y(x-r,z+r),ground_y(x+r,z+r)));
 }
+// A local integer hash keeps the shape and ejection velocities identical
+// on every peer without consuming the random stream used by the AI.
+fn fracture_hash(n) {
+    n=(n*1664525+1013904223)&4294967295;
+    n=((n^(n>>16))*73244475)&4294967295;
+    return n^(n>>16);
+}
 fn carve_ground(x,y,z,power) {
-    let radius=760+power*36;
+    power=as_clamp(power,0,90);
+    let radius=760+power*42;
     if y>=radius {return 0;}
-    let row=as_max(1,(z-radius+50500)/1000);
-    while row<=as_min(99,(z+radius+50500)/1000) {
-        let col=as_max(1,(x-radius+50500)/1000);
-        while col<=as_min(99,(x+radius+50500)/1000) {
+    let extent=radius+power*17;
+    let salt=fracture_hash(x*371+z*131+tick*293+seed);
+    let row=as_max(1,(z-extent+50500)/1000);
+    let n=0;
+    while row<=as_min(99,(z+extent+50500)/1000) {
+        let col=as_max(1,(x-extent+50500)/1000);
+        while col<=as_min(99,(x+extent+50500)/1000) {
             let i=row*101+col;
-            let d=render_root(dist2(cell_x(i)-x,cell_z(i)-z)+as_max(0,y)*as_max(0,y));
+            let dx=cell_x(i)-x;let dz=cell_z(i)-z;
+            let d=render_root(dist2(dx,dz)+as_max(0,y)*as_max(0,y));
             let base=site(col-50,0,row-50);
             // Preserve foundations and pools until their block is destroyed.
-            if d<radius && !load8(base+1) {
-                let depth=as_min(depth_limit,1+(radius-d)/1000);
-                if depth>load8(terrain+i) {
-                    if !load8(terrain+i) {crater_cells=crater_cells+1;}
+            if d<extent && !load8(base+1) {
+                // Three broad tears plus five smaller breaks and individual
+                // chipped tiles. Fade the variation towards the pit floor.
+                let a=angle_toward(dx,dz);
+                let lobe=render__sin(a*3+salt%360000)*710/1000000+
+                    render__cos(a*5+(salt/17)%360000)*459/1000000;
+                let chip=fracture_hash(salt+i)%679-339;
+                let rim=radius+(lobe+chip)*power*as_min(radius,d)/(radius*90);
+                let depth=0;
+                if d<rim {depth=as_min(depth_limit,1+(rim-d)/1100);}
+                let before=load8(terrain+i);
+                if depth>before {
+                    if !before {crater_cells=crater_cells+1;}
+                    store64(excavated+n*8,i*8+before);n=n+1;
                     store8(terrain+i,depth);dirty=1;
                 }
             }
@@ -44,6 +69,8 @@ fn carve_ground(x,y,z,power) {
         }
         row=row+1;
     }
+    if n {eject_paving(x,z,n,power,salt);}
+    return n;
 }
 // Merge identical horizontal runs on successive rows. The pristine floor
 // stays one box. Only changes to the fracture grid rebuild these spans.

@@ -1,4 +1,5 @@
 import "terrain.flex";
+import "fragments.flex";
 import "../mods/rules.flex";
 
 // X/Z are in [-49,49], Y in [0,6]. Keep a dense index of occupied
@@ -48,7 +49,7 @@ fn arena_init() {
     solids=game_solids(capacity);solid_cells=alloc(capacity*8);
     pieces=alloc(2048*8);occupied=alloc(10201);
     route=alloc(10201*8);queue=alloc(10201*8);
-    rubble=alloc(128*chunk_size);sparks=alloc(32*40);
+    rubble=alloc(128*chunk_size);dust_origin=alloc(128*32);sparks=alloc(32*40);
 }
 fn put_cell(x,y,z,k) {
     if game_abs(x)>49 || game_abs(z)>49 || y<0 || y>=7 || !k {return 0;}
@@ -108,28 +109,6 @@ fn watch_house(side) {
         i=i+1;
     }
 }
-fn fragments(c) {
-    if dist2(cx(c)-game_x(self()),cz(c)-game_z(self()))<625000000 {sounds=sounds|64;}
-    let i=0;
-    while i<3 {
-        // Never recycle a fragment that someone is holding.
-        while load64(chunk(rubble_next)+96) || rubble_next+1==pulled_chunk {
-            rubble_next=(rubble_next+1)%128;
-        }
-        let p=chunk(rubble_next);
-        if i==0 && c==pulled_cell {pulled_chunk=rubble_next+1;}
-        forget_object(rubble_next+1);
-        rubble_next=(rubble_next+1)%128;
-        bytes_fill(p,0,chunk_size);
-        game_place(p,cx(c)+random(401)-200,cy(c)+220,cz(c)+random(401)-200);
-        store64(p+24,130);store64(p+32,260);
-        store64(p+40,random(90)+50);
-        store64(p+56,load8(c));store64(p+64,390);
-        store64(p+72,random(171)-85);store64(p+80,random(171)-85);
-        store64(p+88,6);store64(p+96,0);
-        i=i+1;
-    }
-}
 fn affect_cell(c,amount,hot) {
     if !c || !load8(c+1) {return 0;}
     let k=load8(c);
@@ -179,6 +158,7 @@ fn rebuild() {
             store64(c,0);
         }else {
             store64(pieces+n*8,c);n=n+1;
+            store8(c+5,0);store8(c+6,0);
             if k!=WATER {
                 let x=cx(c);let z=cz(c);let y=cy(c);
                 if y<2000 {store8(occupied+world_cell(x,z),1);}
@@ -240,24 +220,6 @@ fn arena_generate(value) {
     }
     rebuild();
 }
-fn drift(p) {
-    let vx=load64(p+72);let vz=load64(p+80);
-    if !game_grounded(p) || game_y(p)>ground_y(game_x(p),game_z(p)) || vx || vz || load64(p+88)<0 || load64(p+40) {
-        let vy=as_clamp(load64(p+40)-load64(p+88),-190,190);
-        let x=game_x(p);let y=game_y(p);let z=game_z(p);
-        if game_sweep(p,solids,0,vx)!=vx {vx=0;}
-        if game_sweep(p,solids,16,vz)!=vz {vz=0;}
-        if game_sweep(p,solids,8,vy)!=vy {vy=0;}
-        if load64(p+IMPACT_TIME) || vy< -105 {
-            impact(p,x,y,z,game_x(p)-x,game_y(p)-y,game_z(p)-z);
-        }
-        countdown(p+IMPACT_TIME);
-        if game_y(p)>11000 {store64(p+8,11000);vy=0;}
-        store64(p+40,vy);
-        let drag=98;if game_grounded(p) {drag=81;}
-        store64(p+72,vx*drag/100);store64(p+80,vz*drag/100);
-    }
-}
 fn move_debris() {
     let i=0;
     while i<128 {
@@ -277,6 +239,9 @@ fn world_materials() {
     }
     if dirty {rebuild();}
     move_debris();
+    // Debris can shear another support after the first fracture solve.
+    // Rebuild this tick, but let any newly freed pieces move next turn.
+    if dirty {rebuild();}
 }
 // One reverse flood from the player's cell serves the whole wave. The
 // target itself can be occupied when the player is standing on a block.

@@ -72,7 +72,11 @@ fn draw_piece(c) {
         if base<0 {column(x,z,base,-base,500,color);}
     }
     if kind==WATER {column(x,z,y,145,500,color);return 1;}
-    if kind==ICE {column(x,z,y,997,499,color);return 1;}
+    if kind==ICE {
+        column(x,z,y,997,499,color);
+        if load8(c+1)<91 {draw_splits(c,505);}
+        return 1;
+    }
     if kind==WOOD {draw_timber(c,x,y,z,color);}
     else {
         column(x,z,y,116,499,0x026d665c);
@@ -84,7 +88,10 @@ fn draw_piece(c) {
             lantern(x,z,y+998);
         }
     }
-    if load8(c+1)<45 {column(x,z,y+477,34,482,0x0229211c);}
+    if load8(c+1)<91 {
+        let edge=455;if kind==WOOD {edge=480;}
+        draw_splits(c,edge);
+    }
 }
 // The following buildings are outside the playable boundary.
 fn lancet(x,y,z,w,h,col) {

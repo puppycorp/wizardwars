@@ -143,6 +143,19 @@ actor Brain[72] {
         return 0
     }
 
+    // The Hollow King is rooted to the centre of the court. His hands,
+    // floor signs, projectiles and contacts use the same attack clock.
+    message siege() -> i32
+    on siege {
+        if windup == 0 or windup >= king_duration(heavy) {
+            heavy = 1 + trigger % 4
+            trigger = (trigger + 1) % 4
+            windup = 0
+        }
+        windup += 1
+        return host_king(id, heavy, windup)
+    }
+
     // Orcs plant their feet for the whole attack. Once committed they
     // finish the animation even if every player leaves the marked area.
     message heavy_attack(interrupt: bool) -> i32
@@ -184,6 +197,18 @@ fn actor_heavy(id: i32) -> i32 { return Brain[id].heavy }
 fn actor_heavy_attack(id: i32, interrupt: bool) -> i32 { return ask Brain[id].heavy_attack(interrupt) }
 fn orc_impact_tick(style: i32) -> i32 { return style == 1 ? 45 : 35 }
 fn orc_duration(style: i32) -> i32 { return style == 1 ? 87 : 69 }
+fn king_impact(attack: i32) -> i32 {
+    if attack == 1 { return 158 }
+    if attack == 2 { return 132 }
+    if attack == 3 { return 151 }
+    return 148
+}
+fn king_duration(attack: i32) -> i32 {
+    if attack == 1 { return 306 }
+    if attack == 2 { return 286 }
+    if attack == 3 { return 264 }
+    return 267
+}
 fn actor_prepare_bot(id: i32, delay: i32, sidestep: i32) -> i32 {
     return ask Brain[id].prepare(delay, sidestep)
 }

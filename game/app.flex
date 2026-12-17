@@ -9,9 +9,10 @@ global advance_ticks=0;
 global quiet=0;
 global selected_seed=0;
 global has_seed=0;
+global single_match=0;
 
 fn change_mode(next) {
-    if next==PAUSE && peer<0 {actor_firebolt(local_id,0,0,1);}
+    if next==PAUSE && !room_stage {actor_firebolt(local_id,0,0,1);}
     clear_input();holding_help=0;market_open=0;hover_x= -1;hover_y= -1;
     game_clock_reset(clock);pose_phase=1000;
     if window {
@@ -38,31 +39,23 @@ fn key_bit(code) {
     return game_move_key(code);
 }
 fn enter_menu() {
-    disconnect();
-    if local_id {build=guest_build;}
-    local_id=0;humans=1;address=0;net_error=0;
-    restart(seed);change_mode(MENU);
+    if humans>1 {restore_solo();}
+    else {restart(seed);}
+    change_mode(MENU);
 }
 fn choose_match(id,class) {
     rules=id;build=class;restart(seed);
 }
 fn menu_action(code,click) {
-    if mode!=MENU && (code==16 || (humans==2 && (code==40 || click))) {
+    if mode!=MENU && (code==16 || (humans>1 && (code==40 || click))) {
         enter_menu();return 1;
     }
     if mode==MENU {
-        if lobby {
-            if click && hover(sw/2-206,sh/2+142,412,39) {close_lobby();return 1;}
-            if lobby==3 {return 0;}
-            if code==40 || (click && hover(sw/2-185,sh/2+72,370,50)) {
-                if lobby_start() {change_mode(PLAY);}
-            }else {lobby_type(code);}
-            return 1;
-        }
+        if lobby {return lobby_action(code,click);}
         if code==11 || (click && hover(menu_left()+211,menu_top()+597,99,52)) {show_lobby(1);return 1;}
         if code==13 || (click && hover(menu_left()+320,menu_top()+597,99,52)) {show_lobby(2);return 1;}
         let first=0;let count=5;
-        if rules>=CAMPAIGN {first=CAMPAIGN;count=2;}
+        if rules>=CAMPAIGN {first=CAMPAIGN;count=3;}
         if code==25 || (click && hover(menu_left()+201,menu_top()+143,218,40)) {
             if first {choose_match(DUEL,build);}
             else {choose_match(CAMPAIGN,build);}
@@ -106,14 +99,15 @@ fn handle_event(e) {
     if down && code==GUI_KEY_ESCAPE {
         if lobby {close_lobby();return 1;}
         if market_open {market_open=0;return 1;}
-        if mode==PLAY && !overview && humans==1 {change_mode(PAUSE);}
+        if mode==PLAY && humans>1 {enter_menu();}
+        else if mode==PLAY && !overview {change_mode(PAUSE);}
         else {running=0;}
         return 0;
     }
     if overview {return 0;}
     if kind==GUI_FOCUS && mode==PLAY {
         if !code {
-            if peer<0 {change_mode(PAUSE);}
+            if !room_stage {change_mode(PAUSE);}
             else {clear_input();holding_help=0;market_open=0;}
         }else if window {gui_relative_mouse(window,1);}
         return 0;
@@ -162,15 +156,15 @@ fn handle_event(e) {
 fn advance(now) {
     if mode!=PLAY || overview {return 0;}
     let count=game_advance(clock,now);
-    while count>0 && !result && !net_error {
-        network_step();
-        count=count-1;
-    }
+    if room_stage==LIVE {network_frame(now,count,0);}
+    else {while count>0 && !result {step_world();count=count-1;}}
     if result || net_error {disconnect();change_mode(LOST);}
     return 1;
 }
 fn present(swap) {
+    let preview=swap && room_stage==LIVE && !room_host && network_view(gui_monotonic_ns()/1000);
     draw_world();draw_hud();
+    if preview {network_restore();}
     require(render_finish(device,swap),"Frame presentation");
 }
 fn interactive() {
@@ -202,9 +196,8 @@ fn interactive() {
 }
 fn screenshot() {
     if mode==PLAY && !overview {
-        while advance_ticks>0 && !result && !net_error {
-            network_step();advance_ticks=advance_ticks-1;
-        }
+        if room_stage==LIVE && advance_ticks {run_room(clock,advance_ticks);}
+        else {while advance_ticks>0 && !result {step_world();advance_ticks=advance_ticks-1;}}
         if net_error {require(0,net_error);}
         if result {mode=LOST;}
     }
@@ -220,6 +213,7 @@ fn parse_rules(value) {
     if same(value,"escape") {return ESCAPE;}
     if same(value,"campaign") {return CAMPAIGN;}
     if same(value,"moba") {return MOBA;}
+    if same(value,"boss") {return RAID;}
     require(0,"Unknown game mode");return 0;
 }
 fn parse_build(value) {
@@ -229,20 +223,25 @@ fn parse_build(value) {
     require(0,"Unknown build");return 0;
 }
 fn arguments(argc,argv) {
-    let i=1;let title=0;
+    let i=1;let title=0;let count_set=0;
     while i<argc {
         let arg=load64(argv+i*8);
         if same(arg,"--map") {overview=1;}
         else if same(arg,"--mute") {quiet=1;}
         else if same(arg,"--blade") {start_slot=8;}
         else if same(arg,"--menu") {title=1;}
+        else if same(arg,"--once") {single_match=1;}
         else if same(arg,"--help") {
-            say("Usage: target/wizardwars [--mode duel|survival|sandbox|royale|escape|campaign|moba] [--build ember|tempest|weaver]\n");
+            say("Usage: target/wizardwars [--mode duel|survival|sandbox|royale|escape|campaign|moba|boss] [--build ember|tempest|weaver]\n");
             say("  [--seed N] [--map] [--blade] [--mute] [--capture PNG [--ticks N | --menu]]\n");
-            say("  [--host IP | --join IP] [--port N]  (trusted two-player LAN, default 42420)\n");
+            say("  [--host IP | --join IP | --server IP] [--port N]  (trusted network, TCP 42420)\n");
+            say("  --players N   Total humans including the host. Duel 2, Nexus 2-10, others 2-8.\n");
+            say("  --name NAME   Optional wizard name, 1-8 letters A-Z or digits.\n");
+            say("  --server IP   Dedicated headless host. Use --once for one match or --ticks N for a timed run.\n");
             return 0;
         }else if same(arg,"--capture") || same(arg,"--seed") || same(arg,"--ticks") ||
-            same(arg,"--mode") || same(arg,"--build") || same(arg,"--host") || same(arg,"--join") || same(arg,"--port") {
+            same(arg,"--mode") || same(arg,"--build") || same(arg,"--host") || same(arg,"--join") ||
+            same(arg,"--server") || same(arg,"--players") || same(arg,"--port") || same(arg,"--name") {
             i=i+1;
             require(i<argc,"Missing option value");
             let value=load64(argv+i*8);
@@ -250,20 +249,28 @@ fn arguments(argc,argv) {
             else if same(arg,"--seed") {selected_seed=number(value);has_seed=1;}
             else if same(arg,"--mode") {rules=parse_rules(value);}
             else if same(arg,"--build") {build=parse_build(value);}
-            else if same(arg,"--host") || same(arg,"--join") {
-                require(!address && load8(value),"Specify one host or join address");
-                address=value;local_id=same(arg,"--join");
+            else if same(arg,"--name") {require(set_name(value),"Use 1-8 letters A-Z or digits for your name");}
+            else if same(arg,"--players") {requested_players=number(value);count_set=1;}
+            else if same(arg,"--host") || same(arg,"--join") || same(arg,"--server") {
+                require(!address && load8(value),"Specify one host, server or join address");
+                address=value;joining=same(arg,"--join");dedicated=same(arg,"--server");
             }else if same(arg,"--port") {
-                require(number(value)>0 && number(value)<=65535,"Invalid port");service=value;
+                require(net_length(value)<=5 && number(value)>0 && number(value)<=65535,"Invalid port");service=value;
             }else {advance_ticks=number(value);}
         }else {require(0,arg);}
         i=i+1;
     }
-    require(capture || (!advance_ticks && !title),"--ticks and --menu require --capture");
+    require(capture || !title,"--menu requires --capture");
+    require(!advance_ticks || capture || dedicated,"--ticks requires --capture or --server");
+    require(!dedicated || !capture,"A dedicated server has no capture view");
+    require(!dedicated || !nickname,"A dedicated server has no player name");
+    require(!single_match || dedicated,"--once requires --server");
     require(!advance_ticks || (!title && !overview),"--ticks requires a gameplay view");
-    require(!address || (!title && !overview),"LAN play requires a gameplay view");
-    require(!service || address,"--port requires --host or --join");
-    if (capture && !title) || address {mode=PLAY;}
+    require(!address || (!title && !overview),"Network play cannot use --map or --menu");
+    require(!service || address,"--port requires --host, --join or --server");
+    require(!count_set || (address && !joining),"--players requires --host or --server");
+    require(requested_players>=2 && requested_players<=player_limit(rules),"Invalid player count for this mode");
+    if capture && !title {mode=PLAY;}
     if !has_seed {
         selected_seed=42;
         if !capture {selected_seed=(gui_monotonic_ns()/1000)&4294967295;}

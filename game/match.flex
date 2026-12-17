@@ -1,5 +1,6 @@
 import "campaign.flex";
 import "lane.flex";
+import "king.flex";
 
 global start_slot=1;
 global commands=0;
@@ -10,21 +11,22 @@ fn write_command(c,held,pressed,yaw,pitch,n) {
 fn clear_input() {
     game_input_clear(input);mouse_x=0;mouse_y=0;choice=0;
 }
-fn sample_command() {
-    write_command(command(local_id),game_input_held(input),game_input_pressed(input),
+fn sample_into(c) {
+    write_command(c,game_input_held(input),game_input_pressed(input),
         as_clamp(mouse_x,-360000,360000),as_clamp(mouse_y,-180000,180000),choice);
     mouse_x=0;mouse_y=0;choice=0;
 }
+fn sample_command() {sample_into(command(local_id));}
 fn survival_init() {
-    require(max_fighters==actor_roles(WIZARD,TROLL,SPIDER,ZOMBIE,CORE,TOWER,CREEP),"Actor capacity mismatch");
+    require(max_fighters==actor_roles(WIZARD,TROLL,SPIDER,ZOMBIE,CORE,TOWER,CREEP,KING),"Actor capacity mismatch");
     actor_keys(SPRINT,JUMP,FIRE,BLOCK,RELOAD);
     arena_init();blade_init();ragdoll_init();
-    input=game_input();commands=alloc(80);
+    input=game_input();commands=alloc(max_players*40);
     fighters=alloc(max_fighters*fighter_bytes);
     loot=alloc(loot_max*80);loot_bodies=alloc(loot_max*chunk_size);
     tethers=alloc(max_fighters*cord_bytes);endpoint_tmp=alloc(40);
     shots=alloc(shot_max*shot_bytes);explosions=alloc(explosion_max*40);
-    second_route=alloc(10201*8);
+    extra_routes=alloc(7*10201*8);route_goals=alloc(7*16);
 }
 fn enter_arena(i,class) {
     let side=1;let x=0;let z=9000;let yaw=0;
@@ -36,7 +38,11 @@ fn enter_arena(i,class) {
         yaw=i*45000;
         x= -render__sin(yaw)*32000/1000000;z=render__cos(yaw)*32000/1000000;
         while load8(occupied+world_cell(x,z)) && game_abs(z)<45000 {z=z+1000;}
-    }else if humans==2 && rules!=DUEL {x=i*2400-1200;}
+    }else if humans>1 && rules!=DUEL {
+        // Two centred ranks within the clear spawn lane.
+        let columns=as_min(4,humans-i/4*4);
+        x=(2*(i%4)-columns+1)*1200;z=z+i/4*2400;
+    }
     let p=init_fighter(i,WIZARD,side,class,x,0,z,yaw);
     if i<humans {
         if rules==SANDBOX {
@@ -57,15 +63,17 @@ fn reset_round() {
     bytes_fill(shots,0,shot_max*shot_bytes);
     bytes_fill(explosions,0,explosion_max*40);explosion_next=0;
     arena_generate(seed);
-    if rules!=MOBA {stock();}
+    if rules!=MOBA && rules!=RAID {stock();}
     else {bytes_fill(loot,0,loot_max*80);bytes_fill(loot_bodies,0,loot_max*chunk_size);}
     if rules==ESCAPE {escape_sites();}
     if rules==CAMPAIGN {campaign_start();}
+    if rules==RAID {king_court();}
     mod_arena();
     if dirty {rebuild();}
     if rules==MOBA {lane_start();return 1;}
-    enter_arena(0,build);
-    if humans==2 {enter_arena(1,guest_build);}
+    if rules==RAID {king_start();return 1;}
+    let player=0;
+    while player<humans {enter_arena(player,player_build(player));player=player+1;}
     if rules==DUEL && humans==1 {enter_arena(1,(build+round_no)%3);}
     if rules==ROYALE {
         let i=humans;
@@ -75,7 +83,8 @@ fn reset_round() {
     if rules==ROYALE {alive=8;}
 }
 fn restart(value) {
-    seed=value;clear_input();bytes_fill(commands,0,80);
+    require(humans>=1 && humans<=player_limit(rules) && local_id>=0 && local_id<humans,"Invalid player seats");
+    seed=value;clear_input();bytes_fill(commands,0,max_players*40);departed=0;
     tick=0;round_no=1;score_a=0;score_b=0;result=0;
     chapter=0;regent=0;lane_waves=0;market_open=0;
     mission=0;banished=0;capture_ticks=0;ring=49000;reflected=0;
@@ -135,13 +144,13 @@ fn host_action(id,held,pressed,n) {
     else {weapon(p,held,pressed);}
     store64(p+HELD,held);
 }
-fn host_look(id,held,dx,dy) {
-    let p=actor(id);
+fn steer(p,held,dx,dy) {
     let yaw=load64(p+YAW)+dx;
     if held&TURN_LEFT {yaw=yaw-2400;}
     if held&TURN_RIGHT {yaw=yaw+2400;}
     set_angles(p,yaw,load64(p+PITCH)+dy);
 }
+fn host_look(id,held,dx,dy) {return steer(actor(id),held,dx,dy);}
 fn host_chase(id) {return chase(actor(id),id);}
 fn incoming(p) {
     let i=0;
@@ -212,9 +221,28 @@ fn royale_rules() {
     alive=left;
     if left<=1 {result=last;}
 }
+// Apply a departure on exactly the same tick on every machine. Leave a
+// wizard for the AI in team and free-for-all battles. Co-op cannot revive
+// an empty seat. A duel ends immediately by forfeit, even between rounds.
+fn leave_turn(id) {
+    if !player_present(id) {return 0;}
+    departed=departed|(1<<id);
+    let p=actor(id);
+    release_grab(p);store64(p+ROPE,0);bytes_fill(cord(p),0,cord_bytes);
+    actor_firebolt(id,0,0,1);
+    if rules==MOBA || rules==ROYALE {actor_prepare_bot(id,12,4);}
+    else {set_health(p,0);}
+    return 1;
+}
 fn step_pair() {
     if result {return 0;}
     tick=tick+1;
+    if rules==DUEL && departed {
+        result=1;winner=1;
+        if departed&1 {result=2;winner=2;score_b=duel_score();}
+        else {score_a=duel_score();}
+        round_wait=0;return 1;
+    }
     if round_wait {
         round_wait=round_wait-1;
         if !round_wait {round_no=round_no+1;reset_round();}
@@ -223,7 +251,7 @@ fn step_pair() {
     round_tick=round_tick+1;
     let i=0;
     while i<humans {
-        if living(actor(i)) {
+        if player_present(i) && living(actor(i)) {
             let c=command(i);
             require(actor_send_input(actor_address(i),load64(c),load64(c+8),load64(c+16),
                 load64(c+24),load64(c+32)),"Invalid or duplicate player input");
@@ -231,7 +259,7 @@ fn step_pair() {
         i=i+1;
     }
     let waves=alive && (rules==SURVIVAL || rules==ESCAPE || rules==CAMPAIGN);
-    require(actors_tick(humans,round_tick,waves),"Missing actor input");
+    require(actors_tick(humans,departed,round_tick,waves),"Missing actor input");
     i=0;
     while i<32 {countdown(spark(i));i=i+1;}
     i=0;
@@ -244,7 +272,8 @@ fn step_pair() {
     if rules==DUEL {duel_rules();}
     else if rules==ROYALE {royale_rules();}
     else if rules==MOBA {lane_rules();}
-    else if !living(actor(0)) && (humans==1 || !living(actor(1))) {result= -1;}
+    else if rules==RAID {king_rules();}
+    else if !living_ally() {result= -1;}
     else if rules==SURVIVAL {wave_rules();}
     else if rules==ESCAPE {escape_rules();}
     else if rules==CAMPAIGN {campaign_rules();}

@@ -13,10 +13,11 @@ state {
     core: i32 = 0
     tower: i32 = 0
     creep: i32 = 0
+    king: i32 = 0
 }
 
 // Bind the same identifiers used by the level, models and mod hooks.
-fn actor_roles(wizard: i32, troll: i32, spider: i32, zombie: i32, core: i32, tower: i32, creep: i32) -> i32 {
+fn actor_roles(wizard: i32, troll: i32, spider: i32, zombie: i32, core: i32, tower: i32, creep: i32, king: i32) -> i32 {
     state.wizard = wizard
     state.troll = troll
     state.spider = spider
@@ -24,6 +25,7 @@ fn actor_roles(wizard: i32, troll: i32, spider: i32, zombie: i32, core: i32, tow
     state.core = core
     state.tower = tower
     state.creep = creep
+    state.king = king
     return actor_capacity()
 }
 
@@ -42,6 +44,7 @@ extern fn host_fort(id: i32) -> bool
 extern fn host_creep(id: i32) -> bool
 extern fn wave_routes() -> i32
 extern fn host_chase(id: i32) -> i32
+extern fn host_king(id: i32, attack: i32, age: i32) -> i32
 
 // Local controls and the LAN decoder accept exactly the same messages.
 message input(held: i32, pressed: i32, yaw: i32, pitch: i32, slot: i32)
@@ -183,7 +186,7 @@ fn actor_fall(id: i32, remaining: i32) -> bool {
     return true
 }
 
-fn actors_tick(players: i32, clock: i32, waves: bool) -> bool {
+fn actors_tick(players: i32, departed: i32, clock: i32, waves: bool) -> bool {
     let lane = state.lane
     for id in 0..72 {
         if Fighter[id].hp > 0 {
@@ -192,8 +195,8 @@ fn actors_tick(players: i32, clock: i32, waves: bool) -> bool {
             if Fighter[id].toppled and not actor_fall(id, Fighter[id].stun) { return false }
         }
     }
-    for id in 0..2 {
-        if id < players and (Fighter[id].hp > 0 or pending(Fighter[id]) != 0) {
+    for id in 0..10 {
+        if id < players and (departed & (1 << id)) == 0 and (Fighter[id].hp > 0 or pending(Fighter[id]) != 0) {
             if not actor_take_input(id, true) { return false }
         }
     }
@@ -201,7 +204,7 @@ fn actors_tick(players: i32, clock: i32, waves: bool) -> bool {
     for id in 0..72 {
         if lane and id < 10 and Fighter[id].hp == 0 {
             if ask Fighter[id].await_respawn() { host_respawn(id) }
-        } else if id >= players and Fighter[id].hp > 0 and Fighter[id].kind == state.wizard {
+        } else if (id >= players or (departed & (1 << id)) != 0) and Fighter[id].hp > 0 and Fighter[id].kind == state.wizard {
             if lane {
                 if not ask Brain[id].lane_turn() { return false }
             } else if not ask Brain[id].wizard_turn(clock, state.royale) { return false }
@@ -213,7 +216,8 @@ fn actors_tick(players: i32, clock: i32, waves: bool) -> bool {
     for id in 0..72 {
         if id >= players and Fighter[id].hp > 0 and not Fighter[id].toppled {
             let kind = Fighter[id].kind
-            if lane and (kind == state.core or kind == state.tower) { ask Brain[id].fort_turn() }
+            if kind == state.king { ask Brain[id].siege() }
+            else if lane and (kind == state.core or kind == state.tower) { ask Brain[id].fort_turn() }
             else if lane and kind == state.creep { ask Brain[id].creep_turn() }
             else if waves and (kind == state.troll or kind == state.spider or kind == state.zombie) { host_chase(id) }
         }

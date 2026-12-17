@@ -7,9 +7,12 @@ target/flex --platform tests/survival.flex wizardwars.seta -o target/test-surviv
 target/flex --platform tests/peer.flex wizardwars.seta -o target/test-peer
 target/flex --platform tests/replay.flex wizardwars.seta -o target/test-replay
 target/flex --platform tests/combat-frames.flex wizardwars.seta -o target/test-combat-frames
+target/flex --platform tests/network.flex wizardwars.seta -o target/test-network
+target/flex --platform tests/room-ui.flex wizardwars.seta -o target/test-room-ui
+target/test-network
 target/test-survival
 target/test-replay
-python3 tests/lan.py
+python3 -u tests/lan.py
 capture() {
     name="$1"
     shift
@@ -19,10 +22,13 @@ capture duel
 capture incoming --ticks 106
 capture blade --blade
 capture survival --mode survival --ticks 425
-capture royale --mode royale --ticks 1400
+capture royale --mode royale --ticks 1760
 capture escape --mode escape --ticks 18
 capture campaign --mode campaign --ticks 215
 capture nexus --mode moba --ticks 300
+capture boss-123 --mode boss --ticks 123
+capture boss-183 --mode boss --ticks 183
+capture boss-717 --mode boss --ticks 717
 capture sandbox --mode sandbox --build weaver
 capture map --map
 capture menu --menu

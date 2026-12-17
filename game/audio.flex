@@ -3,7 +3,7 @@
 global audio_device=0;
 global pcm=0;
 global voices=0;
-global voice_count=17;
+global voice_count=23;
 global voice_size=32;
 fn open_audio() {
     if !gui__sdl || gui__int("SDL_InitSubSystem",16,0,0,0,0,0)<0 {return 0;}
@@ -74,6 +74,38 @@ fn cue(i,p,t) {
     if i==16 {
         return as_bell(p,1,53+as_decay(t,2600)/9,t,5400)/4+as_lp(p,2,as_noise(),540)*as_decay(t,3800)/1600;
     }
+    if i==17 {
+        // A short crack leads the falling pitch of the two-handed impact.
+        let hit=as_bell(p,1,39+as_decay(t,5200)/8,t,31400);
+        let tail=as_lp(p,2,as_noise(),164+as_decay(t,7300)*2);
+        return hit/3+tail*as_decay(t,31800)/1150+as_noise()*as_decay(t,730)/2300;
+    }
+    if i==18 {
+        let rise=as_min(1000,t/5);
+        let pitch=54+rise/24-as_max(0,t-7600)/573;
+        let throat=as_bell(p,1,pitch,t,31300)+as_bell(p,2,pitch*2+4,t,24800)/2;
+        let breath=as_lp(p,3,as_noise(),320+rise/2);
+        return (throat+breath*as_decay(t,29800)/465)*rise/4200;
+    }
+    if i==19 {
+        let rise=as_min(1000,130+t/14);
+        let rush=as_lp(p,1,as_noise(),245+rise*rise/369);
+        let fall=as_max(0,t-14800);
+        return rush*rise*as_decay(fall,3700)/2760000;
+    }
+    if i==20 {
+        // Splitting rock followed by a scatter of smaller fractures.
+        let splinter=as_lp(p,1,as_noise(),1320+t/6);
+        let clatter=as_decay(t%1607,430)+as_decay(t%973,170);
+        return (splinter+as_noise()/3)*clatter*as_decay(t,9700)/3200000;
+    }
+    if i==21 {
+        return as_lp(p,1,as_noise(),780)*as_decay(t,2600)/3200+
+            as_bell(p,2,179+as_decay(t,1200)/5,t,2700)/12;
+    }
+    if i==22 {
+        return as_bell(p,1,196,t,39600)/7+as_bell(p,2,294,t,37900)/9+as_bell(p,3,493,t,35400)/12;
+    }
     return as_bell(p,1,690+t/12,t,5900)/9+as_bell(p,2,1035,t,4100)/11;
 }
 fn mix_samples(buffer,frames,events) {
@@ -88,7 +120,7 @@ fn mix_samples(buffer,frames,events) {
         while i<voice_count {
             let p=voices+i*voice_size;
             let t=load64(p);
-            if t && t<=12000 {
+            if t && (t<=12000 || (i>=17 && t<=39600)) {
                 value=value+cue(i,p,t);
                 store64(p,t+1);
             }

@@ -24,7 +24,7 @@ fn setup(id,class) {
     restart(235);
 }
 fn versus(class) {
-    rules=DUEL;humans=2;local_id=0;build=class;guest_build=1;mode=PLAY;restart(235);
+    rules=DUEL;humans=2;local_id=0;build=class;party_builds=class|(1<<2);mode=PLAY;restart(235);
 }
 fn move_to(p,x,y,z,yaw,pitch) {
     game_place(p,x,y,z);game_walk(p,solids,0,0,0,6);bounds(p);set_angles(p,yaw,pitch);
@@ -165,7 +165,7 @@ fn simultaneous_checks() {
         let n=0;while n<4 {step_pair();n=n+1;}
         write_command(command(defender),BLOCK,BLOCK,0,0,0);step_pair();
         check(health(q)==100 && mana(q)<9400,"same-tick guard against a slash");
-        versus(2);guest_build=2;restart(235);move_to(actor(1),0,0,6250,180000,0);
+        versus(2);party_builds=2|(2<<2);restart(235);move_to(actor(1),0,0,6250,180000,0);
         write_command(command(attacker),ALT,ALT,0,0,8);
         write_command(command(defender),FIRE,FIRE,0,0,2);step_pair();
         check(health(q)==100 && mana(q)<9000,"same-tick ward against sea of flames");
@@ -265,6 +265,11 @@ fn material_checks() {
     run_action(FIRE,5,1);
     let id=load64(p+GRAB);let mp=mana(p);
     check(id>0 && grab_mass(id)==1 && load64(grab_owner(id))==1,"pull wooden fragment");
+    // A watch house collapse can fill the entire debris pool at once.
+    let current=mix_record(2166136261,chunk(id-1),chunk_size);
+    let i=0;
+    while i<130 {spawn_fragment(7000,500,7000,ROCK,180,0,48,120);i=i+1;}
+    check(current==mix_record(2166136261,chunk(id-1),chunk_size),"recycling debris preserves a held fragment");
     run_action(FIRE|ALT,0,1);
     check(!load64(p+GRAB) && load64(chunk(id-1)+80)< -250,"throw fragment");
     restart(235);put_cell(0,0,-6,ROCK);put_cell(0,1,-6,ROCK);rebuild();
@@ -459,7 +464,7 @@ fn input_checks() {
     check(lobby==2 && mode==MENU,"click join");
     event(e,GUI_KEY_DOWN,30,0);event(e,GUI_KEY_DOWN,55,0);
     check(same(lobby_ip,"1."),"type lobby address");
-    event(e,GUI_KEY_DOWN,40,0);check(lobby_error && peer<0,"reject incomplete address");
+    event(e,GUI_KEY_DOWN,40,0);check(lobby_error && !room_stage,"reject incomplete address");
     event(e,GUI_KEY_DOWN,GUI_KEY_ESCAPE,0);check(!lobby && running,"cancel lobby");
     check(valid_ip("127.0.0.1") && !valid_ip("256.0.0.1") && !valid_ip("1.2.3.4.5"),"IPv4 validation");
     store64(e+24,menu_left()+52);event(e,GUI_MOUSE_DOWN,0,1);check(mode==PLAY,"click play");
@@ -603,13 +608,18 @@ fn extra_modes() {
             }
             if d>8600 {keys=keys|1;}
         }
+        // A broken lane exposes the player to flying stone as well as
+        // enemy shots. Use the same parry and shop inputs as a human.
+        if incoming(p) && !actor_frame(0) {keys=BLOCK;choice=0;}
+        if !load64(p+HELMET) && load64(p+GOLD)>=price(7) {choice=27;}
+        else if load64(p+ROBE)!=PLATE && load64(p+GOLD)>=price(8) {choice=28;}
         game_input_sample(input,keys);step_world();
     }
     check(result==1 && !living(tower(2)) && !living(nexus(2)) && load64(p+LEVEL)>1,"complete Nexus match with player inputs");
 }
 fn run_game() {
     survival_init();actor_checks();arena_checks();movement_checks();combat_checks();
-    wand_checks();ragdoll_checks();rag_corner_checks();rag_prop_checks();firebolt_checks();crater_checks();
+    wand_checks();ragdoll_checks();rag_corner_checks();rag_prop_checks();firebolt_checks();crater_checks();debris_checks();
     simultaneous_checks();blade_checks();orc_checks();weapon_checks();inventory_checks();
     material_checks();interaction_checks();wave_checks();mode_checks();input_checks();extra_modes();scene_checks();sound_checks();path_checks();
     write_number(checks);say(" checks passed including a complete wave and 1,000 enemy paths.\n");return 0;

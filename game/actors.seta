@@ -82,7 +82,7 @@ actor Fighter[72] inbox 1 {
     // A sword stagger has no impulse and cannot cut a fall short.
     message topple(dx: i32, dy: i32, dz: i32) -> bool
     on topple(dx, dy, dz) {
-        if immunity > 0 or kind == state.core or kind == state.tower { return false }
+        if immunity > 0 or kind == state.core or kind == state.tower or kind == state.king { return false }
         let speed = fixed3_root(dx * dx + dy * dy + dz * dz)
         if speed == 0 { return false }
         let kick = kind == state.troll ? 173 : (kind == state.spider or kind == state.creep ? 257 : 231)
@@ -276,7 +276,7 @@ fn actor_spawn(id: i32, kind: i32, side: i32, wave: i32) -> i32 {
     if kind == state.spider { hp = 45 }
     else if kind == state.zombie { hp = 65 }
     else if kind == state.troll { hp += wave > 10 ? 100 : (wave - 1) * 10 }
-    else if kind != state.wizard and kind != state.creep and kind != state.core and kind != state.tower { return 0 }
+    else if kind != state.wizard and kind != state.creep and kind != state.core and kind != state.tower and kind != state.king { return 0 }
     let fighter = Fighter[id]
     spawn(fighter)
     return ask fighter.configure(kind, side, hp)

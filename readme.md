@@ -10,9 +10,34 @@ Run [run.sh](run.sh) to build and start the game. It forwards game options to th
 ./run.sh
 ```
 
-**Enter** starts a duel against a bot. **H** hosts a two-player LAN match and **J** joins one. Use the arrows to choose a mode, **Tab** to change builds, and **V** for the two experimental modes. In a match, hold **Tab** for controls.
+**Enter** starts a duel against a bot. **H** hosts a multiplayer room and **J** joins one. Use the arrows to choose a mode, **Tab** to change builds, and **V** for experimental modes. In a match, hold **Tab** for controls and the player roster.
 
-See the [player guide](PLAY.md) for abilities, pickups, LAN instructions and objectives. The main modes are Duel, Survival, Sandbox, Battle Royale and Zombie Escape. The experimental modes are a short three-encounter campaign and Nexus, a one-lane 5v5 game with bots, towers, creep waves, gold and spell upgrades.
+See the [player guide](PLAY.md) for abilities, pickups, multiplayer instructions and objectives. The main modes are Duel, Survival, Sandbox, Battle Royale and Zombie Escape. Experimental modes include a three-encounter campaign, Nexus 5v5 and [Boss Hunt](PLAY.md#boss-hunt).
+
+Press **V**, **3**, then **Enter** or run `./run.sh --mode boss` to face the Hollow King. His two-handed slam tears up the courtyard and sends a shockwave through the pillars. Jump the wave, dodge falling stone and turn his fireballs back on him.
+
+## Multiplayer
+
+Choose the host's mode and build, press **H**, then press **L** to select a LAN IPv4 address. Change the total player count with **Left / Right** and press **Enter**. On the other computers, select a build, press **J** and enter the host's address. The default TCP port is 42420. To test on one machine, leave the address blank. See the [player guide](PLAY.md#multiplayer) for room controls and disconnect rules.
+
+Duel is one-on-one. Battle Royale, Survival, Sandbox, Zombie Escape, Campaign and Boss Hunt accept 2–8 humans. Nexus accepts 2–10 humans on alternating teams. Bots fill the unused wizard seats in Battle Royale and Nexus.
+
+```sh
+# Host and play in the same process
+./run.sh --host 192.168.1.40 --mode royale --players 4
+# Host the Hollow King fight with five other players
+./run.sh --host 192.168.1.40 --mode boss --players 6
+# Or run a dedicated host with no local player
+./run.sh --server 192.168.1.40 --mode survival --players 3
+# Each guest joins the chosen host
+./run.sh --join 192.168.1.40 --build weaver --name Willow
+```
+
+Substitute a reachable address and use identical game builds and mods. Use `--port N` on all machines to change the port. Players can use `--name` to choose a wizard name of up to eight letters A–Z or digits. Names are displayed in uppercase.
+
+The dedicated host needs no display, OpenGL context, audio device or asset files at runtime. It accepts a new group after each match. Use `--once` for one match or `--ticks N` to stop a dedicated test session after N simulation ticks.
+
+Rooms are for trusted networks. Anyone who can reach the listening address can request a seat. There is no authentication, transport encryption, public matchmaking, join in progress or reconnection. Clients reproduce the full simulation, including concealed wizards, so a modified client could reveal hidden information.
 
 ## Build and package
 
@@ -20,7 +45,7 @@ The build needs Git, a Flexscript seed compiler on PATH (tested with 0.0.6), Pyt
 
 The first build clones the revision in [flexscript.lock](flexscript.lock) into `flexscript/` if the local SDK checkout is missing. An existing checkout on another revision is left untouched and the build stops with a diagnostic. The compiler and converted assets live under `target/`. Once built, run `./target/wizardwars` from the repository root. The game runs without Python or a compiler.
 
-The pinned SDK includes [native SetaScript actors and messages](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/docs/frontend-extensions.md#actors-and-messages), [articulated physics links](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/libs/physics/articulation.flex) and the [ragdoll bindings](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/libs/game/ragdoll.seta). If you have a clean SDK checkout at an older revision, update it from the project root with `git -C flexscript fetch origin` followed by `git -C flexscript checkout --detach "$(cat flexscript.lock)"`.
+The pinned SDK includes [native SetaScript actors and messages](https://github.com/J45k4/flexscript/blob/70908c25e324aa7f33c3162a648e6e17c4beb903/docs/frontend-extensions.md#actors-and-messages), [articulated physics links](https://github.com/J45k4/flexscript/blob/70908c25e324aa7f33c3162a648e6e17c4beb903/libs/physics/articulation.flex) and the [ragdoll bindings](https://github.com/J45k4/flexscript/blob/70908c25e324aa7f33c3162a648e6e17c4beb903/libs/game/ragdoll.seta). If you have a clean SDK checkout at an older revision, update it from the project root with `git -C flexscript fetch origin` followed by `git -C flexscript checkout --detach "$(cat flexscript.lock)"`.
 
 ```sh
 ./build.sh package
@@ -28,7 +53,7 @@ tar -xzf target/WizardWars-linux-x86_64.tar.gz
 ./WizardWars/play
 ```
 
-The archive includes the native executable with embedded shaders, baked models, the mountain skyline, stone and wood textures, a font atlas, a launcher and the player guide. Use the same build and mods on both LAN computers. The two peers exchange bounded input frames at 60 Hz and check the shared simulation state. This is a synchronous prototype for trusted, low-latency networks. The game does not provide public matchmaking, server authority, anti-cheat or reconnect.
+The archive includes the native executable with embedded shaders, baked models, the mountain skyline, stone and wood textures, a font atlas, a launcher and the player guide.
 
 ## Options and checks
 
@@ -42,9 +67,9 @@ The archive includes the native executable with embedded shaders, baked models, 
 ./build.sh test
 ```
 
-The mode names are `duel`, `survival`, `sandbox`, `royale`, `escape`, `campaign` and `moba`. The builds are `ember`, `tempest` and `weaver`. Interactive games pick a new seed at startup unless supplied. A capture defaults to seed 42, advances the specified number of ticks without input, then writes a 1280 × 720 PNG. Use `--menu` or `--map` instead of `--ticks` to capture those views.
+The mode names are `duel`, `survival`, `sandbox`, `royale`, `escape`, `campaign`, `moba` and `boss`. The builds are `ember`, `tempest` and `weaver`. Interactive games pick a new seed at startup unless supplied. A capture defaults to seed 42, advances the specified number of ticks without input, then writes a 1280 × 720 PNG. Use `--menu` or `--map` instead of `--ticks` to capture those views.
 
-The [tests](tests/) exercise charged spells, [wand knockdowns](tests/stun.flex), walkable craters, blade contact, dodging, timed reflection, movement, inventories, collapse, bot navigation, sound and complete matches. They test actor lifetimes and message delivery, compare 14,700 ticks from both viewpoints against seven reference runs, run independent TCP clients on loopback and inspect OpenGL frame readbacks. No desktop session is needed. Use `LIBGL_ALWAYS_SOFTWARE=1 ./build.sh test` on a machine with Mesa software rendering.
+The [tests](tests/) exercise charged spells, [wand knockdowns](tests/stun.flex), [walkable craters and debris hits](tests/firebolt.flex), blade contact, dodging, timed reflection, movement, inventories, collapse, bot navigation, sound and complete matches. They test actor lifetimes and message delivery, compare 16,800 ticks from both viewpoints against eight reference runs, run independent TCP rooms in all eight modes and inspect OpenGL frame readbacks. The [network suite](tests/lan.py) also stalls a client, verifies bot takeover, drives the graphical lobby and exercises the server from an empty directory. No desktop session is needed. Use `LIBGL_ALWAYS_SOFTWARE=1 ./build.sh test` on a machine with Mesa software rendering.
 
 ## SetaScript
 
@@ -54,21 +79,29 @@ The [tests](tests/) exercise charged spells, [wand knockdowns](tests/stun.flex),
 - [`Brain`](game/brains.seta) owns bot decisions, orc windup and recovery, monster bites and tower cooldowns. Bots send the same typed `input` message as human players.
 - [`Strike` and the turn loop](game/turns.seta) track each swing's animation frame, combo, recoil and targets already struck. Each 60 Hz tick updates timers, delivers input in seat order, resolves committed strikes and advances other units. Both wizards can block in the same tick or knock one another out.
 
-The SetaScript compiler checks `actor`, `message` and `on` declarations. `send` queues a message and returns false when the inbox is full. `deliver` processes the current batch in order. `ask` runs a handler immediately when the caller needs a result, such as the outcome of an impact. Each LAN peer runs this schedule locally from the same input frames. Flexscript provides physics, inventory, effects and networking.
+The SetaScript compiler checks `actor`, `message` and `on` declarations. `send` queues a message and returns false when the inbox is full. `deliver` processes the current batch in order. `ask` runs a handler immediately when the caller needs a result, such as the outcome of an impact. The host chooses each turn and the clients replay its accepted controls. Flexscript provides physics, inventory, effects and networking.
 
 ### Combat animation
 
 The wand in slot **6** sends a `topple` message on an unblocked, nonlethal hit. The [Fighter actor](game/actors.seta) chooses the impulse and spin for the target's species and calls `ragdoll_launch_spin`. The [turn loop](game/turns.seta) calls `ragdoll_step` once per 60 Hz tick and blends back toward the fighter's stance over the final 13 ticks. Ordinary parry staggers stay separate.
 
-WizardWars and Flexscript's [robotics helpers](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/libs/robotics/README.md) use the same [rigid-body solver](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/libs/physics/solver.flex). Each fall has a swept pelvis and ten dynamic [links](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/libs/physics/articulation.flex). Ball joints connect the spine, hips and shoulders. The neck, elbows and knees have limited hinges. Two 120 Hz physics steps handle gravity and impacts per game tick. The pelvis reserves room to stand back up.
+WizardWars and Flexscript's [robotics helpers](https://github.com/J45k4/flexscript/blob/70908c25e324aa7f33c3162a648e6e17c4beb903/libs/robotics/README.md) use the same [rigid-body solver](https://github.com/J45k4/flexscript/blob/70908c25e324aa7f33c3162a648e6e17c4beb903/libs/physics/solver.flex). Each fall has a swept pelvis and ten dynamic [links](https://github.com/J45k4/flexscript/blob/70908c25e324aa7f33c3162a648e6e17c4beb903/libs/physics/articulation.flex). Ball joints connect the spine, hips and shoulders. The neck, elbows and knees have limited hinges. Two 120 Hz physics steps handle gravity and impacts per game tick. The pelvis reserves room to stand back up.
 
-The [WizardWars adapter](game/ragdoll.flex) supplies the interrupted attack pose, live terrain and loose items. Falling limbs can knock away dropped weapons and rubble. Stone resists a hit more than wood. Held items stay under the caster's control. The solver returns each object's velocity to its normal movement code for a single position update. Each character has its own solve, so two falling characters do not directly collide. The [same API](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/docs/game.md#humanoid-ragdolls) works in a [standalone SetaScript actor](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/examples/seta/ragdoll.seta).
+The [WizardWars adapter](game/ragdoll.flex) supplies the interrupted attack pose, live terrain and loose items. Falling limbs can knock away dropped weapons and rubble. Stone resists a hit more than wood. Held items stay under the caster's control. The solver returns each object's velocity to its normal movement code for a single position update. Each character has its own solve, so two falling characters do not directly collide. The [same API](https://github.com/J45k4/flexscript/blob/70908c25e324aa7f33c3162a648e6e17c4beb903/docs/game.md#humanoid-ragdolls) works in a [standalone SetaScript actor](https://github.com/J45k4/flexscript/blob/70908c25e324aa7f33c3162a648e6e17c4beb903/examples/seta/ragdoll.seta).
 
-The [wizard clothing](game/fallen.flex) and [orc and zombie skeletons](game/fallen-orc.flex) follow interpolated joint positions. Spiders and lane creeps use the same motion to tilt and fold their legs. Only the simulation advances the joints. Both LAN peers hash the two joint samples, rig, launch spin, fall clock and loose objects. Protocol 9 requires the updated game on both ends.
+The [wizard clothing](game/fallen.flex) and [orc and zombie skeletons](game/fallen-orc.flex) follow interpolated joint positions. Spiders and lane creeps use the same motion to tilt and fold their legs. Only the simulation advances the joints. The shared checksum covers the two joint samples, rig, launch spin, fall clock and loose objects.
 
 The [blade sweep](game/blade.flex) owns the grip, blade direction and contact samples. The [animation code](game/choreography.flex) places the feet, shifts the hips and turns the shoulders through the cut. The hands follow the hilt, with a sliding front grip for spear thrusts. The cloth follows the legs and the head turns independently of the chest.
 
 Between simulation ticks the renderer samples the same swept segments at the display refresh rate. Contact and recoil use the confirmed pose immediately. The fading ribbon follows the last four intervals of the blade path. It deals no damage. The [orc bake](tools/orc.py) builds three skeletal poses per tick for the slam and sweep, with the feet planted and a fixed pose at impact.
+
+The [Hollow King](game/king-model.flex) uses jointed arms that solve for the elbow from each shoulder and hand target. His poses, warnings and hit windows follow the same [attack clock](game/brains.seta). The [encounter](game/king.flex) chooses the marked ground and tests the expanding wave against the players and supports. The [effects](game/king-fx.flex) use those same positions and distances.
+
+### Destruction
+
+[Terrain](game/terrain.flex) uses the impact point, tick and map seed to vary each blast without consuming the random numbers used by the bots. It lowers exposed tiles in 225 mm steps and builds the collision floor from those heights. A shot into the same hole only ejects material where the terrain gets deeper.
+
+[Fragments](game/fragments.flex) from the ground and buildings share swept movement with loose items. A heavy piece can knock out another support. [Combat](game/combat.flex) tests each flight segment against fighters, including the radius of the chunk. A 19-tick grace period limits repeated wounds from one shower without stopping weapon hits. [Cracks, dust and tumbling shards](game/breakage.flex) show the damage.
 
 ### Shaders
 
@@ -78,12 +111,20 @@ The [renderer](game/render.flex) uses the same sunlight direction for the sky, m
 
 The world renders into a multisampled half-float buffer with reciprocal depth in alpha. Translucent sword trails blend over the depth-tested scene. [The finishing passes](game/finish.flex) add contact shading, collect bright pixels at quarter resolution and blend their glow into the scene. The HUD is drawn last to keep text, aim and attack timing sharp.
 
-The optional WebGPU test uses Node.js, Dawn and a Vulkan adapter. It renders a resting katana, a moving blade with its trail, a charging wizard facing an animated orc and an airborne orc struck by the wand. It compares each readback to OpenGL and saves both versions under `target/` with the prefixes `blade-`, `slash-`, `orc-` and `tumble-`. The test adapts clip depth, shadow orientation and the packed vertex format to WebGPU. It exercises the shaders independently of the desktop window.
+The optional WebGPU test uses Node.js, Dawn and a Vulkan adapter. It renders a resting katana, a moving blade with its trail, a charging wizard facing an animated orc, an airborne orc struck by the wand and the Hollow King's shockwave. It compares each readback to OpenGL and saves both versions under `target/` with the prefixes `blade-`, `slash-`, `orc-`, `tumble-` and `hunt-`. The test adapts clip depth, shadow orientation and the packed vertex format to WebGPU. It exercises the shaders independently of the desktop window.
 
 ```sh
 npm install --prefix target/verify-webgpu --no-save webgpu@0.6.2
 ./build.sh test-webgpu
 ```
+
+## How multiplayer works
+
+WizardWars uses the [Flexscript multiplayer API](https://github.com/J45k4/flexscript/blob/70908c25e324aa7f33c3162a648e6e17c4beb903/docs/game-multiplayer.md) with its own native TCP transport. The host assigns each connection a seat. It sends the mode, map seed, starting slot and roster to everyone and waits for matching initial world checksums before starting.
+
+- The authority runs at 60 Hz. Remote players submit sequenced controls only. The SDK checks the sequence and limits outstanding inputs to 16. The game adds the remaining buttons, press edges, slot and full pitch precision in one extra word. A gap briefly retains held controls, clears transient actions and releases held buttons after six ticks. Two catch-up commands still produce just one movement and combat turn.
+- Each SDK snapshot includes poses, the tick and the recipient's acknowledgement. The two public words per wizard encode the accepted controls and stable seat. Clients replay that turn through SetaScript and compare the resulting poses and world checksum. This also covers terrain edits, AI, projectiles and ragdolls. A mismatch ends the affected connection.
+- Clients predict their own movement and aim against the confirmed arena and interpolate remote poses for display. Only confirmed turns apply hits, cast spells, spend mana or change terrain. All peers must use the same build with protocol 11.
 
 ## Modding
 
@@ -95,12 +136,12 @@ put_cell(3,1,-8,WOOD);
 place_loot(1500,-6500,POTION);
 ```
 
-Block coordinates use one-metre cells, with horizontal coordinates from -49 to 49 and vertical levels from 0 to 6. Pickup coordinates use millimetres. Keep slot 1 populated and place spells in slots 1–5. Mods are trusted Flexscript source compiled into the executable. Rebuild and share the same package with both players.
+Block coordinates use one-metre cells, with horizontal coordinates from -49 to 49 and vertical levels from 0 to 6. Pickup coordinates use millimetres. Keep slot 1 populated and place spells in slots 1–5. Mods are trusted Flexscript source compiled into the executable. Rebuild and share the same package with everyone.
 
 ## Implementation
 
 - [wizardwars.flex](wizardwars.flex) starts the desktop host. [app.flex](game/app.flex) handles the window, menus and input.
-- [match.flex](game/match.flex) connects the actor scheduler to the world simulation. [network.flex](game/network.flex) handles the LAN lobby and lockstep input.
+- [match.flex](game/match.flex) connects the actor scheduler to the world simulation. [network.flex](game/network.flex) runs the room, [stream.flex](game/stream.flex) handles bounded TCP messages and [replication.flex](game/replication.flex) connects the simulation to the SDK. [lobby.flex](game/lobby.flex) and [party.flex](game/party.flex) handle room controls and the roster.
 - [combat.flex](game/combat.flex), [items.flex](game/items.flex), [motion.flex](game/motion.flex) and [tether.flex](game/tether.flex) implement the player actions.
 - [blade.flex](game/blade.flex) shares sword poses between rendering and swept collision. [orc.flex](game/orc.flex) defines the attack areas for both warnings and impacts. [fire.flex](game/fire.flex) draws the spell and explosion. [terrain.flex](game/terrain.flex) carves craters and builds the floor used for rendering and collision.
 - [arena.flex](game/arena.flex) uses the engine's fracture grid and collision controller. [survival.flex](game/survival.flex), [campaign.flex](game/campaign.flex) and [lane.flex](game/lane.flex) contain mode rules and AI.

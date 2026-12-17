@@ -1,4 +1,4 @@
-// Trusted, compiled mod hooks. Both LAN peers must use the same rules.
+// Trusted, compiled mod hooks. Everyone in the room must use the same rules.
 // Slots 1-5 are spells, 6-10 are items. Zero reserves an empty slot.
 fn starting_ability(class,n) {
     if n==1 {return CAST_FLAME;}

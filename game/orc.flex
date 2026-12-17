@@ -23,8 +23,12 @@ fn in_orc_attack(p,q,style) {
     if d>r*r {return 0;}
     let y=game_y(q)-game_y(p);
     if style==1 {return y>= -500 && y<=630;}
+    return in_sweep(p,q);
+}
+fn in_sweep(p,q) {
+    let x=game_x(q)-game_x(p);let z=game_z(q)-game_z(p);let y=game_y(q)-game_y(p);
     let forward=x*load64(p+AIM_X)+z*load64(p+AIM_Z);
-    return forward>=render_root(d)*300000 && y<=1250 && y+load64(q+32)>=890;
+    return forward>=render_root(dist2(x,z))*300000 && y<=1250 && y+load64(q+32)>=890;
 }
 fn orc_impact(p,style,damage) {
     let x=orc_center_x(p,style);let z=orc_center_z(p,style);

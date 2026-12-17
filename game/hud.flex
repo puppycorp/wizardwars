@@ -1,4 +1,5 @@
 import "render.flex";
+import "party.flex";
 
 global hud_material=0;
 global hud_texture=0;
@@ -277,7 +278,8 @@ fn skill_help(p) {
     rect(x+90,y+3,75,5,0xff433453);rect(x+90,y+3,75*(34-parry_cooldown(p))/34,5,c);
     label(x,y+34,"F",14,0,0,gold);label(x+26,y+34,"Dash",14,0,0,pale);
     rect(x+90,y+27,75,5,0xff433453);rect(x+90,y+27,75-load64(p+DASH_CD),5,cyan);
-    label(x,y+59,"TAB",11,0,0,gold);label(x+39,y+59,"Controls",12,0,0,muted);
+    let tab="Controls";if humans>1 {tab="Players / Controls";}
+    label(x,y+59,"TAB",11,0,0,gold);label(x+39,y+59,tab,12,0,0,muted);
 }
 fn meter(x,y,w,n,cap,c) {
     rect(x,y,w,8,0xff443351);plate(x,y,w*n/cap,8,c,4);
@@ -340,9 +342,48 @@ fn timer(x,y,t) {
     let u=label(x-20,y,digits(t/60,1),13,0,0,gold);
     label(label(u,y,":",13,0,0,gold),y,digits(t%60,2),13,0,0,gold);
 }
+fn king_action(style) {
+    if style==1 {return "EARTHSHATTER";}
+    if style==2 {return "CINDER VOLLEY";}
+    if style==3 {return "BASALT SPIRES";}
+    return "REAPING CLAWS";
+}
+fn king_counter(style) {
+    if style==1 {return "JUMP THE WAVE";}
+    if style==2 {return "REFLECT";}
+    if style==3 {return "GET CLEAR";}
+    return "BACK AWAY";
+}
+fn king_bar(x) {
+    let boss=sovereign();let style=actor_heavy(humans);let age=actor_windup(humans);
+    let hp=health(boss);let cap=load64(boss+MAX_HP);
+    panel(x-206,12,412,75,ink);
+    center(x,35,"THE HOLLOW KING",18,1,2,ivory);
+    let fill=hp*360/cap;
+    rect(x-181,44,362,11,0xff653837);
+    if fill {gradient(x-180,45,fill,9,0xffbf2536,0xffff7141);rect(x-180,45,fill,2,0xffffb274);}
+    let i= -1;
+    while i<=1 {
+        gem(x+i*183,49,7,10,gold);gem(x+i*183,49,4,6,0xffb63630);i=i+2;
+    }
+    rect(x,44,2,11,0xff452432);
+    if !hp {center(x,76,"KING FALLEN",13,0,2,gold);return 1;}
+    let impact=king_impact(style);
+    if !age || age>impact+59 {
+        if enraged() {center(x,76,"ENRAGED",13,0,1,red);}
+        else {center(x,76,"BOSS HUNT",12,0,2,gold);}
+    }else {
+        right_label(x-13,76,king_action(style),13,ivory);
+        gem(x,71,3,4,gold);
+        label(x+12,76,king_counter(style),12,0,1,cyan);
+        if age<impact {rect(x-179,84,358*age/impact,3,gold);}
+    }
+}
 fn scoreboard(x) {
+    if rules==RAID {return king_bar(x);}
     panel(x-148,14,296,62,ink);rect(x-139,14,278,2,gold);
-    center(x,41,mode_name(rules),19,1,2,ivory);
+    if rules==MOBA {center(x,41,mode_name(rules),16,1,1,ivory);}
+    else {center(x,41,mode_name(rules),19,1,2,ivory);}
     if rules==DUEL {
         let a=score_a;let b=score_b;
         if local_id {a=score_b;b=score_a;}
@@ -413,7 +454,7 @@ fn actor_bars(p,priority) {
     let i=0;
     while i<max_fighters {
         let q=actor(i);
-        if living(q) && p!=q && !load64(q+HIDDEN) && range2(p,q)<34000*34000 &&
+        if living(q) && species(q)!=KING && p!=q && !load64(q+HIDDEN) && range2(p,q)<34000*34000 &&
             label_visible(p,q,i,priority) {
             let x=projected_x;let y=projected_y;let col=red;
             store64(nameplates+shown_bars*16,x);store64(nameplates+shown_bars*16+8,y);
@@ -442,6 +483,14 @@ fn actor_bars(p,priority) {
                 center(x,y-8,"STUN",11,0,1,0xffe6cfff);
                 rect(x-w/2,y+5,w*tumbling(q)/wand_duration(),3,0xffbc87ff);
             }else if stunned(q) {center(x,y-8,"STUN",11,0,1,gold);}
+            else if humans>1 && player_present(i) && !far {
+                let name="";
+                if room_stage==LIVE {name=room_name(i);}
+                let width=32;if load8(name) {width=width+measure(name,11,0,0)+6;}
+                rect(x-width/2,y-21,width,17,ink);
+                let at=seat_label(x-width/2+5,y-8,i,11,col);
+                if load8(name) {label(at+5,y-8,name,11,0,0,col);}
+            }
         }
         i=i+1;
     }
@@ -547,6 +596,7 @@ fn description(id) {
     if id==ROYALE {return "Last wizard standing";}
     if id==CAMPAIGN {return "Three encounters";}
     if id==MOBA {return "One lane, two teams";}
+    if id==RAID {return "The Hollow King";}
     return "Capture and escape";
 }
 fn build_description(id) {
@@ -565,17 +615,21 @@ fn main_menu() {
     flourish(x+207,y+127,200);
     let first=0;let count=5;
     if rules>=CAMPAIGN {
-        first=CAMPAIGN;count=2;
+        first=CAMPAIGN;count=3;
         label(x,y+173,"EXPERIMENTAL",13,0,2,gold);
         right_label(x+411,y+173,"V   Main modes",13,pale);
         if rules==CAMPAIGN {
-            label(x+12,y+337,"The Ember Regent",21,1,0,ivory);
-            label(x+12,y+372,"Defend the gate, break through the ice and",14,0,0,muted);
-            label(x+12,y+397,"face the Regent alone or with a friend.",14,0,0,muted);
+            label(x+12,y+374,"The Ember Regent",21,1,0,ivory);
+            label(x+12,y+405,"Defend the gate, break through the ice and",14,0,0,muted);
+            label(x+12,y+429,"face the Regent solo or with allies.",14,0,0,muted);
+        }else if rules==RAID {
+            label(x+12,y+374,"The Hollow King",21,1,0,ivory);
+            label(x+12,y+405,"Leap over the shockwave, dodge the spires",14,0,0,muted);
+            label(x+12,y+429,"and reflect his fire back into his heart.",14,0,0,muted);
         }else {
-            label(x+12,y+337,"Destroy the rival core",21,1,0,ivory);
-            label(x+12,y+372,"Take down the tower first. Earn gold near",14,0,0,muted);
-            label(x+12,y+397,"fallen creeps and press B for the shop.",14,0,0,muted);
+            label(x+12,y+374,"Destroy the rival core",21,1,0,ivory);
+            label(x+12,y+405,"Take down the tower first. Earn gold near",14,0,0,muted);
+            label(x+12,y+429,"fallen creeps and press B for the shop.",14,0,0,muted);
         }
     }else {
         label(x,y+173,"GAME MODE",13,0,3,gold);
@@ -608,7 +662,7 @@ fn main_menu() {
     let color=gold;
     if hover(x,y+597,200,52) {color=ivory;}
     panel(x-5,y+597,207,52,color);
-    center(x+98,y+629,"ENTER   Play",16,0,1,plum);
+    center(x+98,y+629,"ENTER   Solo",16,0,1,plum);
     let i2=0;
     while i2<2 {
         let left=x+211+i2*109;let bg=0xff493657;
@@ -619,35 +673,6 @@ fn main_menu() {
         i2=i2+1;
     }
     center(x+210,y+684,"Arrows   Select       Tab   Build       Esc   Quit",13,0,0,muted);
-}
-fn lobby_ui() {
-    let x=sw/2;let y=sh/2;
-    rect(0,0,sw,sh,0x82110d22);panel(x-322,y-200,644,400,0xf70e0b20);
-    let title="HOST ON LAN";
-    if lobby==2 {title="JOIN ON LAN";}
-    if lobby==3 {title="WAITING FOR RIVAL";}
-    center(x,y-142,title,29,1,3,ivory);flourish(x,y-118,180);
-    let instruction="Type this computer's LAN IPv4 address";
-    if lobby==2 {instruction="Type the host's LAN IPv4 address";}
-    if lobby==3 {instruction="Give this address to the other player";}
-    center(x,y-78,instruction,16,0,0,pale);
-    rect(x-186,y-56,372,59,0xff29203b);rect(x-186,y,372,3,gold);
-    let ip=lobby_ip;let color=ivory;
-    if !load8(ip) {color=muted;ip="127.0.0.1";}
-    center(x,y-18,ip,24,0,2,color);
-    if lobby_error {center(x,y+38,lobby_error,15,0,0,red);}
-    else if lobby==3 {center(x,y+38,mode_name(rules),15,0,2,cyan);}
-    else {center(x,y+36,"Leave blank to play on this computer",13,0,0,muted);}
-    if lobby==3 {
-        center(x,y+89,"Listening on TCP port 42420",16,0,0,ivory);
-        center(x,y+117,"The match starts when the other player joins",13,0,0,muted);
-    }else {
-        let prompt="ENTER   /   HOST";
-        if lobby==2 {prompt="ENTER   /   JOIN";}
-        panel(x-185,y+72,370,50,gold);
-        center(x,y+102,prompt,15,0,2,plum);
-    }
-    center(x,y+164,"ESC   /   BACK",14,0,1,muted);
 }
 fn guide_row(x,y,key,action) {
     label(x,y,key,13,0,1,gold);label(x+111,y,action,14,0,0,ivory);
@@ -679,22 +704,27 @@ fn outcome() {
     if rules==ESCAPE && result==1 {title="ESCAPED";}
     if rules==MOBA && result== -1 {title="DRAW";}
     if rules==CAMPAIGN && result==1 {title="REGENT FALLEN";}
+    if rules==RAID && result==1 {title="KING FALLEN";}
     if net_error {title="DISCONNECTED";}
     rect(0,0,sw,sh,0x68100323);panel(x-313,y-166,626,332,0xe2100d22);
     center(x,y-111,mode_name(rules),16,0,3,gold);
     center(x,y-46,title,46,1,3,ivory);flourish(x,y-18,188);
-    if net_error {center(x,y+24,net_error,16,0,1,muted);}
+    if net_error {center(x,y+24,net_error,16,0,0,muted);}
+    else if rules==DUEL && departed {center(x,y+24,"Rival left the duel",16,0,1,muted);}
     else if rules==DUEL {
         let a=score_a;let b=score_b;
         if local_id {a=score_b;b=score_a;}
         center(x-43,y+30,digits(a,1),29,1,0,cyan);center(x,y+28,"/",24,0,0,muted);
         center(x+43,y+30,digits(b,1),29,1,0,red);
+    }else if rules==RAID {
+        center(x,y+21,"THE HOLLOW KING",18,1,2,muted);
+        timer(x+2,y+49,tick);
     }else {
         let n=label(x-67,y+26,"DEFEATED",15,0,2,muted);
         label(n+12,y+29,digits(load64(self()+KILLS),1),21,1,0,gold);
     }
     let prompt="ENTER   /   RETRY";
-    if humans==2 {prompt="ENTER   /   MENU";}
+    if humans>1 {prompt="ENTER   /   MENU";}
     panel(x-135,y+63,270,45,gold);center(x,y+92,prompt,15,0,2,plum);
     center(x,y+140,"M   Main menu        Esc   Quit",14,0,1,muted);
 }
@@ -708,7 +738,12 @@ fn draw_hud() {
         label(sw/2-84,sh-23,"SEED",13,0,2,muted);
         label(sw/2-16,sh-23,digits(seed,1),15,0,1,gold);
     }else if mode==MENU {main_menu();if lobby {lobby_ui();}}
-    else if mode==PLAY && !holding_help {status();if market_open {store_ui();}}
+    else if mode==PLAY && !holding_help {
+        status();
+        if room_stage==LIVE {party_badge();}
+        if market_open {store_ui();}
+    }
+    else if mode==PLAY && humans>1 {party_board();}
     else if mode==LOST {outcome();}
     else {controls();}
     render_float(hud_size,sw,1);render_float(hud_size+4,sh,1);
@@ -734,8 +769,8 @@ fn lane_status() {
     while i<=2 {
         let q=tower(i);let text="TOWER";
         if !living(q) {q=nexus(i);text="CORE";}
-        let c=cyan;let x=sw/2-99;
-        if i==2 {c=red;x=sw/2+99;}
+        let c=cyan;let x=sw/2-105;
+        if i!=team(p) {c=red;x=sw/2+105;}
         center(x,34,text,11,0,1,c);
         center(x,60,digits(health(q),1),19,0,0,ivory);
         i=i+1;

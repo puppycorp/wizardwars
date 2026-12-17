@@ -1,4 +1,4 @@
-import "network.flex";
+import "lobby.flex";
 
 global scene=0;
 global overview=0;

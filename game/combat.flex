@@ -130,7 +130,9 @@ fn area(p,x,y,z,r,amount,hot,exclude) {
     i=0;
     while i<piece_count {
         let c=piece(i);let dy=cy(c)+500-y;
-        if dist2(cx(c)-x,cz(c)-z)+dy*dy<r*r {affect_cell(c,amount,hot);}
+        if dist2(cx(c)-x,cz(c)-z)+dy*dy<r*r {
+            strike_cell(c,amount,hot,cx(c)-x,cz(c)-z);
+        }
         i=i+1;
     }
     burst(x,y,z,0xff963a);
@@ -222,9 +224,14 @@ fn fly(b) {
             if outcome==2 {return 0;}
             if outcome {store64(b,0);return 0;}
         }
-        if c {affect_cell(c,load64(b+DAMAGE)*2,k==CAST_FLAME || k==FLAME_JET);}
+        if c {strike_cell(c,load64(b+DAMAGE)*2,k==CAST_FLAME || k==FLAME_JET,dx,dz);}
         if k==CAST_FLAME {fire_explosion(owner,x,y,z,load64(b+FIRE_POWER),target);}
-        if k==BOMB {area(owner,x,y,z,4200,85,1,target);}
+        if k==BOMB {
+            area(owner,x,y,z,4200,85,1,target);
+            // Fragmentation grenades break the floor on contact.
+            // A direct hit up on an actor bursts above the paving.
+            if !target && !c && y-ground_y(x,z)<100 {carve_ground(x,y,z,26);}
+        }
         if t<1000000 {burst(x,y,z,bolt_color(k));}
         store64(b,0);
     }else if y+dy>60000 || game_abs(x+dx)>60000 || game_abs(z+dz)>60000 {
@@ -332,20 +339,39 @@ fn impact(body,x,y,z,dx,dy,dz) {
     }
     let speed=render_root(dist2(dx,dz)+dy*dy);
     if speed<80 || (!source && (!load64(body+56) || load64(body+THROWN_BY))) {return 0;}
+    let force=speed*mass;let damage=as_clamp(force/33,6,56);
+    if !source {
+        force=force*load64(body+24)/170;
+        // Pebbles may scatter across the lane, but only substantial
+        // flying debris can wound someone or drain their ward.
+        if force<420 {return 0;}
+        damage=as_clamp(force/90,4,23);
+    }
     let i=0;let target=0;let best=1000001;
     while i<max_fighters {
         let q=actor(i);
         if living(q) && (!source || hostile(source,q)) {
-            let at=contact(x,y+load64(body+32)/2,z,dx,dy,dz,q+BOX);
-            if at<best {best=at;target=q;}
+            let at=contact_radius(x,y+load64(body+32)/2,z,dx,dy,dz,q+BOX,load64(body+24));
+            // No instant second hit from paving born inside a blast victim.
+            if (source || at>0) && at<best {best=at;target=q;}
         }
         i=i+1;
     }
     if !target {return 0;}
     store64(body+IMPACT_TIME,0);store64(body+THROWN_BY,-1);
-    if !defend(target,-dx,-dz,speed*mass,0) && !actor_immunity(seat(target)) {
-        hurt_player(target,source,as_clamp(speed*mass/33,6,56));actor_protect(seat(target),15);
-        burst(x,y+190,z,0xffd49b);
+    if !source {
+        if tick<load64(target+DEBRIS_UNTIL) {return 1;}
+        store64(target+DEBRIS_UNTIL,tick+19);
+    }
+    if !actor_immunity(seat(target)) && !defend(target,-dx,-dz,force,0) &&
+        hurt_player(target,source,damage) {
+        if source {actor_protect(seat(target),15);}
+        if species(target)==WIZARD && force>550 {
+            store64(target+VX,load64(target+VX)+dx*damage/32);
+            store64(target+VZ,load64(target+VZ)+dz*damage/32);
+        }
+        if !source {notice(target,"Hit by debris");}
+        burst(game_x(body),game_y(body)+load64(body+32)/2,game_z(body),0xffd49b);
     }
     return 1;
 }

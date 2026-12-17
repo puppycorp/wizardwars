@@ -1,6 +1,9 @@
 import "wizard.flex";
 import "architecture.flex";
 import "landscape.flex";
+import "king-model.flex";
+import "king-fx.flex";
+import "breakage.flex";
 
 global cached_scenery= -1;
 global floor_vertices=0;
@@ -26,17 +29,6 @@ fn burning_fx(c) {
         let a=i*60000;let h=1120+render__sin((clock_fx*9100+a)%360000)/3300;
         let x=cx(c)+render__sin(a)/1650;let z=cz(c)+render__cos(a)/1650;
         fire_sprite(x,cy(c)+84,z,334,h+300,index_of(c)+i*39,0);i=i+1;
-    }
-}
-fn draw_debris() {
-    let i=0;
-    while i<128 {
-        let p=chunk(i);
-        if load64(p+64) {
-            let r=as_min(126,load64(p+64)*5);
-            column(game_x(p),game_z(p),game_y(p),r*2,r,matter_color(load64(p+56)));
-        }
-        i=i+1;
     }
 }
 fn draw_spider(p) {
@@ -285,21 +277,15 @@ fn mark_tile(x,z,u,w,y,r,col) {
         mark_uv(v+48,x,z,r);mark_uv(v+64,u,w,r);mark_uv(v+80,u,z,r);
     }
 }
-// In the local square -Z is forward, just as in in_orc_attack.
-// The ring closes on the boundary on the exact tick damage is resolved.
-fn orc_mark(p) {
-    let id=seat(p);let age=actor_windup(id);
-    if !age {return 0;}
-    let style=actor_heavy(id);let impact=orc_impact_tick(style);
+fn attack_mark(x,y,z,r,heading,style,age,impact) {
     let elapsed=age-impact;
     if elapsed>14 {return 0;}
     let tag=19+style;let strength=age*255/impact;
     if elapsed>=0 {tag=tag+2;strength=255-elapsed*17;}
-    let x=orc_center_x(p,style);let z=orc_center_z(p,style);let r=orc_radius(style);
-    basis(x,game_y(p)+24,z,load64(p+YAW),0);
+    basis(x,y+24,z,heading,0);
     let col=(tag<<24)|(strength<<16);
-    if !crater_cells || game_y(p)>0 {
-        mark_tile(x-r,z-r,x+r,z+r,game_y(p),r,col);
+    if !crater_cells || y>0 {
+        mark_tile(x-r,z-r,x+r,z+r,y,r,col);
     }else {
         // Keep the entire warning visible when it straddles a crater rim.
         let i=0;
@@ -310,6 +296,17 @@ fn orc_mark(p) {
             i=i+1;
         }
     }
+}
+// In the local square -Z is forward, just as in in_orc_attack.
+// The ring closes on the boundary on the exact tick damage is resolved.
+fn orc_mark(p) {
+    let id=seat(p);let age=actor_windup(id);
+    if !age {return 0;}
+    let style=actor_heavy(id);let impact=orc_impact_tick(style);
+    let elapsed=age-impact;
+    if elapsed>14 {return 0;}
+    attack_mark(orc_center_x(p,style),game_y(p),orc_center_z(p,style),orc_radius(style),
+        load64(p+YAW),style,age,impact);
     if style==1 && elapsed>=0 {
         let j=0;
         while j<10 {
@@ -399,7 +396,7 @@ fn build_arena() {
             load64(floor+24),load64(floor+32),load64(floor+40),col);
         i=i+1;
     }
-    floor_vertices=game_count(scene);
+    floor_vertices=game_count(scene);draw_fractures();
     i=0;
     while i<piece_count {draw_piece(piece(i));i=i+1;}
     ground_cover();
@@ -422,6 +419,7 @@ fn effects() {
         }
         i=i+1;
     }
+    if rules==RAID {draw_king();}
     let casters=game_count(scene);
     i=0;
     while i<piece_count {
@@ -479,8 +477,9 @@ fn effects() {
         }
     }
     projectiles();
+    if rules==RAID {king_fx();}
     // Draw the translucent strips last, over the complete opaque depth.
-    trail_start=game_count(scene);i=0;
+    trail_start=game_count(scene);dust_clouds();i=0;
     while i<max_fighters {
         let p=actor(i);
         if living(p) && species(p)==WIZARD && !load64(p+HIDDEN) && !tumbling(p) {blade_trail(p);}

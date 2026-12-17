@@ -30,8 +30,7 @@ fn lane_start() {
     let i=0;
     while i<10 {
         let class=i/2%3;
-        if i==0 {class=build;}
-        if i==1 && humans==2 {class=guest_build;}
+        if i<humans {class=player_build(i);}
         lane_hero(i,class);i=i+1;
     }
     objective(10,1,CORE,37600,825);objective(11,2,CORE,-37600,825);

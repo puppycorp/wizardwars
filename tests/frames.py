@@ -46,10 +46,26 @@ assert (lost[260:322, 412:867, 0] > 205).sum() > 900
 # Peers have different views of the same state and wear opposing colours.
 host, guest = (frame(f"lan-{i}")[450:618, 430:524] for i in range(2))
 assert count_blue(host) > .5 and (guest[:, :, 0] - guest[:, :, 2] > 37).mean() > .4
+# Three live menu clients filled a partial room and started a match. Check
+# the shared form, early start prompt, player list and in-match seat badge.
+for name in ("room-host", "room-join", "room-wait"):
+    screen = frame(name)
+    assert (screen[136:204, 418:859, 0] > 220).sum() > 900, name
+    assert screen[493:522, 444:834, 0].mean() > 211, name
+assert (frame("room-board")[170:409, 274:974, 0] > 210).sum() > 2700
+badge = frame("room-play")[161:189, 1120:1257]
+assert badge[:, :, 0].mean() < 80 and (badge[:, :, 2] > 185).sum() > 32
 # The campaign ice barrier and the active blue lane tower.
 for name, y, x, threshold in (("campaign", 326, 510, 2700), ("nexus", 270, 568, 500)):
     r, g, b = frame(name)[y:y+90, x:x+260].transpose(2, 0, 1)
     assert ((b - r > 65) & (g > 120)).sum() > threshold, name
+# A raised pair of burning fists, then the shock front at ground level.
+raised, wave, spires = (frame(f"boss-{n}") for n in (123, 183, 717))
+for view in (raised, wave, spires):
+    assert (view[45:54, 490:790, 0] > 180).mean() > .85, "Missing team boss bar"
+assert count_flame(raised[100:230, 413:835]) > 1200
+assert count_flame(wave[410:578, 180:1130]) > 6500
+assert count_flame(spires[536:632, 185:950]) > 4200, "Missing eruption warning"
 # The orb grows on the staff. Fire and the lasting, darker excavation
 # occupy the same part of the screen before and after the flash clears.
 charge, full = frame("charge"), frame("full")
@@ -114,4 +130,4 @@ assert down[:420].sum() < 600 and down[420:].sum() > 8000, "Ragdoll did not land
 assert up[:420].sum() > 1500 and up[420:].sum() > 5000, "Wizard did not get back up"
 r, g, b = frame("wand-orc")[120:364, 365:560].transpose(2, 0, 1)
 assert ((g > r + 6) & (g > b + 6) & (g > 33)).sum() > 5000, "Missing airborne orc legs"
-print("Thirty-nine native OpenGL frame checks passed.")
+print("Native OpenGL frame checks passed, including Boss Hunt.")

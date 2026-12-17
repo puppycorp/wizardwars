@@ -12,12 +12,17 @@ fn emit_data(data,size) {
 fn run_game() {
     let args=process_args();let name=load64(args+load64(args)*8);
     let skinned=same(name,"orc");let slash=same(name,"slash");let fall=same(name,"tumble");
+    let hunt=same(name,"hunt");
     start_slot=8;mode=PLAY;capture="target/blade-gl.png";
+    if hunt {rules=RAID;capture="target/hunt-gl.png";}
     if skinned {rules=SURVIVAL;start_slot=1;capture="target/orc-gl.png";}
     if slash {rules=SURVIVAL;capture="target/slash-gl.png";}
     if fall {rules=SURVIVAL;start_slot=6;capture="target/tumble-gl.png";}
     survival_init();restart(235);
-    if slash {
+    if hunt {
+        while tick<183 {step_world();}
+        require(crater_cells && rubble_next,"Missing excavation");
+    }else if slash {
         spawn_in=5000;game_input_sample(input,FIRE);
         while tick<7 {step_world();}
     }else if fall {
@@ -38,7 +43,7 @@ fn run_game() {
     graphics_init();hud_init();
     screenshot();
     let casters=effects();
-    require((trail_start<game_count(scene))==slash,"Unexpected sword trail");
+    require((trail_start<game_count(scene))==(slash || hunt),"Unexpected translucent geometry");
     let header=alloc(40);
     store64(header,game_count(scene));store64(header+8,casters);store64(header+16,hud_count);
     store64(header+24,floor_vertices);store64(header+32,trail_start);

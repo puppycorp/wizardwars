@@ -1,8 +1,8 @@
 # WizardWars player guide
 
-On x86-64 Linux, run `./play` in the extracted game folder or `./run.sh` in the source tree. You need glibc, SDL2 and an OpenGL 4.5 driver.
+On x86-64 Linux, run `./play` in the extracted game folder or `./run.sh` in the source tree. The graphical client needs glibc, SDL2 and an OpenGL 4.5 driver.
 
-Use **Up / Down** to choose a mode and **Tab** or **Left / Right** to choose a build. **Enter** starts a local game. You can also click the menu. **V** switches between the main and experimental modes.
+Use **Up / Down** to choose a mode and **Tab** or **Left / Right** to choose a build. **Enter** starts a local game. Press **H** to [host a multiplayer match](#multiplayer) or **J** to join one. You can also click the menu. **V** switches between the main and experimental modes.
 
 ## Your first duel
 
@@ -43,26 +43,38 @@ In Survival, orcs plant their feet and commit to the orange warning. For **SLAM*
 | Left / right / middle click | Use the selected ability's primary / secondary / third effect |
 | E / G / L | Take nearby item / drop active item / toggle its lock |
 | R / X | Reload / drink one flask for 45 mana |
-| Tab | Hold for controls during a match |
+| Tab | Hold for controls and the multiplayer roster |
 | B | Open or close the Nexus shop |
-| Esc | Pause solo, cancel a form, leave a LAN match or quit from a menu |
+| Esc | Pause solo, cancel a form, leave a multiplayer match or quit from a menu |
 | M / Enter | From pause or the result screen, return to menu / resume or retry |
 
-The game keeps moving under the controls overlay and shop. In a LAN game, losing focus releases your inputs. Esc during live LAN play disconnects both players. After a LAN match, Enter goes to the menu.
+The game keeps moving under the controls overlay and shop. In multiplayer, losing focus releases your inputs and **Esc** returns you to the menu. If the host leaves, the room closes for everyone.
 
 ## Modes
 
-| Mode | Objective | Second human |
+| Mode | Objective | Multiplayer |
 | --- | --- | --- |
-| Duel | First to three round wins. After 90 seconds the player with more health wins that round. A tie awards neither side a point. | Opponent |
-| Survival | Clear ten spiders and orcs in wave one. Each following wave adds five enemies. Surviving players recover up to 25 health between waves. | Ally, revived between waves |
-| Sandbox | Try spells with replenishing mana. Slot 0 places, removes and cycles materials. | Ally |
-| Battle Royale | Outlast seven other wizards. Stay inside the shrinking safe zone. Gold marks the centre on the radar. | Rival among the eight |
-| Zombie Escape | Charge the first rune, break the two marked ice seals, defeat five zombies near the third rune and hold the exit. Follow the gold marker. You have three minutes. | Ally |
-| Campaign, experimental | Defend the southern gate, shatter the two marked ice locks and reach the beacon. Defeat the Ember Regent. The arena keeps any damage between encounters. | Ally |
-| Nexus 5v5, experimental | Advance behind your creeps. Destroy the opposing tower to expose the core, then destroy the core. After three minutes the side with more combined structure health wins. | Rival, with eight bots |
+| Duel | First to three round wins. After 90 seconds the player with more health wins that round. A tie awards neither side a point. | 2 players |
+| Survival | Clear ten spiders and orcs in wave one. Each following wave adds five enemies. Surviving players recover up to 25 health between waves. | 2–8 allies, revived between waves |
+| Sandbox | Try spells with replenishing mana. Slot 0 places, removes and cycles materials. | 2–8 allies |
+| Battle Royale | Outlast seven other wizards. Stay inside the shrinking safe zone. Gold marks the centre on the radar. | 2–8 humans, with bots filling empty slots |
+| Zombie Escape | Charge the first rune, break the two marked ice seals, defeat five zombies near the third rune and hold the exit. Follow the gold marker. You have three minutes. | 2–8 allies |
+| Campaign, experimental | Defend the southern gate, shatter the two marked ice locks and reach the beacon. Defeat the Ember Regent. The arena keeps any damage between encounters. | 2–8 allies |
+| Nexus 5v5, experimental | Advance behind your creeps. Destroy the opposing tower to expose the core, then destroy the core. After three minutes the side with more combined structure health wins. | 2–10 humans, alternating sides. Bots fill both teams to five. |
+| Boss Hunt, experimental | Bring down the Hollow King before the last wizard falls. | 2–8 allies |
 
 In Nexus, nearby enemy defeats give gold and experience. A finishing blow earns a bonus. Each level gives 12 more maximum health and one spell point, up to level eight. Press **B** and use **1–5** to improve a spell, or **6–0** to buy an item. Fire gains damage, Shield pays less per impact, and the other spells cost less mana. Each spell has three upgrades. You keep your upgrades and gear through a six-second respawn.
+
+### Boss Hunt
+
+From the main menu, press **V**, then **3**. Press **Enter** to fight solo or **H** to host a team. The Hollow King has more health for each wizard in the party. You start with three mana flasks and 30 seconds of faster mana recovery.
+
+Watch the King's hands and the gold bar under his health. Each attack gives you time to react.
+
+- **Earthshatter** takes 2.6 seconds to wind up. Jump as the expanding wave reaches your feet or guard facing the King. Watch for stone falling off the pillars behind you.
+- **Cinder Volley** targets each visible wizard in turn. Aim at the King and tap **Q** just before your fireball lands. At half health he can send a second volley.
+- **Basalt Spires** marks the ground under your team. Dash clear of every marked circle before the stone erupts.
+- **Reaping Claws** sweeps the space in front of him. Back away beyond ten metres and be ready to parry the stun bolts.
 
 ## Builds and spells
 
@@ -92,7 +104,7 @@ Slots 9 and 0 start empty except for the bound Sandbox tool in slot 0. Spells st
 
 Firebolt reaches full charge in 1.5 seconds. Direct damage rises from 35 to 85 before armour and upgrades. The blast radius grows from 2 to almost 6 metres. Charge is limited by available mana, which you spend on release. Guarding, changing slots or switching to the flame jet cancels the charge. A reflected bolt keeps its power.
 
-Aim at exposed paving to blast out a crater. A full charge can dig 90 cm deep. You can walk down the scorched steps, fight in the hollow and climb back out. The ground resets with the arena.
+Aim at exposed paving to blast out an uneven crater. A full charge can dig 90 cm deep. You can walk down the scorched steps, fight in the hollow and climb back out. Grenades also chip the ground. Only newly broken paving throws up fresh stones. The ground resets with the arena.
 
 When using Gravity, wait for the object to reach you before throwing it past a nearby opponent. Cover can stop the pull. Changing the direction of a moving object costs more mana than pushing it along its current path.
 
@@ -116,17 +128,51 @@ Most modes have two mirrored supply rows behind the starting duel positions. A n
 
 Helmets reduce damage by 10% and armour by 22%. The Stillcloak conceals you while stationary. Mana tonics improve recovery for ten seconds. Ordinary flasks are stored until you press X.
 
-Wood catches fire and can spread it to touching wood. Stone resists heat and needs more mana to move. Liquid pools slow movement and frozen pools become solid. Remove enough supports to collapse a bridge or watch house. Burning timber, falling debris and thrown fragments can hurt players. The outer wall and underlying floor bound the arena.
+Wood catches fire and can spread it to touching wood. Stone resists heat and needs more mana to move. Liquid pools slow movement and frozen pools become solid. Remove enough supports to collapse a bridge or watch house. Fast chunks of stone can smash through another support. The outer wall and underlying floor bound the arena.
 
-## Two-player LAN
+Flying rubble can hurt anyone, including the caster and nearby allies. Large, fast pieces hit harder and can knock you back. Face an incoming chunk and hold **Q**, or select **2** and hold **right mouse** for a dome if the building is falling around you. Hits cost mana. Once the dust settles, use Gravity to grab a loose piece and throw it back.
 
-Use the same game build and mods on a trusted network. The host chooses the game mode and each player chooses a build. Press **H** on the host, type that computer's LAN IPv4 address and press **Enter**. Press **J** on the other computer, enter the same address and press **Enter**. Hosting waits up to two minutes. Leaving both forms empty connects two copies on the same machine.
+## Multiplayer
 
-The menu uses TCP port 42420. To choose another port, pass matching options to the two launchers. Replace the example address with the host's address.
+Use the same game version and mods on a trusted LAN or private network. You need a direct TCP connection to the host. The default port is **42420**. These rooms have no password, encryption, public matchmaking or automatic reconnect.
+
+### Start a room
+
+1. Choose a mode and spell build. Press **H** or click **Host**.
+2. Press **L** to fill in a LAN address. Press it again to cycle through interfaces. Pick an IPv4 address the other players can reach. Leave the address blank for two copies on the same computer.
+3. Set the total number of humans, including yourself, with **Left / Right** or the minus and plus buttons. **Tab** cycles through address, port and your optional wizard name. **Delete** clears a field.
+4. Press **Enter** and share the displayed address and port. The game starts when the room fills. With at least two people, press **Enter** to start early. Everyone must join before the match starts.
+
+### Join a room
+
+Choose your spell build and press **J** or click **Join**. Enter the host's address, press **Tab** to change the port or add your name, then press **Enter**. Leave the address and port blank for a local room on the default port. The host chooses the map, game mode and starting slot. **Esc** cancels the connection. A waiting room times out after two minutes.
+
+Wizard names can contain up to eight letters A–Z or digits. Your name appears in the lobby, on the roster and above your wizard when visible. Your player number distinguishes you even if someone picks the same name.
+
+Your player number appears under the radar. The time next to it measures how long the host takes to acknowledge your controls. Hold **Tab** for player numbers, names, builds, status and kills. Allies are cyan and rivals are red. In Nexus, odd player numbers form one team and even numbers form the other.
+
+A disconnect forfeits a duel. In Battle Royale and Nexus a bot takes over the missing wizard. Other modes continue with the remaining players. A fallen ally can still revive at the next checkpoint if they stay connected. A disconnected player must wait for a new match.
+
+### Command line
+
+These examples use the packaged launcher. Substitute `./run.sh` in a source checkout. Replace the sample address with the host's address.
 
 ```sh
-./play --host 192.168.1.40 --port 42421 --mode duel --build ember
-./play --join 192.168.1.40 --port 42421 --build tempest
+# Play as one of four humans in Battle Royale
+./play --host 192.168.1.40 --mode royale --players 4 --build ember --name Solar
+
+# Host a six-wizard Boss Hunt
+./play --host 192.168.1.40 --mode boss --players 6
+
+# Run on each other computer, choosing any build
+./play --join 192.168.1.40 --build tempest --name Lumen7
 ```
 
-The connection exchanges inputs every tick. Latency affects both players. A disconnect ends the match. There is no public matchmaking, authentication, anti-cheat, reconnect or persistent account progression.
+For a dedicated server, all seats belong to clients. The server runs without a window or sound and opens a fresh room after each match. The default room size is two. A dedicated room starts only when all requested seats fill.
+
+```sh
+./play --server 192.168.1.40 --mode survival --players 3 --port 42421
+./play --join 192.168.1.40 --port 42421 --build weaver
+```
+
+Add `--once` to exit after one match. Press **Ctrl+C** in the server terminal to stop it.

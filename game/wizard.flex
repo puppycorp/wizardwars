@@ -43,6 +43,18 @@ fn palette(p) {
         cloth=0x08653095;lining=0x082e1b54;mantle=0x089958cf;
         light_trim=0x09f1c0ff;magic=0x03ee93ff;
     }
+    if rules==RAID {
+        let seat_id=seat(p);
+        if seat_id==0 {cloth=0x08203d9e;lining=0x08172251;mantle=0x083b68cb;magic=0x036eb7ff;}
+        if seat_id==1 {cloth=0x08b12734;lining=0x08481029;mantle=0x08ce4338;magic=0x03ff6857;}
+        if seat_id==2 {cloth=0x0813724f;lining=0x08133432;mantle=0x0829a777;magic=0x0365ffbf;}
+        if seat_id==3 {cloth=0x087a2e9b;lining=0x082e175a;mantle=0x08a647cc;magic=0x03dd91ff;}
+        if seat_id==4 {cloth=0x08b3621b;lining=0x08513523;mantle=0x08da9730;magic=0x03ffc051;}
+        if seat_id==5 {cloth=0x080e7589;lining=0x08123352;mantle=0x0817bace;magic=0x0383f6ff;}
+        if seat_id==6 {cloth=0x08bc9bad;lining=0x08583957;mantle=0x08e9c2c1;magic=0x03ffe5ca;}
+        if seat_id==7 {cloth=0x08322e45;lining=0x081c1820;mantle=0x08515361;magic=0x03c4bfff;}
+        light_trim=0x09000000|(magic&0xffffff);
+    }
     if load64(p+ROBE)==CLOAK {mantle=0x08624482;cloth=0x08413263;}
     if load64(p+ROBE)==PLATE {mantle=0x095b7395;cloth=0x083d446e;}
 }

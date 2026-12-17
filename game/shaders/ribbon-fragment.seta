@@ -26,6 +26,15 @@ shader fragment {
             light = tint * (0.75 + 1.62 * line) + vec3f(0.27, 0.41, 0.47) * line
             alpha = smoothstep(0.0, 0.59, t) * (line + 0.44 * pow(1.0 - x, 2.0))
         }
+        if stroke.z > 3.5 {
+            let p = stroke.xy * 2.0 - 1.0
+            let drift = (stroke.z - 4.0) * 2.0
+            let curl = sin(p.y * 8.0 + p.x * 4.0 + drift) * sin(p.x * 11.0 - drift)
+            let grit = sin(p.x * 21.3 + curl * 2.1) * cos(p.y * 22.8 + drift)
+            let cover = 1.0 - smoothstep(0.04, 0.96, length(p) + 0.098 * curl + 0.046 * grit)
+            light = mix(vec3f(0.18, 0.128, 0.11), vec3f(0.72, 0.53, 0.381), stroke.x)
+            alpha = (stroke.z - 4.0) * (0.62 + 0.16 * curl + 0.089 * grit) * cover
+        }
         pixel = vec4f(light, min(0.96, alpha))
     }
 }

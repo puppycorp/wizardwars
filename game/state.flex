@@ -10,9 +10,14 @@ global ROYALE=3;
 global ESCAPE=4;
 global CAMPAIGN=5;
 global MOBA=6;
+global RAID=7;
 global rules=0;
 global build=0;
-global guest_build=0;
+// Human seats stay fixed for a match, even if a player leaves. Packed
+// two-bit build choices are independent of this machine's menu selection.
+global party_builds=0;
+global max_players=10;
+global departed=0;
 global humans=1;
 global local_id=0;
 global tick=0;
@@ -87,6 +92,7 @@ global ZOMBIE=3;
 global CORE=4;
 global TOWER=5;
 global CREEP=6;
+global KING=7;
 
 // Each actor has a Flexscript body starting with a 56-byte engine character.
 // Leave the gaps in the original record layout for the LAN checksum. Vitals,
@@ -159,6 +165,18 @@ global GOLD=1176;
 global RANK=1192;
 global BOSS=1232;
 global STRAFE=1240;
+global DEBRIS_UNTIL=1248;
+fn player_limit(id) {
+    if id==DUEL {return 2;}
+    if id==MOBA {return max_players;}
+    // Keep room for 64 monsters, or the remaining Battle Royale bots.
+    return 8;
+}
+fn player_build(i) {
+    if humans==1 {return build;}
+    return (party_builds>>(2*i))&3;
+}
+fn player_present(i) {return i>=0 && i<humans && !(departed&(1<<i));}
 fn actor(i) {return fighters+i*fighter_bytes;}
 fn self() {return actor(local_id);}
 fn seat(p) {return (p-fighters)/fighter_bytes;}
@@ -216,6 +234,7 @@ fn mode_name(id) {
     if id==ESCAPE {return "ZOMBIE ESCAPE";}
     if id==CAMPAIGN {return "CAMPAIGN";}
     if id==MOBA {return "NEXUS 5v5";}
+    if id==RAID {return "BOSS HUNT";}
     return "DUEL";
 }
 fn build_name(id) {

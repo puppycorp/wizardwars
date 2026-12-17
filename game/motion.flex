@@ -60,7 +60,10 @@ fn gravity_tick(p,held,pressed) {
     store64(p+CHANNEL,GRAVITY);
     return 1;
 }
-fn move_player(p,held,pressed) {
+fn move_player(p,held,pressed) {return move_body(p,held,pressed,0);}
+// A predicting client moves a scratch body against confirmed terrain.
+// Mana, tethers, visibility, effects and inventories only change in a turn.
+fn move_body(p,held,pressed,preview) {
     let stance=load64(p+STANCE);
     if pressed&PRONE {if stance==2 {stance=0;}else {stance=2;}}
     if stance!=2 {stance=(held&CROUCH)!=0;}
@@ -82,13 +85,15 @@ fn move_player(p,held,pressed) {
     if forward && right {speed=speed*707/1000;}
     let dx=(sn*forward+cs*right)*speed/1000000;
     let dz=(sn*right-cs*forward)*speed/1000000;
-    if pressed&DASH && !load64(p+DASH_CD) && spend(p,1200) {
+    if pressed&DASH && !load64(p+DASH_CD) && ((preview && mana(self())>=1200) || (!preview && spend(p,1200))) {
         if !forward && !right {dx=sn/9000;dz=-cs/9000;}
         let d=as_max(1,render_root(dist2(dx,dz)));
         store64(p+VX,dx*450/d);store64(p+VZ,dz*450/d);
-        store64(p+DASH_CD,75);burst(game_x(p),game_y(p)+500,game_z(p),0x6cbfff);
+        store64(p+DASH_CD,75);
+        if !preview {burst(game_x(p),game_y(p)+500,game_z(p),0x6cbfff);}
     }
-    let flying=ability(p)==FLIGHT && (held&(FIRE|ALT)) && spend(p,spell_cost(p,56));
+    let flying=ability(p)==FLIGHT && (held&(FIRE|ALT)) &&
+        ((preview && mana(self())>=spell_cost(p,56)) || (!preview && spend(p,spell_cost(p,56))));
     if flying {
         store64(p+CHANNEL,FLIGHT);
         dx=dx+load64(p+AIM_X)/5200;dz=dz+load64(p+AIM_Z)/5200;
@@ -96,7 +101,7 @@ fn move_player(p,held,pressed) {
         if held&ALT {lift=-150;}
         store64(p+40,lift);
     }
-    if ability(p)==LASSO {lasso(p,held,pressed);}
+    if !preview && ability(p)==LASSO {lasso(p,held,pressed);}
     let jump=0;
     if pressed&JUMP && stance!=2 {jump=137;}
     let vx=as_clamp(load64(p+VX),-490,490);let vz=as_clamp(load64(p+VZ),-490,490);
@@ -106,6 +111,7 @@ fn move_player(p,held,pressed) {
     if load64(p+ROPE) {drag=98;}
     store64(p+VX,vx*drag/100);store64(p+VZ,vz*drag/100);
     if game_grounded(p) && (dx || dz) {store64(p+WALK,(load64(p+WALK)+speed*80)%360000);}
+    if preview {return 1;}
     let moving=dx || dz || vx || vz || !game_grounded(p);
     let hidden=load64(p+ROBE)==CLOAK && !moving && !(held&(FIRE|ALT|THIRD)) && !load64(p+HURT);
     if ability(p)==VEIL && held&FIRE && spend(p,spell_cost(p,15+render_root(dist2(dx+vx,dz+vz))/4)) {

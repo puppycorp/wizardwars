@@ -46,21 +46,22 @@ fn verify_position(p) {
     let id=load64(p+GRAB);
     if id {require(load64(grab_owner(id))==seat(p)+1,"Grab ownership mismatch");}
 }
-// Fold every tick of the protocol 9 combat simulation in order. A deterministic
-// change on both peers should still be caught by these seven reference runs.
+// Fold every tick of the protocol 11 combat simulation in order. A deterministic
+// change on both peers should still be caught by these eight reference runs.
 fn reference_run(id) {
-    if id==DUEL {return 2456046339;}
-    if id==SURVIVAL {return 456728160;}
-    if id==SANDBOX {return 2537727704;}
-    if id==ROYALE {return 3595267562;}
-    if id==ESCAPE {return 4131140567;}
-    if id==CAMPAIGN {return 137037646;}
-    return 686663188;
+    if id==DUEL {return 3436092194;}
+    if id==SURVIVAL {return 2507297425;}
+    if id==SANDBOX {return 322021001;}
+    if id==ROYALE {return 2925399047;}
+    if id==ESCAPE {return 2250790554;}
+    if id==CAMPAIGN {return 509012955;}
+    if id==MOBA {return 1667226488;}
+    return 3238162041;
 }
 fn play_stream(id,n,viewer) {
     let digest=2166136261;
     rules=id;local_id=viewer;humans=2;mode=PLAY;
-    build=id%3;guest_build=(id+2)%3;stream=812311+id;
+    build=id%3;party_builds=build|(((id+2)%3)<<2);stream=812311+id;
     restart(777+id);
     let i=0;
     while i<n {
@@ -92,10 +93,10 @@ fn run_game() {
     scene=game_scene(world_triangles);local_points=alloc(96);grips=alloc(max_fighters*24);
     frame=alloc(224);view=game_view();require(build_arena(),"Replay environment");
     let i=0;
-    while i<=MOBA {
+    while i<=RAID {
         require(play_stream(i,n,0) && play_stream(i,n,1),"Replay mismatch");
         i=i+1;
     }
-    say("Both viewpoints matched all seven reference runs over 14,700 mixed-input frames.\n");
+    say("Both viewpoints matched all eight reference runs over 16,800 mixed-input frames.\n");
     return 0;
 }

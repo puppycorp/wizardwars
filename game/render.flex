@@ -192,6 +192,15 @@ fn camera_update() {
             let dx=render__cos(yaw)*shoulder/1000000-load64(p+AIM_X)*4370/1000000;
             let dy=702+fall*3/2-load64(p+AIM_Y)*4370/1000000;
             let dz=render__sin(yaw)*shoulder/1000000-load64(p+AIM_Z)*4370/1000000;
+            if rules==RAID {
+                // A slightly higher shoulder keeps the arena floor and
+                // raised hands visible when aiming up at the core.
+                dy=as_max(-780,dy+348);
+                let tremor=king_shake();
+                dx=dx+render__sin(tick*87800)*tremor/1000000;
+                dy=dy+render__cos(tick*79500)*tremor/1000000;
+                ty=ty-render__cos(tick*69500)*tremor*2/1000000;
+            }
             focal=focal-fall*170;
             // Keep the near corners off walls too. Only the view retracts.
             let t=scenery_hit(x,y,z,dx,dy,dz);
@@ -302,6 +311,7 @@ fn emit_light(x,y,z,strength) {
 fn wand_light(x,y,z,strength) {return emit_color(x,y,z,strength,62,24,100);}
 fn scene_lights() {
     bytes_fill(frame+32,0,192);emitters=0;
+    if rules==RAID {king_light();}
     let i=0;
     while i<explosion_max && emitters<6 {
         let f=explosion((explosion_next+explosion_max-1-i)%explosion_max);
