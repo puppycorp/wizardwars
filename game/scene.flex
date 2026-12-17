@@ -80,12 +80,59 @@ fn draw_spider(p) {
         s=s+2;
     }
 }
+// Vertical strips follow the same flat centre and round wings used by
+// projectile sweeps. Pack local UVs so the honeycomb spans the seams.
+fn ward_face(parry) {
+    let first=game_count(scene);let unit=section(48);
+    let x=ward_radius;let y=0;let z= -ward_depth(x);let i=0;
+    while i<24 {
+        let u=load64(unit+i*16)*ward_radius/1000000;
+        let h=load64(unit+i*16+8)*ward_radius/1000000;
+        let f= -ward_depth(u);
+        plane(x,y,z,u,h,f,u,-h,f,x,-y,z,0x1e000000);
+        x=u;y=h;z=f;i=i+1;
+    }
+    // The sign of the central strip's width signals an open parry.
+    let stripe=ward_flat*127/ward_radius;
+    if !parry {stripe= -stripe;}
+    let v=game_vertices(scene)+first*16;let end=game_vertices(scene)+game_count(scene)*16;
+    while v<end {
+        let dx=signed_short(v)*2-base_x;let dz=signed_short(v+4)*2-base_z;
+        let side=(dx*yaw_cos+dz*yaw_sin)/1000000;
+        store8(v+12,as_clamp(128+side*127/ward_radius,0,255));
+        store8(v+13,as_clamp(128+(signed_short(v+2)*2-base_y)*127/ward_radius,0,255));
+        store8(v+14,128+stripe);v=v+16;
+    }
+}
+// Follow the bent face and clip the wave at its rim.
+fn ward_wave(p,r,width) {
+    let u=load64(p+WARD_U);let h=load64(p+WARD_H);
+    let unit=section(48);let i=0;
+    let x=u+r;let y=h;let ix=x-width;let iy=h;
+    while i<48 {
+        let cs=load64(unit+i*16);let sn=load64(unit+i*16+8);
+        let a=u+r*cs/1000000;let b=h+r*sn/1000000;
+        let c=u+(r-width)*cs/1000000;let d=h+(r-width)*sn/1000000;
+        if dist2(x,y)<=ward_radius*ward_radius && dist2(a,b)<=ward_radius*ward_radius {
+            plane(x,y,-ward_depth(x)-9,a,b,-ward_depth(a)-9,c,d,-ward_depth(c)-9,
+                ix,iy,-ward_depth(ix)-9,0x03daffff);
+        }
+        x=a;y=b;ix=c;iy=d;i=i+1;
+    }
+}
 fn draw_guard(p) {
     let guard=guarding(p);let parry=parrying(p);
-    if !guard && !parry {return 0;}
+    let flash=load64(p+SHIELD_FLASH);
+    if !guard && !parry && !flash {return 0;}
     let c=0x0363cfff;
     if parry {c=0x03fffba7;}
-    basis(game_x(p),eye(p)-443,game_z(p),load64(p+YAW),0);
+    let x=game_x(p);let y=ward_height(p);let z=game_z(p);
+    let v=p+SHIELD_PUSH;
+    if flash {
+        let give=ward_flex(p)*188/as_max(1,shield_speed(p));
+        x=x+game_x(v)*give/1000;y=y+game_y(v)*give/1000;z=z+game_z(v)*give/1000;
+    }
+    basis(x,y,z,load64(p+YAW),0);
     if guard==2 {
         let first=game_count(scene);let i= -4;
         while i<6 {
@@ -96,20 +143,19 @@ fn draw_guard(p) {
         }
         spell_uv(first,0,0,0,1410);
         band(0,0,0,12,1416,1416,c);
-    }else {
-        let z= -845;let r=956+parry*14;
-        halo(0,0,z,r,r,24,0,c);halo(0,0,z,r-78,r-78,12,0,c);
-        let j=0;
-        while j<8 {
-            let a=(clock_fx*1150+j*45000)%360000;
-            let b=a+90000;
-            let x=render__sin(a)*r/1000000;let y=render__cos(a)*r/1000000;
-            let u=render__sin(b)*r/1000000;let v=render__cos(b)*r/1000000;
-            thread(x,y,z,u,v,z,10,c);j=j+1;
-        }
-        let first=game_count(scene);
-        halo(0,0,z-2,r,r,r,0,0x1e000000);
-        spell_uv(first,0,0,z-2,r);
+    }else if guard || parry {ward_face(parry);}
+    // A quick tap can use up the parry and release the guard in the same
+    // tick. Let the ripple finish even when the shield itself has gone.
+    if flash && shield_time(p)<12000 {
+        let t=pose_weight(shield_time(p),0,12);
+        let r=105+846*t/1000;
+        let width=(1000-t)*as_min(56,12+shield_speed(p)/3)/1000;
+        if !width {return 0;}
+        if guard==2 {
+            basis(x,y,z,angle_toward(-game_x(v),game_z(v)),
+                angle_toward(game_y(v),render_root(dist2(game_x(v),game_z(v)))));
+            halo(0,0,-render_root(1420*1420-r*r),r,r,width,0,0x03daffff);
+        }else {ward_wave(p,r,width);}
     }
 }
 fn draw_tether(p) {

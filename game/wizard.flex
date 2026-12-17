@@ -415,12 +415,12 @@ fn arms(p,walk,cast_amt) {
             hand_y=shoulder_y-109+t*3+render__cos(a)/16000;
             hand_z= -473-t;
         }else if guarding(p) || parrying(p) || cast_amt {
-            hand_x= -334;hand_y=shoulder_y+26;hand_z= -592;
+            hand_x= -334;hand_y=shoulder_y+26;hand_z= -592+ward_flex(p)*143/1000;
         }else if k==PULSE || k==REPLAY || k==GRAV_GUN || k==ARC {
             hand_x=113;hand_y=shoulder_y-136;hand_z= -652;
         }
         let ex=s*342;let ez=(hand_z+119)/2;
-        if sword(k) || k==SPEAR || k==BOW || cast_amt {
+        if sword(k) || k==SPEAR || k==BOW || cast_amt || (s<0 && (guarding(p) || parrying(p))) {
             // The elbow is on the intersection circle of two equal arm
             // segments. Project its outward/downward pole onto that plane.
             let dx=hand_x-225*s;let dy=hand_y-shoulder_y+36;let dz=hand_z-4;

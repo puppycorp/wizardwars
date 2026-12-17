@@ -107,6 +107,29 @@ fn bow_raise(p) {
     return ease_ticks(load64(p+CAST),12);
 }
 fn bow_pull(p) {return 199+ease_ticks(load64(p+CHARGE),60)*388/1000;}
+// The ward gives first, then the shoulders and knees take the load. Use
+// the original impulse even after the controller has stopped at a wall.
+fn shield_time(p) {return (shield_ticks-load64(p+SHIELD_FLASH))*1000+pose_phase;}
+fn shield_speed(p) {
+    let v=p+SHIELD_PUSH;
+    return render_root(dist2(game_x(v),game_z(v))+game_y(v)*game_y(v));
+}
+fn ward_flex(p) {
+    if !load64(p+SHIELD_FLASH) {return 0;}
+    let t=shield_time(p);
+    return (pose_weight(t,-1,3)-pose_weight(t,2,9))*as_min(1000,shield_speed(p)*8)/1000;
+}
+fn brace(p) {
+    let t=shield_time(p);let v=p+SHIELD_PUSH;
+    let speed=shield_speed(p);
+    if !speed {return 0;}
+    let sn=render__sin(load64(p+YAW));let cs=render__cos(load64(p+YAW));
+    let side=(game_x(v)*cs+game_z(v)*sn)/1000000;
+    let front=(game_x(v)*sn-game_z(v)*cs)/1000000;
+    let weight=(pose_weight(t,0,4)-pose_weight(t,4,shield_ticks-4))*as_min(1000,speed*8)/1000;
+    weight_key(weight,front*123/speed,side*103/speed,183,front*14/speed,-side*17/speed,
+        288,112,0,side*19/speed);
+}
 fn transfer(p) {
     let id=seat(p);let form=actor_form(id);
     let time=strike_time(id);
@@ -187,6 +210,7 @@ fn transfer(p) {
         weight_key(fall,0,0,0,0,0,0,0,0,0);
         follow=follow*(1000-fall)/1000;
     }
+    if load64(p+SHIELD_FLASH) && !form {brace(p);}
     if stunned(p) || load64(p+HURT) {
         let hurt=as_max(stunned(p),load64(p+HURT));
         let reaction=ease_ticks(hurt,14);

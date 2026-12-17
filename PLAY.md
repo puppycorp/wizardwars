@@ -6,7 +6,13 @@ Use **Up / Down** to choose a mode and **Tab** or **Left / Right** to choose a b
 
 ## Your first duel
 
-Start with Ember. The red wizard is your opponent. A fireball travels across the opening gap in about 0.7 seconds. Face the incoming spell and tap **Q** just before it arrives. The first ten ticks of a successful parry redirect a projectile along your aim. If you press too early, keep holding Q to absorb a frontal hit using mana. A gold ring marks the parry window. Blue marks a sustained guard.
+Start with Ember. The red wizard is your opponent. A fireball travels across the opening gap in about 0.7 seconds. Face the incoming spell and tap **Q** just before it arrives. A gold ring marks the ten ticks when you can parry a projectile. If you press too early, keep holding **Q** to absorb a frontal hit. The shield turns blue.
+
+Catch a bolt in the **gold centre strip** to send it along your aim. To deflect a head-on shot, keep looking at the caster and sidestep just enough for the bolt to catch a blue wing. The closer it hits to the left or right edge, the farther it swings out that way and the less mana and recoil it costs. The bolt keeps its power and can hit another fighter.
+
+Watch your footing near a ledge. A shield protects your health, but a heavy shot or a bouncing stone can still push you back. Sending a projectile straight back at the same speed gives you twice the kick of stopping it. Aim the return to your left and you also slide to your right.
+
+Opening a parry costs **4.5 mana**. You pay extra on contact based on how much momentum you redirect. A straight return costs another **11.6 mana** for a quick Firebolt or **29 mana** for a full charge. Angled returns cost less. The pale flash on your mana bar shows what the hit cost. Keep holding **Q** and the guard can still absorb an expensive shot if you have enough mana to stop it. Otherwise the shield breaks.
 
 Select **1** and tap the left mouse button for a quick Firebolt. Hold it to grow the orb on your staff, aim and release to cast. At **FULL** the spell waits for you to release. Use **F** while moving sideways to dodge, or **3** then left click to blink toward a visible position. Press **X** to drink a mana flask. To practice freely, choose Sandbox.
 
@@ -16,7 +22,7 @@ Select **6** and **left-click** to fire a violet stun bolt. It costs 11 mana and
 
 On level ground a wizard travels about 5.7 metres. Walls stop the throw, and heavy orcs travel less far. A falling opponent can knock loose weapons and rubble aside. Stone moves less than wood, and objects held by a gravity gun stay in its grip. Hit an orc during its windup to interrupt the attack. Aim low for a follow-up on a fallen opponent.
 
-**Right-click** to block. A well-timed block reflects the bolt along your aim and can knock down the caster. **Middle-click** to disarm instead. A stun leaves the target's gear in their inventory.
+**Right-click** to block. Time a parry and catch a stun bolt in the centre to knock down the caster. **Middle-click** to disarm instead. A stun leaves the target's gear in their inventory.
 
 ## Close combat
 

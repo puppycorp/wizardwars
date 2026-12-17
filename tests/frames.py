@@ -26,6 +26,15 @@ assert count_blue(play[450:618, 430:524]) > .52
 assert (play[334:342, 618:676, 0] > 225).sum() > 70
 assert play[37:45, 90:260, 0].mean() > 195
 assert play[64:72, 90:260, 2].mean() > 205
+# The pale segment covers just the mana spent returning a charged Firebolt.
+# It fades while the remaining mana stays blue and the HP bar stays full.
+hit, rest = frame("shield-hit"), frame("shield-rest")
+for view in (hit, rest):
+    assert view[37:45, 90:260, 0].mean() > 195
+    assert view[64:72, 100:184, 2].mean() > 205
+    assert view[64:72, 256:262, 2].mean() < 100
+assert hit[64:72, 210:242, 0].mean() > 175
+assert rest[64:72, 210:242, 2].mean() < 100
 # Switching gear changes the silhouette. An incoming fireball crosses the lane.
 delta = np.abs(frame("blade") - play)
 assert delta[285:505, 460:683].mean() > 1.1 and delta[160:290, 200:900].mean() < .5

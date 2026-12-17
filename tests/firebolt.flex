@@ -98,7 +98,7 @@ fn blast_trial(guard) {
         }
     }
     check(load64(p+DEBRIS_UNTIL)>0,"a real fragment crosses the observer");
-    if guard {check(health(p)==100 && game_z(p)==9500,"dome prevents the wound and shove");}
+    if guard {check(health(p)==100 && game_z(p)==9632,"dome stops the wound but takes the stone's impulse");}
     else {check(health(p)==79 && game_z(p)>10000,"the same flying stone wounds and shoves an ally");}
     return mix_record(2166136261,terrain,10208);
 }
@@ -148,7 +148,8 @@ fn debris_checks() {
     check(health(p)==hurt && !load64(chunk(0)+IMPACT_TIME),"spent debris cannot repeatedly deal damage");
     restart(235);
     spawn_fragment(0,740,7000,ROCK,199,0,31,297);run_action(BLOCK,0,10);
-    check(health(p)==100 && load64(chunk(0)+80)<0,"facing guard turns flying debris away");
+    check(health(p)==100 && load64(chunk(0)+80)<0 && load64(p+VZ)>0,
+        "facing guard turns flying debris away and recoils");
     restart(235);
     spawn_fragment(0,740,7000,ROCK,75,0,0,36);steps(60);
     check(health(p)==100,"harmless pebbles settle without wounding players");

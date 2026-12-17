@@ -1,4 +1,5 @@
 import "ragdoll.flex";
+import "ward.flex";
 
 global shots=0;
 global shot_max=128;
@@ -17,6 +18,7 @@ global wand_cost=1100;
 global wand_life=68;
 global FLAME_JET=25;
 global reflected=0;
+global shield_ticks=18;
 fn bolt(i) {return shots+i*shot_bytes;}
 fn explosion(i) {return explosions+i*40;}
 fn fire_size(power) {return 180+power*5;}
@@ -79,19 +81,48 @@ fn guard_input(p,held,pressed) {
     let edge=(pressed&BLOCK) || (can && pressed&ALT);
     actor_on_guard(seat(p),edge,active,k==WARD && (held&ALT),k==WARD && (held&FIRE));
 }
-fn defend(p,dx,dz,force,reflectable) {
+fn guard_hit(p,dx,dz,force,reflectable,redirect) {
     let percent=100;
     if ability(p)==WARD {percent=spell_cost(p,100);}
-    let outcome=actor_on_impact(seat(p),facing(p,dx,dz),force,reflectable,percent);
+    let outcome=actor_on_impact(seat(p),facing(p,dx,dz),force,reflectable,redirect,percent);
     if outcome==2 {
         reflected=reflected+1;
         if p==self() || range2(p,self())<324000000 {sounds=sounds|32;}
         notice(p,"Reflected");
     }else if outcome==1 {
         if p==self() || range2(p,self())<225000000 {sounds=sounds|128;}
-        burst(game_x(p),eye(p),game_z(p),0x6ceeff);
     }else if outcome<0 {notice(p,"Shield broken");return 0;}
     return outcome;
+}
+// Melee and area attacks have no projectile contact point.
+fn defend(p,dx,dz,force,reflectable) {
+    let outcome=guard_hit(p,dx,dz,force,reflectable,0);
+    if outcome==1 {burst(game_x(p),eye(p),game_z(p),0x6ceeff);}
+    return outcome;
+}
+// The mana fee uses the magnitude of the impulse before rounding recoil.
+fn shield_impulse(mass,x,y,z) {return render_root(mass*mass*(dist2(x,z)+y*y));}
+// J = m * (v_in - v_out). Round symmetrically to the controller's mm/tick
+// after scaling by the mass ratio. Reversing a shot gives twice the impulse
+// of stopping it. For an aimed return the lateral and vertical terms matter.
+fn shield_velocity(momentum) {
+    if momentum<0 {return -((-momentum+wizard_mass/2)/wizard_mass);}
+    return (momentum+wizard_mass/2)/wizard_mass;
+}
+fn shield_recoil(p,mass,dx,dy,dz,paid) {
+    let x=shield_velocity(mass*dx);let y=shield_velocity(mass*dy);let z=shield_velocity(mass*dz);
+    // Leave position, walls, footing and gravity to the next movement step.
+    store64(p+VX,load64(p+VX)+x);
+    store64(p+40,load64(p+40)+y);
+    store64(p+VZ,load64(p+VZ)+z);
+    // Layer the landing thump under the guard chime on heavy impacts.
+    if dist2(x,z)+y*y>=60*60 && range2(p,self())<400000000 {sounds=sounds|65536;}
+    let push=p+SHIELD_PUSH;
+    if load64(p+SHIELD_FLASH)==shield_ticks {
+        x=x+game_x(push);y=y+game_y(push);z=z+game_z(push);
+        paid=paid+load64(p+SHIELD_PAID);
+    }
+    game_vector(push,x,y,z);store64(p+SHIELD_PAID,paid);store64(p+SHIELD_FLASH,shield_ticks);
 }
 fn launch(p,k,speed,amount,mass,life,dx,dy,dz) {
     let i=0;
@@ -168,23 +199,53 @@ fn fire_weapon(p,s,held,pressed) {
     }else if power== -2 && pressed&FIRE {notice(p,"Need 14 mana");}
     else if p==self() && actor_fire_ticks(id)==fire_limit() && before<fire_limit() {sounds=sounds|512;}
 }
+fn guard_bolt(b,q,u,h,frontal) {
+    let dx=load64(b+32);let dy=load64(b+40);let dz=load64(b+48);
+    let mass=load64(b+MASS);
+    let can_return=frontal && load64(b+BOUNCES)<5 && parrying(q);
+    let rx=0;let ry=0;let rz=0;let redirect=0;
+    if can_return {
+        let speed=render_root(dist2(dx,dz)+dy*dy);
+        let out=ward_sample+24;
+        ward_return(q,out,speed,u);
+        rx=game_x(out);ry=game_y(out);rz=game_z(out);
+        redirect=shield_impulse(mass,dx-rx,dy-ry,dz-rz);
+    }
+    let before=mana(q);
+    let defense=guard_hit(q,-dx,-dz,shield_impulse(mass,dx,dy,dz),can_return,redirect);
+    if defense {
+        if defense==2 {
+            store64(b+SOURCE,actor_address(seat(q)));store64(b+BOUNCES,load64(b+BOUNCES)+1);
+            game_vector(b+32,rx,ry,rz);store64(b,as_max(load64(b),32));
+            dx=dx-rx;dy=dy-ry;dz=dz-rz;
+        }
+        store64(q+WARD_U,u);store64(q+WARD_H,h);
+        shield_recoil(q,mass,dx,dy,dz,before-mana(q));
+    }
+    return defense;
+}
+// Keep the centre of a returned orb at the time of contact. The spark
+// and the ripple start on the surface, one core radius away.
+fn catch_ward(b,p,t,radius) {
+    let x=load64(b+8)+load64(b+32)*t/1000000;
+    let y=load64(b+16)+load64(b+40)*t/1000000;
+    let z=load64(b+24)+load64(b+48)*t/1000000;
+    ward_point(p,x,y,z,radius);
+    let u=game_x(ward_sample);let h=game_y(ward_sample);let f=game_z(ward_sample);
+    let outcome=guard_bolt(b,p,u,h,1);
+    if !outcome {return 0;}
+    let color=0x016ceeff;
+    if outcome==2 {game_vector(b+8,x,y,z);color=0x01fff29d;}
+    else {store64(b,0);}
+    let sn=render__sin(load64(p+YAW));let cs=render__cos(load64(p+YAW));
+    burst(game_x(p)+(u*cs+f*sn)/1000000,ward_height(p)+h,game_z(p)+(u*sn-f*cs)/1000000,color);
+    return 1;
+}
 fn apply_hit(b,q,owner) {
     let k=load64(b+KIND);
     let dx=load64(b+32);let dy=load64(b+40);let dz=load64(b+48);
-    let speed=render_root(dist2(dx,dz)+dy*dy);
-    let defense=defend(q,-dx,-dz,speed*load64(b+MASS),load64(b+BOUNCES)<5);
-    if defense==2 {
-        store64(b+SOURCE,actor_address(seat(q)));store64(b+BOUNCES,load64(b+BOUNCES)+1);
-        store64(b+32,load64(q+AIM_X)*speed/1000000);
-        store64(b+40,load64(q+AIM_Y)*speed/1000000);
-        store64(b+48,load64(q+AIM_Z)*speed/1000000);
-        let height=eye(q);
-        if k==CAST_FLAME {height=as_max(height,game_y(q)+fire_size(load64(b+FIRE_POWER))+20);}
-        store64(b+8,game_x(q));store64(b+16,height);store64(b+24,game_z(q));
-        store64(b,as_max(load64(b),32));burst(game_x(q),eye(q),game_z(q),0x5efaff);
-        return 2;
-    }
-    if defense {return 1;}
+    // The full dome can still absorb an attack that missed the front.
+    if guarding(q)==2 && guard_bolt(b,q,0,0,0) {return 1;}
     let damaged=hurt_player(q,owner,load64(b+DAMAGE));
     if k==STAFF && damaged && living(q) {wand_impact(q,dx,dy,dz);}
     if k==DISARM {discard(q);}
@@ -206,24 +267,34 @@ fn fly(b) {
     // as the charge grows and is swept against walls and fighters alike.
     let radius=0;if k==CAST_FLAME {radius=load64(b+FIRE_POWER)*7;}
     let t=scenery_radius(x,y,z,dx,dy,dz,radius);let c=last_cell;
-    let target=0;let i=0;
-    while i<max_fighters {
-        let p=actor(i);
-        if living(p) && hostile(p,owner) {
-            let at=contact_radius(x,y,z,dx,dy,dz,p+BOX,radius);
-            if at<t {t=at;target=p;c=0;}
+    let target=0;let cover=t;let scan=1;
+    while scan {
+        let i=0;let first=cover;let panel=0;
+        while i<max_fighters {
+            let p=actor(i);
+            if living(p) && hostile(p,owner) {
+                if guarding(p)==1 || (parrying(p) && load64(b+BOUNCES)<5) {
+                    let at=ward_contact(p,x,y,z,dx,dy,dz,radius);
+                    if at<first {first=at;panel=p;}
+                }
+                let at=contact_radius(x,y,z,dx,dy,dz,p+BOX,radius);
+                if at<t {t=at;target=p;c=0;}
+            }
+            i=i+1;
         }
-        i=i+1;
+        scan=0;
+        if panel && first<=t {
+            if catch_ward(b,panel,first,radius) {return 0;}
+            // A broken ward is now inactive. Trace the same tick through
+            // it, without turning a missed body into a free damage hit.
+            scan=1;
+        }
     }
     if t<=1000000 || load64(b)==1 {
         t=as_min(1000000,t);
         let back=as_max(0,t-8000);
         x=x+dx*back/1000000;y=y+dy*back/1000000;z=z+dz*back/1000000;
-        if target {
-            let outcome=apply_hit(b,target,owner);
-            if outcome==2 {return 0;}
-            if outcome {store64(b,0);return 0;}
-        }
+        if target && apply_hit(b,target,owner) {burst(x,y,z,0x016ceeff);store64(b,0);return 0;}
         if c {strike_cell(c,load64(b+DAMAGE)*2,k==CAST_FLAME || k==FLAME_JET,dx,dz);}
         if k==CAST_FLAME {fire_explosion(owner,x,y,z,load64(b+FIRE_POWER),target);}
         if k==BOMB {
@@ -332,7 +403,8 @@ fn weapon(p,held,pressed) {
 // Resolve a thrown object or heavy falling piece once, along its swept
 // segment. The guard pays for momentum and a brief grace interval keeps a
 // single collapsing column from dealing a full hit for every fragment.
-fn impact(body,x,y,z,dx,dy,dz) {
+fn impact(body,x,y,z,rx,ry,rz) {
+    let dx=game_x(body)-x;let dy=game_y(body)-y;let dz=game_z(body)-z;
     let source=0;let mass=material_mass(load64(body+56));
     if load64(body+IMPACT_TIME) && load64(body+THROWN_BY) {
         source=source_actor(load64(body+THROWN_BY));
@@ -363,8 +435,15 @@ fn impact(body,x,y,z,dx,dy,dz) {
         if tick<load64(target+DEBRIS_UNTIL) {return 1;}
         store64(target+DEBRIS_UNTIL,tick+19);
     }
-    if !actor_immunity(seat(target)) && !defend(target,-dx,-dz,force,0) &&
-        hurt_player(target,source,damage) {
+    if actor_immunity(seat(target)) {return 1;}
+    let impulse=shield_impulse(mass,dx-rx,dy-ry,dz-rz);let before=mana(target);
+    if guard_hit(target,-dx,-dz,impulse,0,0) {
+        ward_point(target,x+dx*best/1000000,y+load64(body+32)/2+dy*best/1000000,
+            z+dz*best/1000000,load64(body+24));
+        store64(target+WARD_U,game_x(ward_sample));store64(target+WARD_H,game_y(ward_sample));
+        shield_recoil(target,mass,dx-rx,dy-ry,dz-rz,before-mana(target));
+        burst(x+dx*best/1000000,y+load64(body+32)/2+dy*best/1000000,z+dz*best/1000000,0x016ceeff);
+    }else if hurt_player(target,source,damage) {
         if source {actor_protect(seat(target),15);}
         if species(target)==WIZARD && force>550 {
             store64(target+VX,load64(target+VX)+dx*damage/32);

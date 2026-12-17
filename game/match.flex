@@ -26,6 +26,7 @@ fn survival_init() {
     loot=alloc(loot_max*80);loot_bodies=alloc(loot_max*chunk_size);
     tethers=alloc(max_fighters*cord_bytes);endpoint_tmp=alloc(40);
     shots=alloc(shot_max*shot_bytes);explosions=alloc(explosion_max*40);
+    ward_sample=alloc(48);
     extra_routes=alloc(7*10201*8);route_goals=alloc(7*16);
 }
 fn enter_arena(i,class) {
@@ -96,6 +97,7 @@ fn host_begin(id) {
     let p=actor(id);
     countdown(p+SEA_TIME);countdown(p+HIT);countdown(p+HURT);countdown(p+CAST);
     countdown(p+DASH_CD);countdown(p+TOAST);
+    countdown(p+SHIELD_FLASH);
     countdown(p+MANA_BOOST);
     if tick%6==0 {countdown(p+ARC_HEAT);}
     store64(p+CHANNEL,0);

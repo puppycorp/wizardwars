@@ -14,17 +14,19 @@ target/webgpu-fixture orc >target/orc.bin
 target/webgpu-fixture slash >target/slash.bin
 target/webgpu-fixture tumble >target/tumble.bin
 target/webgpu-fixture hunt >target/hunt.bin
+target/webgpu-fixture ward >target/ward.bin
 cp tests/webgpu.mjs "$dir/"
 node "$dir/webgpu.mjs" blade
 node "$dir/webgpu.mjs" orc
 node "$dir/webgpu.mjs" slash
 node "$dir/webgpu.mjs" tumble
 node "$dir/webgpu.mjs" hunt
+node "$dir/webgpu.mjs" ward
 python3 - <<'PY'
 from PIL import Image
 import numpy as np
 
-for sample in ("orc", "blade", "slash", "tumble", "hunt"):
+for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward"):
     gl = np.asarray(Image.open(f"target/{sample}-gl.png").convert("RGB"), dtype=np.int16)
     wgpu = np.fromfile(f"target/{sample}-wgpu.rgba", dtype=np.uint8).reshape((720, 1280, 4))
     Image.fromarray(wgpu).convert("RGB").save(f"target/{sample}-wgpu.png")
@@ -39,6 +41,13 @@ for sample in ("orc", "blade", "slash", "tumble", "hunt"):
         r, g, b = wgpu[350:480, 580:738, :3].astype(np.int16).transpose(2, 0, 1)
         assert ((r < 190) & (g > 210) & (b > 225)).sum() > 180, "Missing sword trail"
         assert error[295:530, 420:860].mean() < 3, "Trail mismatch"
+    elif sample == "ward":
+        assert error[330:620, 340:690].mean() < 4, "Shield face mismatch"
+        r, g, b = wgpu[340:565, :, :3].astype(np.int16).transpose(2, 0, 1)
+        gold = (r > 226) & (g > 203) & (b < 170)
+        blue = (r < 138) & (g > 120) & (b > 175) & (b > r + 86)
+        assert gold[:, 495:545].sum() > 100, "Missing parry centre"
+        assert min(blue[:, 400:480].sum(), blue[:, 545:635].sum()) > 300, "Missing shield wing"
     elif sample == "hunt":
         assert error[130:610, 190:1110].mean() < 4, "Boss or debris mismatch"
         r, g, b = wgpu[410:578, 180:1130, :3].astype(np.int16).transpose(2, 0, 1)

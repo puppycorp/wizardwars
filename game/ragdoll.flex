@@ -5,10 +5,16 @@ import "../flexscript/libs/game/ragdoll-platform.flex";
 // Match code supplies the stance, animated impact pose and combat rules.
 global ragdolls=0;
 global rag_socket=0;
+global wizard_mass=0;
 fn ragdoll_init() {
     ragdolls=game_ragdolls_with_props(max_fighters,solids,128+loot_max);
     require(game_ragdoll_limits(ragdolls,12,11000) && game_ragdoll_bind(ragdolls),"Ragdoll world");
     rag_socket=alloc(24);
+    // The standing controller carries the same mass as the ten dynamic
+    // links in the SDK rig. Link zero is the kinematic hip anchor.
+    wizard_mass=0;
+    let i=1;
+    while i<game_ragdoll_pose_bytes()/24 {wizard_mass=wizard_mass+game_rag__mass(i);i=i+1;}
 }
 fn ragdoll(id) {return game_ragdoll(ragdolls,id);}
 fn rag_scale(p) {

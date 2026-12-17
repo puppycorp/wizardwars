@@ -46,13 +46,13 @@ fn verify_position(p) {
     let id=load64(p+GRAB);
     if id {require(load64(grab_owner(id))==seat(p)+1,"Grab ownership mismatch");}
 }
-// Fold every tick of the protocol 11 combat simulation in order. A deterministic
+// Fold every tick of the protocol 13 combat simulation in order. A deterministic
 // change on both peers should still be caught by these eight reference runs.
 fn reference_run(id) {
     if id==DUEL {return 3436092194;}
     if id==SURVIVAL {return 2507297425;}
     if id==SANDBOX {return 322021001;}
-    if id==ROYALE {return 2925399047;}
+    if id==ROYALE {return 2932083911;}
     if id==ESCAPE {return 2250790554;}
     if id==CAMPAIGN {return 509012955;}
     if id==MOBA {return 1667226488;}

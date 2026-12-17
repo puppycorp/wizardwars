@@ -291,6 +291,12 @@ fn vitals(p) {
     gem(46,55,24,29,gold);gem(46,55,22,27,plum);
     gem(46,55,13,16,icon_color(ability(p)));gem(46,55,5,10,ivory);
     meter(86,37,177,h,load64(p+MAX_HP),0xffef546c);meter(86,64,177,m,10000,0xff45c9ff);
+    // Briefly highlight the part of the bar spent on this impact.
+    let flash=load64(p+SHIELD_FLASH);
+    if flash {
+        let edge=177*m/10000;let end=177*as_min(10000,m+load64(p+SHIELD_PAID))/10000;
+        rect(86+edge,64,end-edge,8,((flash*235/shield_ticks)<<24)|0xd4faff);
+    }
     right_label(309,47,digits(h,1),17,ivory);
     right_label(309,74,digits(m/100,1),17,cyan);
     gradient(0,97,332,28,0xb1100d21,0x30100d21);
@@ -694,7 +700,7 @@ fn controls() {
         panel(x-144,y+107,288,46,gold);center(x,y+136,"ENTER   /   RESUME",15,0,2,plum);
         center(x,y+190,"M   Main menu        Esc   Quit",14,0,1,muted);
     }else {
-        center(x,y+128,"Press Q just before impact to reflect a spell toward your aim.",15,0,0,gold);
+        center(x,y+128,"Parry with Q. The gold centre returns along your aim. Blue wings deflect for less mana.",15,0,0,gold);
         center(x,y+176,"Release Tab to close",13,0,1,muted);
     }
 }

@@ -81,6 +81,12 @@ The [tests](tests/) exercise charged spells, [wand knockdowns](tests/stun.flex),
 
 The SetaScript compiler checks `actor`, `message` and `on` declarations. `send` queues a message and returns false when the inbox is full. `deliver` processes the current batch in order. `ask` runs a handler immediately when the caller needs a result, such as the outcome of an impact. The host chooses each turn and the clients replay its accepted controls. Flexscript provides physics, inventory, effects and networking.
 
+The [frontal shield](game/ward.flex) sweeps projectiles against the same curved face you see in the arena. Its flat 36 cm centre strip returns shots along your aim during a parry. Each wing bends the return sideways by twice the local surface angle, preserving your vertical aim. A charged Firebolt touches the shield with the outside of its core. The flash marks that contact point.
+
+[Shield recoil](game/combat.flex) adds `projectile mass × (incoming velocity − outgoing velocity) / wizard mass` to the defender's velocity on each axis, rounded to the nearest millimetre per tick. The wizard's ten dynamic ragdoll links total 63 kg. An absorbed shot stops, a parry uses the actual return direction, and a chunk uses its rebound velocity before drag. The [shield tests](tests/shield.flex) cover mirrored deflections, mana, momentum transfer, wall contact and recovery.
+
+The [Fighter actor](game/actors.seta) prices the magnitude of that impulse before recoil rounding. At base rank, each 300 kg·mm/tick costs one mana. A parry costs 4.5 mana up front plus that variable fee on a return. A held block adds a 2.1 mana impact fee and the dome doubles the block cost. Holding a guard also costs mana each tick. If a return would overdraw the wizard, a held guard tries the cheaper block and pays only for the outcome it can afford.
+
 ### Combat animation
 
 The wand in slot **6** sends a `topple` message on an unblocked, nonlethal hit. The [Fighter actor](game/actors.seta) chooses the impulse and spin for the target's species and calls `ragdoll_launch_spin`. The [turn loop](game/turns.seta) calls `ragdoll_step` once per 60 Hz tick and blends back toward the fighter's stance over the final 13 ticks. Ordinary parry staggers stay separate.
@@ -111,7 +117,7 @@ The [renderer](game/render.flex) uses the same sunlight direction for the sky, m
 
 The world renders into a multisampled half-float buffer with reciprocal depth in alpha. Translucent sword trails blend over the depth-tested scene. [The finishing passes](game/finish.flex) add contact shading, collect bright pixels at quarter resolution and blend their glow into the scene. The HUD is drawn last to keep text, aim and attack timing sharp.
 
-The optional WebGPU test uses Node.js, Dawn and a Vulkan adapter. It renders a resting katana, a moving blade with its trail, a charging wizard facing an animated orc, an airborne orc struck by the wand and the Hollow King's shockwave. It compares each readback to OpenGL and saves both versions under `target/` with the prefixes `blade-`, `slash-`, `orc-`, `tumble-` and `hunt-`. The test adapts clip depth, shadow orientation and the packed vertex format to WebGPU. It exercises the shaders independently of the desktop window.
+The optional WebGPU test uses Node.js, Dawn and a Vulkan adapter. It renders a resting katana, a moving blade with its trail, a charging wizard facing an animated orc, an airborne orc struck by the wand, the Hollow King's shockwave and a frontal shield during a parry. It compares each readback to OpenGL and saves both versions under `target/` with the prefixes `blade-`, `slash-`, `orc-`, `tumble-`, `hunt-` and `ward-`. The test adapts clip depth, shadow orientation and the packed vertex format to WebGPU. It exercises the shaders independently of the desktop window.
 
 ```sh
 npm install --prefix target/verify-webgpu --no-save webgpu@0.6.2
@@ -124,7 +130,7 @@ WizardWars uses the [Flexscript multiplayer API](https://github.com/J45k4/flexsc
 
 - The authority runs at 60 Hz. Remote players submit sequenced controls only. The SDK checks the sequence and limits outstanding inputs to 16. The game adds the remaining buttons, press edges, slot and full pitch precision in one extra word. A gap briefly retains held controls, clears transient actions and releases held buttons after six ticks. Two catch-up commands still produce just one movement and combat turn.
 - Each SDK snapshot includes poses, the tick and the recipient's acknowledgement. The two public words per wizard encode the accepted controls and stable seat. Clients replay that turn through SetaScript and compare the resulting poses and world checksum. This also covers terrain edits, AI, projectiles and ragdolls. A mismatch ends the affected connection.
-- Clients predict their own movement and aim against the confirmed arena and interpolate remote poses for display. Only confirmed turns apply hits, cast spells, spend mana or change terrain. All peers must use the same build with protocol 11.
+- Clients predict their own movement and aim against the confirmed arena and interpolate remote poses for display. Only confirmed turns apply hits, cast spells, spend mana or change terrain. All peers must use the same build with protocol 13.
 
 ## Modding
 

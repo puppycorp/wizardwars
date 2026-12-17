@@ -6,6 +6,22 @@ fn advance_action(held,slot,steps) {
     while steps>0 {step_world();steps=steps-1;}
 }
 fn capture_frame(path) {capture=path;screenshot();}
+fn shield_frames() {
+    rules=DUEL;humans=2;party_builds=4;local_id=1;restart(235);
+    let hit=0;
+    while tick<153 {
+        let fire=0;if tick<90 {fire=FIRE;}
+        let guard=0;if tick>=122 {guard=BLOCK;}
+        write_command(command(0),fire,fire&(load64(actor(0)+HELD)^ -1),0,0,1);
+        write_command(command(1),guard,guard&(load64(self()+HELD)^ -1),0,0,2);
+        require(step_pair(),"Shield duel");
+        if load64(self()+SHIELD_FLASH)==shield_ticks {
+            require(reflected==1 && load64(self()+SHIELD_PAID)==2900,"Missing return cost");
+            capture_frame("target/shield-hit.png");hit=1;
+        }
+    }
+    require(hit,"Missing shield contact frame");capture_frame("target/shield-rest.png");
+}
 // A stationary second camera reveals the feet and the far hand. Render
 // without the HUD so weapon colours cannot be confused with a slot icon.
 fn portrait(path,phase) {
@@ -97,7 +113,7 @@ fn run_game() {
     advance_action(THIRD,8,14);portrait("target/overhead.png",1000);
     restart(235);spawn_in=5000;make_item(bag(self(),8),METHUSELAH);
     advance_action(FIRE,8,21);portrait("target/greatsword.png",1000);
-    wand_frames();
+    wand_frames();shield_frames();
     hud_close();graphics_close();render_close(device);gui_quit();
     return 0;
 }

@@ -101,8 +101,10 @@ fn drift(p) {
         }else {vy=0;}
     }
     if load64(p+IMPACT_TIME) || vy< -105 {
-        if impact(p,x,y,z,game_x(p)-x,game_y(p)-y,game_z(p)-z) {
-            vx= -vx/3;vz= -vz/3;vy=as_max(38,vy/4);
+        // Share the actual rebound velocity with the shield before drag.
+        let rx= -vx/3;let ry=as_max(38,vy/4);let rz= -vz/3;
+        if impact(p,x,y,z,rx,ry,rz) {
+            vx=rx;vy=ry;vz=rz;
         }
     }
     countdown(p+IMPACT_TIME);

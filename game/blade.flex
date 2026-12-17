@@ -182,7 +182,7 @@ fn blade_sparks(b,t,color) {
 fn blade_impact(p,q,b,t,amount) {
     let dx=game_x(p)-game_x(q);let dz=game_z(p)-game_z(q);
     let parry=ability(q)==KATANA && parrying(q) && facing(q,dx,dz);
-    if parry && actor_on_impact(seat(q),1,0,1,100)==2 {
+    if parry && actor_melee_parry(seat(q)) {
         stun(p,21);notice(q,"Parry");notice(p,"Parried");
         blade_sparks(b,t,0xffedac);
         if range2(p,self())<324000000 {sounds=sounds|1024;}

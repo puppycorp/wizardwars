@@ -50,8 +50,9 @@ fn wand_checks() {
     wand_duel();set_mana(p,1050);tap(FIRE,6);
     check(!load64(bolt(0)) && !load64(hand(p)+WAIT),"no free wand shot without mana");
     wand_duel();write_command(command(1),ALT,0,0,0,6);tap(FIRE,6);steps(8);
-    check(!tumbling(q) && !reflected && health(q)==100 && mana(q)<9500 && game_z(q)==5300,
-        "held wand guard absorbs the launch");
+    check(!tumbling(q) && !reflected && health(q)==100 && mana(q)<9500 &&
+        game_z(q)==5241 && load64(q+VZ)<0 && game_grounded(q),
+        "held wand guard absorbs the stun but yields to the bolt");
     wand_duel();tap(FIRE,6);steps(4);
     write_command(command(1),ALT,ALT,0,0,6);steps(1);
     check(reflected==1 && bolt_owner(bolt(0))==q && !tumbling(q),"wand parry transfers ownership");

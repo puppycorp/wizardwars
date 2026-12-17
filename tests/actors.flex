@@ -88,7 +88,8 @@ fn actor_checks() {
     check(transfer==mix_record(2166136261,body,chunk_size),"thrown body uses seat in LAN checksum");
     store64(body+THROWN_BY,a);
     init_fighter(0,WIZARD,1,0,0,0,0,0);
-    check(!source_actor(load64(body+THROWN_BY)) && !impact(body,0,0,0,0,0,-200),
+    check(!source_actor(load64(body+THROWN_BY)) &&
+        !impact(body,game_x(body),game_y(body),game_z(body)+200,0,38,66),
         "recycled seat cannot deal an old throw's damage");
 
     setup(MOBA,0);

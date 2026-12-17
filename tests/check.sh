@@ -22,7 +22,8 @@ capture duel
 capture incoming --ticks 106
 capture blade --blade
 capture survival --mode survival --ticks 425
-capture royale --mode royale --ticks 1760
+# The spectator looks past the timber supports toward the lava ring.
+capture royale --mode royale --ticks 1120
 capture escape --mode escape --ticks 18
 capture campaign --mode campaign --ticks 215
 capture nexus --mode moba --ticks 300

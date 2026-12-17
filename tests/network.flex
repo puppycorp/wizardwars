@@ -127,6 +127,22 @@ fn party_checks() {
     write_command(command(3),FIRE,FIRE,0,0,10);step_pair();
     require(ability(self())==BUILD_TOOL,"The fourth player can build");
 }
+fn deflection_turn(viewer) {
+    baseline(DUEL,2,viewer);
+    // Strafe while the other seat charges, then catch the shot off centre
+    // without turning. Both seats must see the same lateral kick and fee.
+    let q=actor(1);
+    while tick<134 && !reflected {
+        let fire=0;if tick<90 {fire=FIRE;}
+        let keys=0;if tick<8 {keys=4;}else if tick>=122 {keys=BLOCK;}
+        write_command(command(0),fire,fire&(load64(actor(0)+HELD)^ -1),0,0,1);
+        write_command(command(1),keys,keys&(load64(q+HELD)^ -1),0,0,2);
+        require(step_pair(),"Missing duel turn");
+    }
+    require(reflected==1 && game_abs(load64(q+WARD_U))>ward_flat && load64(q+VX)*load64(bolt(0)+32)<0 &&
+        load64(q+SHIELD_PAID)>0 && load64(q+SHIELD_PAID)<2900,"Missing lateral deflection");
+    return checksum();
+}
 fn debris_turn(viewer) {
     baseline(SANDBOX,2,viewer);
     let p=actor(1);
@@ -192,7 +208,10 @@ fn run_game() {
         "Reject hidden trailing bytes and invalid name characters");
     require(set_name("wizard12") && same(local_name(),"WIZARD12") && valid_name(load64(local_name())),
         "Normalize a command-line name");
-    input_checks();prediction_checks();party_checks();raid_checks();replication_clear();
+    input_checks();prediction_checks();party_checks();
+    let deflected=deflection_turn(0);
+    require(deflected==deflection_turn(1),"The two seats disagree on the wing return");
+    raid_checks();replication_clear();
     say("Multiplayer controls, prediction, authority, departures and party rules passed.\n");
     return 0;
 }

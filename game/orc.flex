@@ -41,7 +41,7 @@ fn orc_impact(p,style,damage) {
         let q=actor(i);
         if living(q) && hostile(p,q) && !actor_immunity(i) && in_orc_attack(p,q,style) && see(p,q) {
             let dx=game_x(p)-game_x(q);let dz=game_z(p)-game_z(q);
-            if parrying(q) && facing(q,dx,dz) && actor_on_impact(i,1,0,1,100)==2 {
+            if parrying(q) && facing(q,dx,dz) && actor_melee_parry(i) {
                 stun(p,55);notice(q,"Parry");sounds=sounds|1024;
                 burst(game_x(q),eye(q),game_z(q),0xffec94);
             }else if !defend(q,dx,dz,damage*100,0) {

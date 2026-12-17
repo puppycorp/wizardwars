@@ -192,7 +192,7 @@ actor Fighter[72] inbox 1 {
         }
     }
 
-    // A fresh press buys ten ticks of reflection and a 34-tick cooldown.
+    // A fresh press opens a ten-tick parry window with a 34-tick cooldown.
     message defend(edge: bool, held: bool, sphere: bool, ward: bool) -> i32
     on defend(edge, held, sphere, ward) {
         if stun > 0 or hp <= 0 {
@@ -212,11 +212,19 @@ actor Fighter[72] inbox 1 {
 
     // Return 2 for reflection, 1 for absorption, 0 for a hit and -1 for a
     // broken shield. Multiple hits in the same tick consume a parry only once.
-    message impact(front: bool, force: i32, reflectable: bool, percent: i32) -> i32
-    on impact(front, force, reflectable, percent) {
+    message impact(front: bool, force: i32, reflectable: bool, redirect: i32, percent: i32) -> i32
+    on impact(front, force, reflectable, redirect, percent) {
         if reflectable and front and parry > 0 {
             parry = 0
-            return 2
+            // Opening the window already paid the flat fee. Price the
+            // actual change in momentum at the same rate as a held ward.
+            if ask self.spend(redirect / 3 * percent / 100) { return 2 }
+            // A held guard can still stop the shot. A failed spend took
+            // nothing, so only the successful action is charged.
+            if guard == 0 {
+                mana = 0
+                return -1
+            }
         }
         if guard == 0 or (guard == 1 and not front) { return 0 }
         let cost = (210 + force / 3) * guard * percent / 100
@@ -299,6 +307,9 @@ fn actor_on_damage(address: i32, source: i32, amount: i32, clock: i32) -> bool {
 fn actor_on_guard(id: i32, edge: bool, held: bool, sphere: bool, ward: bool) -> i32 {
     return ask Fighter[id].defend(edge, held, sphere, ward)
 }
-fn actor_on_impact(id: i32, front: bool, force: i32, reflectable: bool, percent: i32) -> i32 {
-    return ask Fighter[id].impact(front, force, reflectable, percent)
+fn actor_on_impact(id: i32, front: bool, force: i32, reflectable: bool, redirect: i32, percent: i32) -> i32 {
+    return ask Fighter[id].impact(front, force, reflectable, redirect, percent)
+}
+fn actor_melee_parry(id: i32) -> bool {
+    return actor_on_impact(id, true, 0, true, 0, 100) == 2
 }

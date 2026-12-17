@@ -43,7 +43,7 @@ fn run_game() {
     require(rules==expected && seed==183 && humans==count && load64(self()+CLASS)==build,"Bad lobby settings");
     require(hostile(actor(0),actor(1))==(rules==DUEL || rules==ROYALE || rules==MOBA),"Wrong teams");
     let flight=0;let landed=0;let at=0;let clock=game_clock(60,8);
-    let predicted=0;let seen=0;
+    let predicted=0;let seen=0;let recoiled=0;
     while !result && tick<limit {
         while at<=tick {scripted_input(at);at=at+1;}
         let now=gui_monotonic_ns()/1000;
@@ -57,6 +57,9 @@ fn run_game() {
             require(checksum()==hash,"Predicted view modified game state");
             seen=tick;
         }
+        if rules==DUEL && reflected && tick<68 && game_z(actor(1))< -9000 && mana(actor(1))<9000 {
+            recoiled=1;
+        }
         if rules==DUEL && tumbling(actor(0)) {
             if game_y(actor(0))>1000 && game_z(actor(0))>10500 {flight=1;}
             if flight && game_grounded(actor(0)) {landed=1;}
@@ -64,7 +67,7 @@ fn run_game() {
         syscall(7,0,0,1,0,0,0);
     }
     if rules==DUEL && limit==480 {
-        require(reflected==1,"Expected a remote reflect");
+        require(reflected==1 && recoiled,"Expected a remote reflect, defender recoil and mana cost");
         require(flight && landed && !stunned(actor(0)),"Missing guest wand launch or recovery");
         require(crater_cells>10,"Missing charged impact on peer");
     }

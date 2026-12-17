@@ -478,16 +478,30 @@ shader fragment {
                 p = vec2f(atan2(n.z, n.x) * 3.30797, acos(clamp(n.y, -1.0, 1.0)) * 3.31)
                 opacity = 0.57 + 0.53 * pow(1.0 - abs(dot(n, look)), 2.0)
             }
-            if kind == 30 { p = vec2f(dot(local.xz, vec2f(normal.z, -normal.x)), local.y) * 3.6 }
+            let trim = 0.0
+            let gold = 0.0
+            if kind == 30 {
+                p = local.xy * 3.6
+                let edge = length(local.xy)
+                let inner = abs(local.x) - abs(local.z)
+                let rim = max(smoothstep(0.968, 0.982, edge), 1.0 - smoothstep(0.004, 0.012, abs(edge - 0.913)))
+                let stripe = 1.0 - smoothstep(0.003, 0.012, abs(inner))
+                let notch = step(0.83, edge) * step(0.982, cos(atan2(local.y, local.x) * 16.0 - time * 1.9))
+                trim = max(rim, max(stripe, notch))
+                // Gold marks the flat return zone while the two blue
+                // wings keep their lateral deflection.
+                gold = step(0.0, local.z) * max(rim, 1.0 - smoothstep(0.0, 0.035, inner))
+            }
             let cell = vec2f(1.732, 1.0)
             let a = fract(p / cell) * cell - cell * 0.5
             let b = fract(p / cell + 0.5) * cell - cell * 0.5
             let h = abs(select(a, b, dot(b, b) < dot(a, a)))
             let border = max(h.y, dot(h, vec2f(0.866, 0.5)))
             let sweep = pow(0.5 + 0.5 * cos(p.y * 1.31 - time * 4.5), 5.0)
-            if border < 0.483 - 0.023 * sweep { discard }
+            if border < 0.483 - 0.023 * sweep and trim < 0.34 { discard }
             c = mix(vec3f(0.061, 0.54, 0.94), vec3f(0.57, 0.98, 1.0), sweep)
             c *= 0.49 + 0.76 * opacity
+            c = mix(c, vec3f(1.55, 0.91, 0.26), gold) * (1.0 + 1.5 * trim)
         } else if kind == 17 or kind == 27 {
             c = flame(albedo.gb, albedo.r * 31.0, time, kind == 27)
         }

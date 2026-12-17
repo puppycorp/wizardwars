@@ -2,6 +2,7 @@ import "../game/app.flex";
 import "actors.flex";
 import "melee.flex";
 import "firebolt.flex";
+import "shield.flex";
 import "stun.flex";
 
 global checks=0;
@@ -101,13 +102,14 @@ fn combat_checks() {
     tap(FIRE,1);steps(36);write_command(command(1),BLOCK,BLOCK,0,0,0);
     step_world();write_command(command(1),0,0,0,0,0);steps(48);
     check(reflected==1 && health(q)==100 && health(p)==65,"timed reflect transfers ownership");
-    restart(25);tap(FIRE,1);steps(36);
+    // At 36 degrees the flat centre is half a metre left of the wizard.
+    restart(25);move_to(q,500,0,-9000,180000,0);tap(FIRE,1);steps(36);
     write_command(command(1),BLOCK,BLOCK,36000,0,0);step_world();write_command(command(1),0,0,0,0,0);
     steps(5);
     check(reflected==1 && load64(bolt(0)+32)< -220 && bolt_owner(bolt(0))==q,"aimed redirect");
     // A third side stands off the original line of fire in Battle Royale.
     rules=ROYALE;restart(25);
-    move_to(p,0,0,9000,0,0);move_to(q,0,0,-9000,180000,0);
+    move_to(p,0,0,9000,0,0);move_to(q,500,0,-9000,180000,0);
     let other=actor(2);move_to(other,-5900,0,-900,0,0);stun(other,90);
     tap(FIRE,1);steps(36);write_command(command(1),BLOCK,BLOCK,36000,0,0);
     step_world();write_command(command(1),0,0,0,0,0);steps(31);
@@ -512,7 +514,7 @@ fn scene_checks() {
     check(project(cursor_x,cursor_y,cursor_z,1280,720) && game_abs(projected_x-640)<12 &&
         game_abs(projected_y-360)<9,"cursor follows actual aim");
     let state=checksum();effects();camera_update();effects();check(state==checksum(),"drawing leaves simulation untouched");
-    pose_checks();
+    pose_checks();shield_pose_checks();
 }
 fn sound_checks() {
     as_audio_init(24000);
@@ -618,7 +620,7 @@ fn extra_modes() {
     check(result==1 && !living(tower(2)) && !living(nexus(2)) && load64(p+LEVEL)>1,"complete Nexus match with player inputs");
 }
 fn run_game() {
-    survival_init();actor_checks();arena_checks();movement_checks();combat_checks();
+    survival_init();actor_checks();arena_checks();movement_checks();combat_checks();shield_checks();
     wand_checks();ragdoll_checks();rag_corner_checks();rag_prop_checks();firebolt_checks();crater_checks();debris_checks();
     simultaneous_checks();blade_checks();orc_checks();weapon_checks();inventory_checks();
     material_checks();interaction_checks();wave_checks();mode_checks();input_checks();extra_modes();scene_checks();sound_checks();path_checks();
