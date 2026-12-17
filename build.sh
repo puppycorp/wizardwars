@@ -37,7 +37,7 @@ BRIDGE
     echo "$sdk" >target/sdk
 fi
 
-python3 tools/bake.py
+python3 -B tools/bake.py
 python3 tools/shaders.py
 target/flex --platform wizardwars.flex wizardwars.seta -o target/wizardwars.new
 mv target/wizardwars.new target/wizardwars

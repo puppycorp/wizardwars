@@ -8,6 +8,7 @@ shader vertex {
     output clip: vec4f builtin(position)
     output uv: vec2f location(0)
     output color: vec4f location(1)
+    output canvas: vec3f location(2)
 
     fn main() -> void {
         let p = position.xy / screen.xy * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0)
@@ -15,5 +16,6 @@ shader vertex {
         color = vec4f(f32((tint >> 16u) & 255u), f32((tint >> 8u) & 255u),
                       f32(tint & 255u), f32(tint >> 24u)) / 255.0
         uv = st / vec2f(1024.0, 768.0)
+        canvas = vec3f(position.xy, screen.z)
     }
 }

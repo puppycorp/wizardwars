@@ -1,3 +1,5 @@
+import "../flexscript/libs/game/ragdoll.seta"
+
 // A handle selects a physical seat. The generation outlives each Fighter so
 // a delayed projectile or network command cannot target the next occupant.
 state { generation: i32[72] = 0 }
@@ -7,6 +9,8 @@ extern fn host_helmet(id: i32) -> bool
 extern fn host_plate(id: i32) -> bool
 extern fn host_tower_alive(side: i32) -> bool
 extern fn host_hit(id: i32, attacker: i32, killed: bool) -> i32
+extern fn host_fall_pose(id: i32) -> bool
+extern fn fixed3_root(square: i32) -> i32
 
 actor Fighter[72] inbox 1 {
     state {
@@ -16,19 +20,23 @@ actor Fighter[72] inbox 1 {
         pub mana: i32
         pub immunity: i32
         pub stun: i32
+        pub toppled: bool
         pub guard: i32
         pub parry: i32
         pub recovery: i32
         pub respawn: i32
+        pub fire_ticks: i32
         human: bool
     }
 
     on spawned {
         state.generation[id] += 1
+        ragdoll_release(id)
         reset(Brain[id])
         reset(Strike[id])
     }
     on despawning {
+        ragdoll_release(id)
         reset(Brain[id])
         reset(Strike[id])
     }
@@ -45,6 +53,10 @@ actor Fighter[72] inbox 1 {
     message set_health(value: i32) -> i32
     on set_health(value) {
         hp = value > 0 ? value : 0
+        if hp == 0 and toppled {
+            ragdoll_release(id)
+            toppled = false
+        }
         return hp
     }
     message set_mana(value: i32) -> i32
@@ -61,8 +73,57 @@ actor Fighter[72] inbox 1 {
     message stagger(ticks: i32) -> bool
     on stagger(ticks) {
         if ticks <= 0 { return false }
-        stun = ticks
+        fire_ticks = 0
+        if not toppled { stun = ticks }
         return true
+    }
+
+    // The wand uses the stun clock for both the fall and the get-up.
+    // A sword stagger has no impulse and cannot cut a fall short.
+    message topple(dx: i32, dy: i32, dz: i32) -> bool
+    on topple(dx, dy, dz) {
+        if immunity > 0 or kind == state.core or kind == state.tower { return false }
+        let speed = fixed3_root(dx * dx + dy * dy + dz * dz)
+        if speed == 0 { return false }
+        let kick = kind == state.troll ? 173 : (kind == state.spider or kind == state.creep ? 257 : 231)
+        let lift = (kind == state.troll ? 154 : 182) + dy * 72 / speed
+        lift = lift < 112 ? 112 : (lift > 212 ? 212 : lift)
+        if not toppled and not host_fall_pose(id) { return false }
+        // The large orc travels less but its upper body still overturns.
+        let spin = kind == state.troll ? 2000 : 1000
+        if not ragdoll_launch_spin(id, dx * kick / speed, lift, dz * kick / speed, spin) { return false }
+        toppled = true
+        stun = wand_duration()
+        fire_ticks = 0
+        guard = 0
+        parry = 0
+        reset(Strike[id])
+        ask Brain[id].interrupt()
+        return true
+    }
+
+    // Holding never fires automatically. Keep the highest affordable
+    // charge and spend it only on release. A tap can start and end in one
+    // input sample, or span a few ticks at the same base cost.
+    message firebolt(held: bool, pressed: bool, cancel: bool) -> i32
+    on firebolt(held, pressed, cancel) {
+        if cancel or stun > 0 or guard > 0 {
+            fire_ticks = 0
+            return -1
+        }
+        if not held and not pressed and fire_ticks == 0 { return -1 }
+        if mana < fire_cost(0) {
+            fire_ticks = 0
+            return -2
+        }
+        if held {
+            if fire_ticks < fire_limit() and fire_cost(fire_ticks + 1) <= mana { fire_ticks += 1 }
+            return -1
+        }
+        let power = fire_ticks < 6 ? 0 : fire_ticks
+        fire_ticks = 0
+        if not ask self.spend(fire_cost(power)) { return -2 }
+        return power
     }
     message protect(ticks: i32) -> i32
     on protect(ticks) {
@@ -93,6 +154,10 @@ actor Fighter[72] inbox 1 {
     on begin_turn(boosted) {
         immunity = countdown_tick(immunity)
         stun = countdown_tick(stun)
+        if stun == 0 and toppled {
+            ragdoll_release(id)
+            toppled = false
+        }
         recovery = countdown_tick(recovery)
         parry = countdown_tick(parry)
         guard = 0
@@ -172,10 +237,18 @@ fn actor_hp(id: i32) -> i32 { return Fighter[id].hp }
 fn actor_mana(id: i32) -> i32 { return Fighter[id].mana }
 fn actor_immunity(id: i32) -> i32 { return Fighter[id].immunity }
 fn actor_stun(id: i32) -> i32 { return Fighter[id].stun }
+fn wand_duration() -> i32 { return 46 }
+fn actor_tumble(id: i32) -> i32 { return Fighter[id].toppled ? Fighter[id].stun : 0 }
 fn actor_guard(id: i32) -> i32 { return Fighter[id].guard }
 fn actor_parry(id: i32) -> i32 { return Fighter[id].parry }
 fn actor_recovery(id: i32) -> i32 { return Fighter[id].recovery }
 fn actor_respawn(id: i32) -> i32 { return Fighter[id].respawn }
+fn fire_limit() -> i32 { return 90 }
+fn fire_cost(ticks: i32) -> i32 { return ticks < 6 ? 1400 : 1400 + ticks * 20 }
+fn actor_fire_ticks(id: i32) -> i32 { return Fighter[id].fire_ticks }
+fn actor_firebolt(id: i32, held: bool, pressed: bool, cancel: bool) -> i32 {
+    return ask Fighter[id].firebolt(held, pressed, cancel)
+}
 fn actor_address(id: i32) -> i32 {
     if id < 0 or id >= actor_capacity() or Fighter[id].side == 0 { return 0 }
     return state.generation[id] * actor_capacity() + id
@@ -216,6 +289,9 @@ fn actor_protect(id: i32, ticks: i32) -> i32 { return ask Fighter[id].protect(ti
 fn actor_begin(id: i32, boosted: bool) -> i32 { return ask Fighter[id].begin_turn(boosted) }
 fn actor_on_stun(address: i32, ticks: i32) -> bool {
     return actor_accepts(address) and ask Fighter[address % actor_capacity()].stagger(ticks)
+}
+fn actor_topple(address: i32, dx: i32, dy: i32, dz: i32) -> bool {
+    return actor_accepts(address) and ask Fighter[address % actor_capacity()].topple(dx, dy, dz)
 }
 fn actor_on_damage(address: i32, source: i32, amount: i32, clock: i32) -> bool {
     return actor_accepts(address) and ask Fighter[address % actor_capacity()].damage(source, amount, clock)

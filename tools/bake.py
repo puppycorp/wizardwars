@@ -102,19 +102,10 @@ class Model:
 
 
 def bake_model(path, dest):
-    model = Model(path)
-    # The middle of metarigAction contains a two-step walk cycle.
-    frames = range(40, 100, 3) if path.stem == "orkki" else [None]
+    vertices = Model(path).triangles()
     with dest.open("wb") as out:
-        for i, t in enumerate(frames):
-            a = model.triangles(t)
-            if i == 0:
-                out.write(struct.pack("<QQ", len(a), len(frames)))
-            if t is not None:
-                a["xyz"][:, 1] -= a["xyz"][:, 1].min()
-                a["xyz"] *= 2.15 / a["xyz"][:, 1].max()
-            out.write(a.tobytes())
-
+        out.write(struct.pack("<QQ", len(vertices), 1))
+        out.write(vertices.tobytes())
 
 def bake_text(dest):
     atlas = Image.new("L", (1024, 768))
@@ -139,7 +130,18 @@ def bake(name, inputs, write):
 
 
 if __name__ == "__main__":
-    for name in ("orkki", "ak47", "katana"):
+    from orc import bake_orc
+    from landscape import bake_horizon
+    from surfaces import bake_oak, bake_slate
+
+    bake("horizon.rgba", [Path("tools/landscape.py")], bake_horizon)
+
+    surfaces = [Path("tools/landscape.py"), Path("tools/surfaces.py")]
+    bake("slate.rgba", surfaces, bake_slate)
+    bake("oak.rgba", surfaces, bake_oak)
+    orc = Path("assets/orkki.glb")
+    bake("orkki.mesh", [orc, Path("tools/orc.py")], lambda dest: bake_orc(Model(orc), dest, VERTEX))
+    for name in ("ak47", "katana"):
         source = Path("assets", name + ".glb")
         bake(name + ".mesh", [source], lambda dest: bake_model(source, dest))
     bake("font.atlas", [], bake_text)

@@ -1,4 +1,4 @@
-import "combat.flex";
+import "orc.flex";
 
 global mob_limit=64;
 global DESCENDING=1104;
@@ -89,13 +89,15 @@ fn wave_routes() {
 }
 fn chase(p,index) {
     if load64(p+DESCENDING) {
-        game_walk(p,solids,0,0,0,6);bounds(p);
+        walk_world(p,0,0,0,6);bounds(p);
         if game_grounded(p) {store64(p+DESCENDING,0);}
         return 0;
     }
+    let kind=species(p);
+    if kind==TROLL && actor_windup(index) {return orc_turn(p,index);}
     let q=nearest_enemy(p,humans);
     if !q || stunned(p) {
-        game_walk(p,solids,0,0,0,6);bounds(p);actor_bite(index,0);return 0;
+        walk_world(p,0,0,0,6);bounds(p);actor_bite(index,0);return 0;
     }
     let x=game_x(p);let z=game_z(p);
     let dx=game_x(q)-x;let dz=game_z(q)-z;
@@ -103,7 +105,6 @@ fn chase(p,index) {
     if (tick+index)%8==0 || dist<1800 || load64(p+AI_TARGET)!=seat(q)+1 {
         store64(p+DIRECT,direct_path(x,z,dx,dz));store64(p+AI_TARGET,seat(q)+1);
     }
-    let kind=species(p);
     // When the target camps directly above a troll, break the separating
     // floor instead of repeatedly jumping into the underside of a deck.
     if kind==TROLL && dist<1980 && dy>1150 && (tick+index)%39==0 && !see(p,q) && last_cell {
@@ -112,8 +113,12 @@ fn chase(p,index) {
             affect_cell(c,64,0);burst(cx(c),cy(c),cz(c),0xffcc79);
         }
     }
-    let close=dist<1450 && game_abs(dy)<1550 && see(p,q);
-    let damage=actor_bite(index,close);
+    if kind==TROLL && dist<=1650 && game_abs(dy)<650 && see(p,q) {
+        set_angles(p,angle_toward(dx,-dz),0);
+        return orc_turn(p,index);
+    }
+    let damage=0;
+    if kind!=TROLL {damage=actor_bite(index,dist<1450 && game_abs(dy)<1550 && see(p,q));}
     if damage && !actor_immunity(seat(q)) {
         let defense=defend(q,-dx,-dz,damage*100,1);
         if defense==2 {stun(p,55);}
@@ -149,7 +154,7 @@ fn chase(p,index) {
     }
     let jump=0;
     if dy>850 && dist<2400 {jump=170;}
-    game_walk(p,solids,as_clamp(vx,-105,105),as_clamp(vz,-105,105),jump,6);
+    walk_world(p,as_clamp(vx,-105,105),as_clamp(vz,-105,105),jump,6);
     if speed {store64(p+WALK,(load64(p+WALK)+speed*105)%360000);}
     bounds(p);
 }

@@ -1,0 +1,23 @@
+plugin wizardwars.bloom_fragment v1 {}
+
+shader fragment {
+    texture scene binding(0)
+    uniform sizes: vec4f binding(4)
+    input coord: vec4f builtin(position)
+    output pixel: vec4f location(0)
+
+    // Threshold each bilinear pair before averaging so small glints survive.
+    fn highlight(uv: vec2f) -> vec3f {
+        let c = sample_level(scene, uv, 0.0).rgb
+        let peak = max(c.r, max(c.g, c.b))
+        let hot = smoothstep(0.71, 0.997, peak)
+        return c * min(c, vec3f(1.24)) * hot
+    }
+    fn main() -> void {
+        let uv = coord.xy / sizes.zw
+        let d = 1.0 / sizes.xy
+        let off = vec2f(d.x, -d.y)
+        let sum = highlight(uv - d) + highlight(uv + d) + highlight(uv - off) + highlight(uv + off)
+        pixel = vec4f(0.25 * sum, 1.0)
+    }
+}

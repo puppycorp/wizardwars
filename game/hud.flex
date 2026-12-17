@@ -7,6 +7,8 @@ global hud_buffer=0;
 global hud_size=0;
 global hud_count=0;
 global hud_digits=0;
+global nameplates=0;
+global shown_bars=0;
 global advances=0;
 global sw=1280;
 global sh=720;
@@ -28,6 +30,7 @@ fn hud_init() {
     render_material_depth(hud_material,0,0);
     hud_buffer=alloc(32000*36);
     hud_size=alloc(16);hud_digits=alloc(32);
+    nameplates=alloc(max_fighters*16);
     hud_mesh=require(render_packed_mesh(device),"HUD mesh");
     let file=read_asset("target/font.atlas");
     require(load64(file-8)==192+1024*768,"Font atlas");
@@ -57,10 +60,15 @@ fn gem(x,y,w,h,c) {
     triangle(x-w,y,x,y-h,x+w,y,c);
     triangle(x-w,y,x,y+h,x+w,y,c);
 }
+// In the shared HUD batch, negative U selects a material and the next
+// half-unit carries the horizontal position across the panel.
+fn plate(x,y,w,h,c,style) {
+    let u= -style*1024;
+    vertex(x,y,u,0,c);vertex(x+w,y,u-512,0,c);vertex(x,y+h,u,768,c);
+    vertex(x+w,y,u-512,0,c);vertex(x+w,y+h,u-512,768,c);vertex(x,y+h,u,768,c);
+}
 fn panel(x,y,w,h,c) {
-    rect(x+7,y,w-14,h,c);
-    triangle(x,y+h/2,x+7,y,x+7,y+h,c);
-    triangle(x+w,y+h/2,x+w-7,y,x+w-7,y+h,c);
+    plate(x,y,w,h,c,1);
 }
 fn digits(n,pad) {
     let end=hud_digits+31;
@@ -84,6 +92,7 @@ fn label(x,y,s,size,face,tracking,col) {
     while load8(s) {
         let i=load8(s)-32+face*96;
         let u=i%16*64;let v=i/16*64;
+        if size>=28 && face==1 {v=v+1536;}
         let x0=x+(offset-4*size)/46;let y0=y-size*48/46;
         let x1=x+(offset+60*size)/46;let y1=y+size*16/46;
         vertex(x0,y0,u,v,col);vertex(x1,y0,u+64,v,col);vertex(x1,y1,u+64,v+64,col);
@@ -136,11 +145,21 @@ fn rune(x,y,k,c) {
         gem(x,y,3,14,c);gem(x,y,14,3,c);
         triangle(x-10,y-10,x+10,y+10,x+4,y,c);
         triangle(x+10,y-10,x-10,y+10,x-4,y,c);
+    }else if k==BUILD_TOOL {
+        // A mason's hammer distinguishes building from a spell gem.
+        triangle(x-11,y+10,x+6,y-9,x+9,y-6,c);
+        triangle(x-11,y+10,x+9,y-6,x-8,y+13,c);
+        triangle(x-3,y-14,x+12,y,x+8,y+4,c);
+        triangle(x-3,y-14,x+8,y+4,x-8,y-9,c);
+        triangle(x-3,y-14,x-8,y-9,x-13,y-8,ivory);
     }else if k==GRAVITY || k==VEIL || k==LASSO {
         gem(x,y,14,10,c);gem(x,y,10,7,plum);
         if k==VEIL {gem(x,y,3,6,c);}
         if k==GRAVITY {gem(x,y-9,3,5,c);gem(x,y+9,3,5,c);gem(x,y,5,4,c);}
-        if k==LASSO {triangle(x-12,y+14,x,y+5,x-3,y+5,c);}
+        if k==LASSO {
+            gem(x-3,y+8,4,4,c);
+            triangle(x-12,y+14,x,y+5,x-5,y+5,c);
+        }
     }else if k==STAFF || k==METHUSELAH || k==KATANA || k==SPEAR {
         triangle(x-11,y+12,x+5,y-7,x+8,y-5,c);
         triangle(x-6,y+1,x+1,y+8,x-9,y+1,c);
@@ -150,6 +169,10 @@ fn rune(x,y,k,c) {
         rect(x-12,y-6,17,9,c);rect(x+5,y-5,9,4,c);
         triangle(x-12,y+11,x-9,y+2,x-3,y+2,c);
         rect(x,y+1,4,6,c);rect(x-9,y-9,7,3,c);
+        if k==REPLAY {
+            triangle(x-1,y+13,x+5,y+7,x+5,y+13,ivory);
+            rect(x+4,y+10,9,3,ivory);rect(x+11,y+4,3,7,ivory);
+        }
     }else if k {gem(x,y,10,12,c);gem(x,y,5,7,plum);}
     else {rect(x-5,y,10,1,muted);rect(x,y-5,1,10,muted);}
 }
@@ -157,11 +180,13 @@ fn slot_ui(p,x,y,n) {
     let s=bag(p,n);let k=load64(s);let c=icon_color(k);
     let bg=0xe019142d;let fg=pale;
     if !k {bg=0x9a171024;fg=muted;}
+    if k==BUILD_TOOL {bg=0xf311322e;}
     if n==load64(p+ACTIVE) {
         y=y-6;rect(x-2,y-2,68,67,gold);bg=0xff36213a;
         triangle(x+24,y-6,x+40,y-6,x+32,y-12,gold);
     }
-    rect(x,y,64,63,bg);
+    let style=2;if n==load64(p+ACTIVE) {style=3;}
+    plate(x,y,64,63,bg,style);
     if k {rect(x,y+60,64,3,c);}
     label(x+5,y+15,digits(n%10,1),12,0,0,muted);
     rune(x+33,y+24,k,c);
@@ -181,7 +206,7 @@ fn slot_ui(p,x,y,n) {
     }
 }
 fn hint(k) {
-    if k==CAST_FLAME {return "Fireball  /  Flame jet";}
+    if k==CAST_FLAME {return "Hold to charge  /  Flame jet";}
     if k==WARD {return "Front  /  All sides";}
     if k==BLINK {return "Blink within sight";}
     if k==FLIGHT {return "Fly  /  Descend";}
@@ -218,11 +243,25 @@ fn skill_help(p) {
             right=label(right+3,y+10,"/",13,0,0,muted);
             label(right+3,y+10,digits(capacity(k),1),13,0,0,muted);
         }
+    }else if k==STAFF {
+        let tint=cyan;if mana(p)<wand_cost {tint=red;}
+        right=label(right+14,y+10,digits(wand_cost/100,1),14,0,0,tint);
+        label(right+6,y+10,"MANA",11,0,1,tint);
+    }else if k==CAST_FLAME && actor_fire_ticks(seat(p)) {
+        let cost=fire_cost(actor_fire_ticks(seat(p)));
+        right=label(right+14,y+10,digits(cost/100,1),14,0,0,cyan);
+        if cost%100 {
+            right=label(right,y+10,".",14,0,0,cyan);
+            right=label(right,y+10,digits(cost%100/10,1),14,0,0,cyan);
+        }
+        label(right+6,y+10,"MANA",11,0,1,cyan);
     }else if k==BUILD_TOOL {label(right+8,y+10,material_name(load64(p+BLOCK_TYPE)),14,0,1,cyan);}
     else if k==METHUSELAH && load64(s+POWER_CD) {
         label(right+12,y+11,digits((load64(s+POWER_CD)+59)/60,1),16,0,0,red);
     }
-    label(27,y+37,hint(k),13,0,0,ivory);
+    let action=hint(k);
+    if k==CAST_FLAME && actor_fire_ticks(seat(p)) {action="Release to cast  /  Q cancels";}
+    label(27,y+37,action,13,0,0,ivory);
     let binding="LMB   /   RMB";
     if k==LASSO || k==GRAVITY || k==GRAV_GUN || k==KATANA || k==STAFF || k==BUILD_TOOL {
         binding="LMB   /   RMB   /   MMB";
@@ -241,7 +280,7 @@ fn skill_help(p) {
     label(x,y+59,"TAB",11,0,0,gold);label(x+39,y+59,"Controls",12,0,0,muted);
 }
 fn meter(x,y,w,n,cap,c) {
-    rect(x,y,w,8,0xff443351);rect(x,y,w*n/cap,8,c);
+    rect(x,y,w,8,0xff443351);plate(x,y,w*n/cap,8,c,4);
     let i=1;while i<5 {rect(x+w*i/5,y,2,8,0x850d0a1c);i=i+1;}
 }
 fn vitals(p) {
@@ -342,14 +381,54 @@ fn scoreboard(x) {
         center(x,63,name,12,0,1,gold);
     }else {center(x,63,"0   /   BUILD TOOL",12,0,1,cyan);}
 }
-fn aim_hud(p) {
+// Reserve the limited space over a crowd for attacks about to land on
+// the viewer. Every attacker still draws its own warning on the ground.
+fn label_priority(p,q,i) {
+    if species(q)==WIZARD {return 0;}
+    if species(q)!=TROLL || !actor_windup(i) {return 3;}
+    let style=actor_heavy(i);let left=orc_impact_tick(style)-actor_windup(i);
+    if left<=0 {return 3;}
+    if !in_orc_attack(q,p,style) {return 2;}
+    if left<=12 {return 0;}
+    return 1;
+}
+fn label_space(x,y) {
+    let i=0;
+    while i<shown_bars {
+        let b=nameplates+i*16;
+        if game_abs(load64(b)-x)<88 && game_abs(load64(b+8)-y)<40 {return 0;}
+        i=i+1;
+    }
+    return 1;
+}
+fn label_visible(p,q,i,priority) {
+    if priority>=0 && label_priority(p,q,i)!=priority {return 0;}
+    if priority==3 && alive>12 && health(q)==load64(q+MAX_HP) && !stunned(q) {return 0;}
+    if !project(game_x(q),eye(q)+940,game_z(q),sw,sh) {return 0;}
+    if species(q)==TROLL && actor_windup(i) {projected_y=projected_y-22;}
+    return projected_depth>1100 && projected_y>101 && projected_y<sh-72 &&
+        projected_x>=0 && projected_x<=sw && (priority<0 || label_space(projected_x,projected_y)) && see(p,q);
+}
+fn actor_bars(p,priority) {
     let i=0;
     while i<max_fighters {
         let q=actor(i);
         if living(q) && p!=q && !load64(q+HIDDEN) && range2(p,q)<34000*34000 &&
-            project(game_x(q),eye(q)+940,game_z(q),sw,sh) &&
-            projected_depth>1100 && projected_y>100 && see(p,q) {
+            label_visible(p,q,i,priority) {
             let x=projected_x;let y=projected_y;let col=red;
+            store64(nameplates+shown_bars*16,x);store64(nameplates+shown_bars*16+8,y);
+            shown_bars=shown_bars+1;
+            if species(q)==TROLL && actor_windup(i) {
+                let age=actor_windup(i);let style=actor_heavy(i);
+                let impact=orc_impact_tick(style);
+                if age<impact {
+                    let cue="SLAM";if style==2 {cue="SWEEP";}
+                    let w=72;
+                    rect(x-w/2-2,y-25,w+4,25,ink);
+                    center(x,y-10,cue,12,0,2,gold);
+                    rect(x-w/2,y-6,w*age/impact,3,gold);
+                }
+            }
             if !hostile(p,q) {col=cyan;}
             let w=as_clamp(890000/projected_depth,38,77);
             let maxhp=load64(q+MAX_HP);
@@ -359,22 +438,42 @@ fn aim_hud(p) {
                 rect(x-w/2-2,y-2,w+4,8,ink);
                 rect(x-w/2,y,w*health(q)/maxhp,4,col);
             }
-            if stunned(q) {center(x,y-8,"STUN",11,0,1,gold);}
+            if tumbling(q) {
+                center(x,y-8,"STUN",11,0,1,0xffe6cfff);
+                rect(x-w/2,y+5,w*tumbling(q)/wand_duration(),3,0xffbc87ff);
+            }else if stunned(q) {center(x,y-8,"STUN",11,0,1,gold);}
         }
         i=i+1;
     }
-    if !project(cursor_x,cursor_y,cursor_z,sw,sh) {return 0;}
+}
+fn aim_hud(p) {
+    shown_bars=0;
+    if rules==SURVIVAL {
+        let priority=0;
+        while priority<4 {actor_bars(p,priority);priority=priority+1;}
+    }else {actor_bars(p,-1);}
+    if tumbling(p) || !project(cursor_x,cursor_y,cursor_z,sw,sh) {return 0;}
     let x=projected_x;let y=projected_y;let color=ivory;
     let hit=load64(p+HIT);
     if hit {color=0xff77ffe5;}
     let gap=7;
     gem(x,y,3,3,ink);gem(x,y,2,2,color);
-    i= -1;
+    let i= -1;
     while i<=1 {
         rect(x+i*(gap+4)-4,y-2,9,4,ink);rect(x-2,y+i*(gap+4)-4,4,9,ink);
         rect(x+i*(gap+4)-3,y-1,7,2,color);rect(x-1,y+i*(gap+4)-3,2,7,color);
         if hit {gem(x+i*12,y+12,3,3,color);gem(x+i*12,y-12,3,3,color);}
         i=i+2;
+    }
+    let power=actor_fire_ticks(seat(p));
+    if power {
+        let limit=fire_limit();let fill=90*power/limit;
+        rect(x-48,y+22,96,10,ink);
+        gradient(x-45,y+25,fill,4,0xffff5d33,0xffffd675);
+        if power==limit {
+            gem(x-48,y+27,4,5,gold);gem(x+48,y+27,4,5,gold);
+            panel(x-32,y+35,64,19,ink);center(x,y+49,"FULL",12,0,2,gold);
+        }
     }
     if load64(p+CHARGE) {rect(x-30,y+22,60,3,plum);rect(x-30,y+22,load64(p+CHARGE),3,gold);}
 }
@@ -398,12 +497,15 @@ fn status() {
     while i<=10 {slot_ui(p,x-339+(i-1)*68,sh-78,i);i=i+1;}
     skill_help(p);
     let d=closest_pickup(p);
-    if d {
+    if d && !stunned(p) {
         panel(x-111,sh-143,222,34,ink);
         label(x-84,sh-121,"E",14,0,0,gold);center(x+12,sh-121,name_of(load64(d)),15,0,1,ivory);
     }
     if load64(p+TOAST) {toast(sh-165,load64(p+MESSAGE),gold);}
-    if stunned(p) {toast(117,"STUNNED",red);}
+    if tumbling(p) {
+        toast(117,"STUNNED",0xffe6cfff);
+        gradient(x-48,121,tumbling(p)*96/wand_duration(),3,0xff9555e6,0xffe7c2ff);
+    }else if stunned(p) {toast(117,"STUNNED",red);}
     else if load64(p+HIDDEN) {toast(117,"INVISIBLE",cyan);}
     else if parrying(p) {toast(117,"PARRY",gold);}
     else if guarding(p)==1 {toast(117,"FRONT GUARD",cyan);}
@@ -457,9 +559,8 @@ fn menu_top() {return (sh-720)/2;}
 fn hover(x,y,w,h) {return hover_x>=x && hover_x<x+w && hover_y>=y && hover_y<y+h;}
 fn main_menu() {
     let x=menu_left();let y=menu_top();
-    rect(0,0,x+374,sh,0xf1100e22);
-    gradient(x+374,0,as_max(171,sw/2-x-28),sh,0xf1100e22,0x00100e22);
-    gradient(x+120,0,372,sh,0x00221641,0x22221641);
+    plate(0,0,x+374,sh,0xf1100e22,5);
+    gradient(x+374,0,as_max(184,sw/2-x-260),sh,0xf1100e22,0x00100e22);
     label(x,y+100,"WizardWars",62,1,0,ivory);
     flourish(x+207,y+127,200);
     let first=0;let count=5;
@@ -498,7 +599,7 @@ fn main_menu() {
         let xx=x+i*143;let c=0xe630253f;
         if hover(xx,y+495,133,44) {c=0xff483053;}
         if i==build {c=0xff493657;}
-        rect(xx,y+495,133,44,c);
+        plate(xx,y+495,133,44,c,2);
         if i==build {rect(xx,y+536,133,3,gold);}
         center(xx+66,y+522,build_name(i),14,0,1,ivory);
         i=i+1;
@@ -611,6 +712,7 @@ fn draw_hud() {
     else if mode==LOST {outcome();}
     else {controls();}
     render_float(hud_size,sw,1);render_float(hud_size+4,sh,1);
+    render_float(hud_size+8,clock_fx,60);
     require(render_mesh_upload(hud_mesh,hud_buffer,hud_count,0x88e0) &&
         render_texture(hud_material,1,"sw_r4000",0,0x0de1,hud_texture) &&
         render_block(hud_material,1,"sw_block5",5,hud_size,16) &&

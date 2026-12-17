@@ -1,0 +1,58 @@
+plugin wizardwars.finish_fragment v1 {}
+
+shader fragment {
+    texture scene binding(0)
+    texture highlights binding(2)
+    uniform sizes: vec4f binding(4)
+    input coord: vec4f builtin(position)
+    output pixel: vec4f location(0)
+
+    fn ring(uv: vec2f, offset: vec2f) -> vec3f {
+        let d = offset / sizes.zw
+        let other = vec2f(-offset.y, offset.x) / sizes.zw
+        return sample_level(highlights, uv - d, 0.0).rgb + sample_level(highlights, uv + d, 0.0).rgb
+             + sample_level(highlights, uv - other, 0.0).rgb + sample_level(highlights, uv + other, 0.0).rgb
+    }
+    // Reciprocal depth is affine across a projected plane. Opposing horizon
+    // slopes cancel there. Reject large depth jumps at object silhouettes.
+    fn valley(uv: vec2f, invZ: f32, delta: vec2f) -> f32 {
+        let offset = round(delta * sizes.xy) / sizes.xy
+        let a = sample_level(scene, uv + offset, 0.0).a
+        let b = sample_level(scene, uv - offset, 0.0).a
+        let rise = vec2f(a, b) - invZ
+        let reach = 1.12 * invZ * invZ
+        let mask = 1.0 - smoothstep(reach * 0.35, reach, max(abs(rise.x), abs(rise.y)))
+        let scale = invZ * length(delta * sizes.xy) / sizes.y
+        let slope = rise * inversesqrt(rise * rise + vec2f(scale * scale))
+        return mask * max(0.0, slope.x + slope.y - 0.09)
+    }
+    fn contact(uv: vec2f, invZ: f32) -> f32 {
+        if invZ < 0.022 or invZ > 1.5 { return 1.0 }
+        let r = min(0.049, invZ * 0.23) * sizes.y / sizes.xy
+        let near = r * 0.29
+        let occ = valley(uv, invZ, near * vec2f(1.0, 0.0)) + valley(uv, invZ, near * vec2f(0.0, 1.0))
+        occ += valley(uv, invZ, near * vec2f(0.71, 0.71)) + valley(uv, invZ, near * vec2f(0.71, -0.71))
+        occ += valley(uv, invZ, r * vec2f(0.925, 0.38)) + valley(uv, invZ, r * vec2f(-0.38, 0.925))
+        occ += valley(uv, invZ, r * vec2f(0.38, 0.925)) + valley(uv, invZ, r * vec2f(-0.925, 0.38))
+        return 1.0 - min(0.42, 0.094 * occ)
+    }
+    fn main() -> void {
+        let uv = coord.xy / sizes.xy
+        let raw = sample_level(scene, uv, 0.0)
+        let halo = sample_level(highlights, uv, 0.0).rgb * 0.14
+        halo += ring(uv, vec2f(0.97, 0.23)) * 0.099
+        halo += ring(uv, vec2f(1.38, 1.83)) * 0.073
+        halo += ring(uv, vec2f(3.77, -1.19)) * 0.043
+        let peak = max(raw.r, max(raw.g, raw.b))
+        let ao = mix(contact(uv, raw.a), 1.0, smoothstep(0.68, 0.96, peak))
+        let c = raw.rgb * ao + halo * 0.164
+        // Soft shoulder retains colour in hot flames and the sun's halo.
+        let hot = max(vec3f(0.0), c - 0.79)
+        c = min(c, vec3f(0.79)) + 0.25 * hot / (0.25 + hot)
+        c += (c - 0.465) * c * (1.0 - c) * 0.37
+        c += vec3f(0.005, 0.008, 0.011) * (1.0 - c)
+        let p = uv * 2.0 - 1.0
+        c *= 1.0 - 0.183 * smoothstep(0.33, 1.95, dot(p, p))
+        pixel = vec4f(c, 1.0)
+    }
+}

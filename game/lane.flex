@@ -17,7 +17,7 @@ fn lane_hero(i,class) {
     let p=init_fighter(i,WIZARD,side,class,lane_x(i)*s,0,-s*31400,180000*(side-1));
     store64(p+LEVEL,1);actor_prepare_bot(i,i*4+10,0);
     store64(p+STRAFE,lane_x(i)*s);store64(p+GOLD,25);
-    game_walk(p,solids,0,0,0,6);bounds(p);return p;
+    walk_world(p,0,0,0,6);bounds(p);return p;
 }
 fn objective(i,side,kind,z,hp) {
     let p=init_fighter(i,kind,side,0,0,0,z,0);
@@ -184,7 +184,7 @@ fn host_creep(id) {
     store64(p+YAW,angle_toward(x,-z));
     let jump=0;
     if (tick+seat(p))%110==0 && (vx || vz) {jump=135;}
-    game_walk(p,solids,vx,vz,jump,6);bounds(p);return attacked;
+    walk_world(p,vx,vz,jump,6);bounds(p);return attacked;
 }
 fn host_shop(id) {
     let p=actor(id);

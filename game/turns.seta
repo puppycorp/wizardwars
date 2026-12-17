@@ -1,5 +1,5 @@
-// One input per wizard per 60 Hz tick. The second mailbox holds an instant
-// attack until all wizards have had the chance to move or raise a shield.
+// One input per wizard per 60 Hz tick. The second mailbox holds an attack
+// sample until all wizards have had the chance to move or raise a shield.
 // No wall-clock time, per-thread scheduling or viewer identity enters a turn.
 state {
     sandbox: bool = false
@@ -28,6 +28,11 @@ fn actor_roles(wizard: i32, troll: i32, spider: i32, zombie: i32, core: i32, tow
 }
 
 extern fn host_begin(id: i32) -> bool
+extern fn host_yaw(id: i32) -> i32
+extern fn angle_delta(desired: i32, current: i32) -> i32
+extern fn ease_ticks(tick: i32, duration: i32) -> i32
+extern fn host_fall_objects(id: i32) -> bool
+extern fn host_fall_result(id: i32, impact: bool) -> i32
 extern fn host_look(id: i32, buttons: i32, yaw: i32, pitch: i32) -> i32
 extern fn host_action(id: i32, held: i32, pressed: i32, slot: i32) -> i32
 extern fn host_strike(id: i32, strike: i32) -> i32
@@ -59,7 +64,71 @@ fn actor_take_input(id: i32, human: bool) -> bool {
 // An attack occupies its own inbox. This lets a strike committed before a
 // same-tick knockout land after every fighter has had a chance to block.
 actor Strike[72] inbox 1 {
-    state { pub kind: i32 }
+    state {
+        pub kind: i32
+        pub form: i32
+        pub frame: i32
+        pub combo: i32
+        pub recoil: i32
+        pub rollback: i32
+        pub hitsA: i32
+        pub hitsB: i32
+    }
+
+    // Alternate the two cuts while chained. An interrupted strike cannot
+    // carry a combo or any hit credits into the next one.
+    message swing(start: i32) -> bool
+    on swing(start) {
+        combo = countdown_tick(combo)
+        if start > 0 {
+            form = start == 1 and combo > 0 ? 2 : start
+            combo = form == 1 ? 46 : 0
+            frame = 1
+            recoil = 0
+            rollback = 0
+            hitsA = 0
+            hitsB = 0
+        } else if recoil > 0 {
+            recoil += 1
+        } else if form > 0 {
+            frame += 1
+        }
+        if start < 0 or recoil > 9 or frame > (form <= 2 ? 18 : 37) {
+            if start < 0 { combo = 0 }
+            form = 0
+            frame = 0
+            recoil = 0
+            rollback = 0
+            hitsA = 0
+            hitsB = 0
+        }
+        if recoil > 0 { return false }
+        if form <= 2 { return frame >= 4 and frame <= 9 }
+        return frame >= 17 and frame <= 24
+    }
+
+    // Both hits and blocks consume a contact. Two masks cover all 72
+    // seats, including wave monsters outside the first machine word.
+    message contact(target: i32) -> bool
+    on contact(target) {
+        let bit = 1 << (target % 36)
+        if target < 36 {
+            if (hitsA & bit) != 0 { return false }
+            hitsA = hitsA | bit
+        } else {
+            if (hitsB & bit) != 0 { return false }
+            hitsB = hitsB | bit
+        }
+        return true
+    }
+
+    message rebound(unused: i32) -> i32
+    on rebound(unused) {
+        recoil = 1
+        rollback = unused
+        combo = 0
+        return 0
+    }
 
     message commit(value: i32) -> bool
     on commit(value) {
@@ -82,6 +151,16 @@ fn actor_send_strike(address: i32, strike: i32) -> bool {
     return Fighter[id].kind == state.wizard and ask Strike[id].commit(strike)
 }
 fn actor_strike(id: i32) -> i32 { return Strike[id].kind }
+fn actor_form(id: i32) -> i32 { return Strike[id].form }
+fn actor_frame(id: i32) -> i32 { return Strike[id].frame }
+fn actor_combo(id: i32) -> i32 { return Strike[id].combo }
+fn actor_recoil(id: i32) -> i32 { return Strike[id].recoil }
+fn actor_hits_a(id: i32) -> i32 { return Strike[id].hitsA }
+fn actor_hits_b(id: i32) -> i32 { return Strike[id].hitsB }
+fn actor_swing(id: i32, start: i32) -> bool { return ask Strike[id].swing(start) }
+fn actor_contact(id: i32, target: i32) -> bool { return ask Strike[id].contact(target) }
+fn actor_rollback(id: i32) -> i32 { return Strike[id].rollback }
+fn actor_rebound(id: i32, unused: i32) -> i32 { return ask Strike[id].rebound(unused) }
 fn actors_resolve() -> i32 {
     let count = 0
     for id in 0..72 {
@@ -90,12 +169,27 @@ fn actors_resolve() -> i32 {
     return count
 }
 
+// The wand gives control back on the last tick of the stun. During the
+// preceding 13 ticks turn toward the player's view and recover their stance.
+fn actor_fall(id: i32, remaining: i32) -> bool {
+    let recover = ease_ticks(14 - remaining, 13)
+    if recover > 0 {
+        let yaw = ragdoll_yaw(id)
+        if not ragdoll_face(id, yaw + angle_delta(host_yaw(id), yaw) / remaining) { return false }
+    }
+    let falling = ragdoll_vy(id) < -64
+    if not host_fall_objects(id) or not ragdoll_step(id, recover) { return false }
+    host_fall_result(id, falling and ragdoll_grounded(id))
+    return true
+}
+
 fn actors_tick(players: i32, clock: i32, waves: bool) -> bool {
     let lane = state.lane
     for id in 0..72 {
         if Fighter[id].hp > 0 {
             let boosted = host_begin(id)
             actor_begin(id, boosted)
+            if Fighter[id].toppled and not actor_fall(id, Fighter[id].stun) { return false }
         }
     }
     for id in 0..2 {
@@ -117,7 +211,7 @@ fn actors_tick(players: i32, clock: i32, waves: bool) -> bool {
     actors_resolve()
     if waves { wave_routes() }
     for id in 0..72 {
-        if id >= players and Fighter[id].hp > 0 {
+        if id >= players and Fighter[id].hp > 0 and not Fighter[id].toppled {
             let kind = Fighter[id].kind
             if lane and (kind == state.core or kind == state.tower) { ask Brain[id].fort_turn() }
             else if lane and kind == state.creep { ask Brain[id].creep_turn() }

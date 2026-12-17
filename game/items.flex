@@ -47,7 +47,8 @@ fn stock() {
 fn equip(p,n) {
     if n<1 || n>max_slots || !load64(bag(p,n)) {return 0;}
     if n!=load64(p+ACTIVE) {
-        store64(p+ACTIVE,n);store64(p+SWING,0);store64(p+CHARGE,0);
+        if actor_fire_ticks(seat(p)) {actor_firebolt(seat(p),0,0,1);}
+        store64(p+ACTIVE,n);actor_swing(seat(p),-1);store64(p+CHARGE,0);
         release_grab(p);store64(p+ROPE,0);
     }
     return 1;
@@ -165,7 +166,7 @@ fn init_fighter(i,kind,side,class,x,y,z,yaw) {
 fn fits(p,x,y,z,h) {return clearance(x,y,z,load64(p+24),h);}
 fn clearance(x,y,z,r,h) {
     let i=0;
-    if game_abs(x)>49100 || game_abs(z)>49100 || y<0 || y>11500 {return 0;}
+    if game_abs(x)>49100 || game_abs(z)>49100 || y< -depth_limit*ledge || y>11500 {return 0;}
     while i<load64(solids) {
         let b=solids+16+i*48;
         if game_overlap(x-r,x+r,b,0) && game_overlap(y,y+h,b,8) && game_overlap(z-r,z+r,b,16) {return 0;}
@@ -174,12 +175,13 @@ fn clearance(x,y,z,r,h) {
     return 1;
 }
 fn inside_fighter(x,y,z) {
-    let i=0;
+    let i=0;let low=y;
+    if !y {low=ground_y(x,z);}
     while i<max_fighters {
         let p=actor(i);
         let r=load64(p+24)+500;
         if living(p) && game_abs(game_x(p)-x)<r && game_abs(game_z(p)-z)<r &&
-           game_y(p)<y+1000 && game_y(p)+load64(p+32)>y {return 1;}
+           game_y(p)<y+1000 && game_y(p)+load64(p+32)>low {return 1;}
         i=i+1;
     }
     return 0;
@@ -193,7 +195,7 @@ fn blink(p) {
     while d>1100 {
         let x=game_x(p)+load64(p+AIM_X)*d/1000000;
         let z=game_z(p)+load64(p+AIM_Z)*d/1000000;
-        let y=as_clamp(game_y(p)+load64(p+AIM_Y)*d/1000000,0,11000);
+        let y=as_clamp(game_y(p)+load64(p+AIM_Y)*d/1000000,footing(x,z,load64(p+24)),11000);
         if fits(p,x,y,z,load64(p+32)) && !inside_fighter(x,y,z) &&
            scenery_hit(game_x(p),eye(p),game_z(p),x-game_x(p),y-game_y(p),z-game_z(p))>1000000 {
             if !spend(p,spell_cost(p,2400)) {return 0;}
@@ -234,7 +236,7 @@ fn ground_tick() {
             countdown(d+WAIT);countdown(d+POWER_CD);
             if !load64(d+72) {
                 let body=loot_body(i);
-                if game_y(body) || load64(body+72) || load64(body+80) || load64(body+40) || load64(body+88)<0 {
+                if game_y(body)!=ground_y(game_x(body),game_z(body)) || load64(body+72) || load64(body+80) || load64(body+40) || load64(body+88)<0 {
                     drift(body);sync_loot(i);
                 }
             }

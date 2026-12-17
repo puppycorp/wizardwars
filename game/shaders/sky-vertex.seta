@@ -5,6 +5,7 @@ shader vertex {
     uniform view: mat4f binding(0)
     output clip: vec4f builtin(position)
     output direction: vec3f location(0)
+    output chart: vec2f location(1)
 
     fn main() -> void {
         let p = vec2f(-1.0, -1.0)
@@ -16,6 +17,7 @@ shader vertex {
         let rows = transpose(view)
         let right = rows[0].xyz
         let up = rows[1].xyz
+        chart = p / vec2f(length(right), length(up))
         direction = rows[3].xyz + right * (p.x / dot(right, right)) + up * (p.y / dot(up, up))
         clip = vec4f(p, 0.999999, 1.0)
     }

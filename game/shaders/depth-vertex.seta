@@ -2,9 +2,17 @@ plugin wizardwars.depth_vertex v1 {}
 
 shader vertex {
     input position: vec3f location(0)
+    input color: vec4f location(2)
     uniform light: mat4f binding(1)
+    uniform placement: mat4f binding(10)
+    uniform breeze: vec4f binding(11)
     output clip: vec4f builtin(position)
     fn main() -> void {
-        clip = light * vec4f(position * 0.002, 1.0)
+        let p = (placement * vec4f(position * 0.002, 1.0)).xyz
+        if i32(round(255.0 * color.a)) == 34 {
+            let gust = sin(1.63 * breeze.w + p.x + 0.41 * p.z)
+            p.x += 0.035 * color.b * gust * max(0.1, p.y * 4.0)
+        }
+        clip = light * vec4f(p, 1.0)
     }
 }

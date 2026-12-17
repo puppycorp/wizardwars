@@ -4,10 +4,10 @@ WizardWars is a third-person arena game built in Flexscript for x86-64 Linux. Se
 
 ## Play
 
-Run [build.sh](build.sh) from the project root to compile and start the game.
+Run [run.sh](run.sh) to build and start the game. It forwards game options to the executable.
 
 ```sh
-./build.sh run
+./run.sh
 ```
 
 **Enter** starts a duel against a bot. **H** hosts a two-player LAN match and **J** joins one. Use the arrows to choose a mode, **Tab** to change builds, and **V** for the two experimental modes. In a match, hold **Tab** for controls.
@@ -20,7 +20,7 @@ The build needs Git, a Flexscript seed compiler on PATH (tested with 0.0.6), Pyt
 
 The first build clones the revision in [flexscript.lock](flexscript.lock) into `flexscript/` if the local SDK checkout is missing. An existing checkout on another revision is left untouched and the build stops with a diagnostic. The compiler and converted assets live under `target/`. Once built, run `./target/wizardwars` from the repository root. The game runs without Python or a compiler.
 
-The pinned SDK includes [native SetaScript actors and messages](https://github.com/J45k4/flexscript/blob/49eab3cfcc97ffc1733bb1671e98423676182f6b/docs/frontend-extensions.md#actors-and-messages). If you already have a clean SDK checkout at an older revision, update it from the project root with `git -C flexscript fetch origin` followed by `git -C flexscript checkout --detach "$(cat flexscript.lock)"`.
+The pinned SDK includes [native SetaScript actors and messages](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/docs/frontend-extensions.md#actors-and-messages), [articulated physics links](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/libs/physics/articulation.flex) and the [ragdoll bindings](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/libs/game/ragdoll.seta). If you have a clean SDK checkout at an older revision, update it from the project root with `git -C flexscript fetch origin` followed by `git -C flexscript checkout --detach "$(cat flexscript.lock)"`.
 
 ```sh
 ./build.sh package
@@ -28,13 +28,14 @@ tar -xzf target/WizardWars-linux-x86_64.tar.gz
 ./WizardWars/play
 ```
 
-The archive includes the native executable with embedded shaders, baked models, a font atlas, a launcher and the player guide. Use the same build and mods on both LAN computers. The two peers exchange bounded input frames at 60 Hz and check the shared simulation state. This is a synchronous prototype for trusted, low-latency networks. The game does not provide public matchmaking, server authority, anti-cheat or reconnect.
+The archive includes the native executable with embedded shaders, baked models, the mountain skyline, stone and wood textures, a font atlas, a launcher and the player guide. Use the same build and mods on both LAN computers. The two peers exchange bounded input frames at 60 Hz and check the shared simulation state. This is a synchronous prototype for trusted, low-latency networks. The game does not provide public matchmaking, server authority, anti-cheat or reconnect.
 
 ## Options and checks
 
 ```sh
-./build.sh run --mode duel --build tempest --seed 235
-./target/wizardwars --mode survival --blade --mute
+./run.sh --mode duel --build tempest --seed 235
+./run.sh --mode survival --blade --mute
+./run.sh --mode sandbox
 ./target/wizardwars --mode escape --seed 235 --capture target/escape.png --ticks 150
 ./target/wizardwars --map --seed 235 --capture target/map.png
 ./target/wizardwars --help
@@ -43,23 +44,41 @@ The archive includes the native executable with embedded shaders, baked models, 
 
 The mode names are `duel`, `survival`, `sandbox`, `royale`, `escape`, `campaign` and `moba`. The builds are `ember`, `tempest` and `weaver`. Interactive games pick a new seed at startup unless supplied. A capture defaults to seed 42, advances the specified number of ticks without input, then writes a 1280 × 720 PNG. Use `--menu` or `--map` instead of `--ticks` to capture those views.
 
-The [tests](tests/) exercise input, movement, line of sight, timed reflection, inventories, material changes, collapse, the lasso, bot navigation, sound and complete matches. They test actor lifetimes and message delivery, compare 14,700 ticks from both viewpoints against seven reference runs, run independent TCP clients on loopback and inspect OpenGL frame readbacks. No desktop session is needed. Use `LIBGL_ALWAYS_SOFTWARE=1 ./build.sh test` on a machine with Mesa software rendering.
+The [tests](tests/) exercise charged spells, [wand knockdowns](tests/stun.flex), walkable craters, blade contact, dodging, timed reflection, movement, inventories, collapse, bot navigation, sound and complete matches. They test actor lifetimes and message delivery, compare 14,700 ticks from both viewpoints against seven reference runs, run independent TCP clients on loopback and inspect OpenGL frame readbacks. No desktop session is needed. Use `LIBGL_ALWAYS_SOFTWARE=1 ./build.sh test` on a machine with Mesa software rendering.
 
 ## SetaScript
 
 [WizardWars](wizardwars.seta) links to the [Flexscript host](wizardwars.flex) through the pinned compiler's `--platform` option. Both compile into one native program. Each test links the same SetaScript modules to a different host.
 
-- [`Fighter`](game/actors.seta) owns each combatant's health, mana, team, role, immunity, stuns, shields, parry and respawn timers. A `Handle<Fighter>` identifies one of 72 seats. Each spawn also gets a fresh generation number. Commands, projectiles and damage carry that generation, so a shot can outlive its caster but expires if a new fighter takes the seat.
-- [`Brain`](game/brains.seta) owns bot decisions, monster windups and tower cooldowns. Bots send the same typed `input` message as human players.
-- [`Strike` and the turn loop](game/turns.seta) keep instant attacks in a separate inbox. Each 60 Hz tick updates timers, delivers input in seat order, resolves committed strikes and advances other units. Both wizards can block in the same tick or knock one another out.
+- [`Fighter`](game/actors.seta) owns each combatant's health, mana, Firebolt charge, team, role, immunity, stuns, shields, parry and respawn timers. A `Handle<Fighter>` identifies one of 72 seats. Each spawn also gets a fresh generation number. Commands, projectiles and damage carry that generation, so a shot can outlive its caster but expires if a new fighter takes the seat.
+- [`Brain`](game/brains.seta) owns bot decisions, orc windup and recovery, monster bites and tower cooldowns. Bots send the same typed `input` message as human players.
+- [`Strike` and the turn loop](game/turns.seta) track each swing's animation frame, combo, recoil and targets already struck. Each 60 Hz tick updates timers, delivers input in seat order, resolves committed strikes and advances other units. Both wizards can block in the same tick or knock one another out.
 
 The SetaScript compiler checks `actor`, `message` and `on` declarations. `send` queues a message and returns false when the inbox is full. `deliver` processes the current batch in order. `ask` runs a handler immediately when the caller needs a result, such as the outcome of an impact. Each LAN peer runs this schedule locally from the same input frames. Flexscript provides physics, inventory, effects and networking.
 
+### Combat animation
+
+The wand in slot **6** sends a `topple` message on an unblocked, nonlethal hit. The [Fighter actor](game/actors.seta) chooses the impulse and spin for the target's species and calls `ragdoll_launch_spin`. The [turn loop](game/turns.seta) calls `ragdoll_step` once per 60 Hz tick and blends back toward the fighter's stance over the final 13 ticks. Ordinary parry staggers stay separate.
+
+WizardWars and Flexscript's [robotics helpers](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/libs/robotics/README.md) use the same [rigid-body solver](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/libs/physics/solver.flex). Each fall has a swept pelvis and ten dynamic [links](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/libs/physics/articulation.flex). Ball joints connect the spine, hips and shoulders. The neck, elbows and knees have limited hinges. Two 120 Hz physics steps handle gravity and impacts per game tick. The pelvis reserves room to stand back up.
+
+The [WizardWars adapter](game/ragdoll.flex) supplies the interrupted attack pose, live terrain and loose items. Falling limbs can knock away dropped weapons and rubble. Stone resists a hit more than wood. Held items stay under the caster's control. The solver returns each object's velocity to its normal movement code for a single position update. Each character has its own solve, so two falling characters do not directly collide. The [same API](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/docs/game.md#humanoid-ragdolls) works in a [standalone SetaScript actor](https://github.com/J45k4/flexscript/blob/6a21486b64d42997f7737047442e951bf629b34e/examples/seta/ragdoll.seta).
+
+The [wizard clothing](game/fallen.flex) and [orc and zombie skeletons](game/fallen-orc.flex) follow interpolated joint positions. Spiders and lane creeps use the same motion to tilt and fold their legs. Only the simulation advances the joints. Both LAN peers hash the two joint samples, rig, launch spin, fall clock and loose objects. Protocol 9 requires the updated game on both ends.
+
+The [blade sweep](game/blade.flex) owns the grip, blade direction and contact samples. The [animation code](game/choreography.flex) places the feet, shifts the hips and turns the shoulders through the cut. The hands follow the hilt, with a sliding front grip for spear thrusts. The cloth follows the legs and the head turns independently of the chest.
+
+Between simulation ticks the renderer samples the same swept segments at the display refresh rate. Contact and recoil use the confirmed pose immediately. The fading ribbon follows the last four intervals of the blade path. It deals no damage. The [orc bake](tools/orc.py) builds three skeletal poses per tick for the slam and sweep, with the feet planted and a fixed pose at impact.
+
 ### Shaders
 
-Edit the vertex and fragment stages under [game/shaders](game/shaders/) and rerun `./build.sh`. [The shader build](tools/shaders.py) uses the SDK's `--target glsl` and `--target wgsl` for the arena, shadow depth, sky, models and HUD. Generated files live under `target/shaders/`. The desktop client uses OpenGL 4.5.
+Edit the SetaScript stages under [game/shaders](game/shaders/) and rerun `./build.sh`. [The shader build](tools/shaders.py) compiles each stage with the SDK's `--target glsl` and `--target wgsl` and embeds both versions in the game. Generated files live under `target/shaders/`. The desktop client uses OpenGL 4.5.
 
-The optional WebGPU test uses Node.js, Dawn and a Vulkan adapter. It renders all five passes with the same game data as the OpenGL reference frame, compares the readbacks and writes `target/blade-gl.png` and `target/blade-wgpu.png`. The test adapts clip depth, shadow orientation and the packed vertex format to WebGPU. It exercises the shaders independently of the desktop window.
+The [renderer](game/render.flex) uses the same sunlight direction for the sky, mountains, water, characters and arena shadows. [Landscape](tools/landscape.py) and [surface](tools/surfaces.py) bakes generate the horizon and tileable material textures locally. The arena, outer forest and character outfits use separate cached meshes so breaking a wall only replaces the arena geometry.
+
+The world renders into a multisampled half-float buffer with reciprocal depth in alpha. Translucent sword trails blend over the depth-tested scene. [The finishing passes](game/finish.flex) add contact shading, collect bright pixels at quarter resolution and blend their glow into the scene. The HUD is drawn last to keep text, aim and attack timing sharp.
+
+The optional WebGPU test uses Node.js, Dawn and a Vulkan adapter. It renders a resting katana, a moving blade with its trail, a charging wizard facing an animated orc and an airborne orc struck by the wand. It compares each readback to OpenGL and saves both versions under `target/` with the prefixes `blade-`, `slash-`, `orc-` and `tumble-`. The test adapts clip depth, shadow orientation and the packed vertex format to WebGPU. It exercises the shaders independently of the desktop window.
 
 ```sh
 npm install --prefix target/verify-webgpu --no-save webgpu@0.6.2
@@ -83,8 +102,9 @@ Block coordinates use one-metre cells, with horizontal coordinates from -49 to 4
 - [wizardwars.flex](wizardwars.flex) starts the desktop host. [app.flex](game/app.flex) handles the window, menus and input.
 - [match.flex](game/match.flex) connects the actor scheduler to the world simulation. [network.flex](game/network.flex) handles the LAN lobby and lockstep input.
 - [combat.flex](game/combat.flex), [items.flex](game/items.flex), [motion.flex](game/motion.flex) and [tether.flex](game/tether.flex) implement the player actions.
+- [blade.flex](game/blade.flex) shares sword poses between rendering and swept collision. [orc.flex](game/orc.flex) defines the attack areas for both warnings and impacts. [fire.flex](game/fire.flex) draws the spell and explosion. [terrain.flex](game/terrain.flex) carves craters and builds the floor used for rendering and collision.
 - [arena.flex](game/arena.flex) uses the engine's fracture grid and collision controller. [survival.flex](game/survival.flex), [campaign.flex](game/campaign.flex) and [lane.flex](game/lane.flex) contain mode rules and AI.
 - [wizard.flex](game/wizard.flex), [scene.flex](game/scene.flex), [render.flex](game/render.flex), [hud.flex](game/hud.flex) and the [shaders](game/shaders/) draw the animated characters, world and interface.
-- [tools/bake.py](tools/bake.py) converts the original GLBs, samples the walk cycle and prepares the glyph atlas at build time.
+- [tools/bake.py](tools/bake.py) converts the original GLBs and prepares the glyph atlas. [tools/orc.py](tools/orc.py) bakes the walk, slam and sweep poses for GPU skinning.
 
 The [Android project](android/) is a separate Kotlin and C++ OpenXR prototype. The desktop build uses the Flexscript and SetaScript modules in [game/](game/) and the rules in [mods/](mods/).

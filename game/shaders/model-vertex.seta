@@ -1,20 +1,29 @@
 plugin wizardwars.model_vertex v1 {}
 
 shader vertex {
-    struct Pose { origin: vec4f, action: vec4f, camera: vec4f }
+    struct Pose {
+        origin: vec4f, action: vec4f, camera: vec4f, axis: vec4f, edge: vec4f,
+        bones: array<vec4f, 96>
+    }
     uniform view: mat4f binding(0)
     uniform pose: Pose binding(4)
     input position: vec3f location(0)
     input normal: vec3f location(1)
+    input weights: vec2f location(2)
     input material: u32 location(3)
     output clip: vec4f builtin(position)
     output surface: vec3f location(0)
     output pigment: vec3f location(1)
     output point: vec3f location(2)
     output kind: i32 location(3)
+    output rest: vec3f location(4)
+    output part: i32 location(5)
 
-    fn rotation(a: f32) -> mat2f {
-        return mat2f(cos(a), sin(a), -sin(a), cos(a))
+    fn skinRow(row: i32, w: vec4f) -> vec4f {
+        return pose.bones[3 * i32((material >> 8u) & 63u) + row] * w.x
+            + pose.bones[3 * i32((material >> 14u) & 63u) + row] * w.y
+            + pose.bones[3 * i32((material >> 20u) & 63u) + row] * w.z
+            + pose.bones[3 * i32(material >> 26u) + row] * w.w
     }
 
     fn main() -> void {
@@ -24,21 +33,37 @@ shader vertex {
         let n = normal
         let color = vec3f(0.0)
         if model == 1 or model == 3 {
-            // Animated troll and zombie meshes share material indices.
-            if model == 3 { p *= vec3f(0.76, 0.83, 0.76) }
-            p.z -= action.w * 0.35 * smoothstep(0.35, 2.0, p.y)
-            color = select(vec3f(0.23, 0.36, 0.56), vec3f(0.4, 0.63, 0.44), model == 3)
-            if material == 1u { color = vec3f(0.69, 0.33, 0.2) }
-            if material == 2u { color = vec3f(3.0, 1.5, 0.38) }
+            let a = u32(weights.x)
+            let b = u32(weights.y)
+            let w = vec4f(f32(a & 4095u), f32(a >> 12u), f32(b & 4095u), f32(b >> 12u))
+            w /= dot(w, vec4f(1.0))
+            let x = skinRow(0, w)
+            let y = skinRow(1, w)
+            let z = skinRow(2, w)
+            let v = vec4f(position, 1.0)
+            p = vec3f(dot(x, v), dot(y, v), dot(z, v))
+            n = vec3f(dot(x.xyz, normal), dot(y.xyz, normal), dot(z.xyz, normal))
+            // A negative action selects the already scaled physics palette.
+            if model == 3 and action.w >= 0.0 {
+                p *= vec3f(0.76, 0.83, 0.76)
+                p.z -= action.w * 0.35 * smoothstep(0.35, 2.0, p.y)
+            }
+            color = select(vec3f(0.335, 0.408, 0.243), vec3f(0.454, 0.523, 0.383), model == 3)
+            let piece = material & 255u
+            if piece == 1u { color = vec3f(0.31, 0.094, 0.048) }
+            if piece == 3u { color = vec3f(0.257, 0.142, 0.092) }
+            if piece == 4u { color = vec3f(0.186, 0.254, 0.32) }
+            if piece == 5u { color = vec3f(0.713, 0.445, 0.191) }
+            if piece == 6u { color = vec3f(0.83, 0.752, 0.585) }
+            if piece == 7u { color = vec3f(0.33, 0.102, 0.055) }
+            if piece == 8u { color = vec3f(0.27, 0.31, 0.34) }
         } else if model == 11 or model == 14 {
-            p.x -= 1.46
-            p *= select(0.51, 0.42, model == 11)
-            let arch = rotation(-1.90 + action.w * 1.72)
-            p = vec3f(arch * p.xy, p.z)
-            n = vec3f(arch * n.xy, n.z)
-            let tilt = rotation(-0.58 - action.w * 0.7)
-            p = vec3f(p.x, tilt * p.yz)
-            n = vec3f(n.x, tilt * n.yz)
+            // The same mesh-space frame used to sweep the collision segments.
+            let along = pose.axis.xyz
+            let edge = pose.edge.xyz
+            let side = cross(edge, along)
+            p = ((1.46 - position.x) * along + position.y * edge + position.z * side) * pose.axis.w
+            n = -normal.x * along + normal.y * edge + normal.z * side
             color = vec3f(0.17, 0.14, 0.21)
             if material == 1u { color = vec3f(0.95, 0.60, 0.25) }
             if material == 2u {
@@ -61,6 +86,8 @@ shader vertex {
         let nn = turn * n.xz
         let world = vec3f(xz.x, p.y, xz.y) + pose.origin.xyz
         kind = model
+        rest = position
+        part = i32(material & 255u)
         pigment = color
         surface = vec3f(nn.x, n.y, nn.y)
         point = world

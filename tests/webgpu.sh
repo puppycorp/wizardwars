@@ -10,20 +10,38 @@ if [ ! -d "$dir/node_modules/webgpu" ]; then
 fi
 target/flex --platform tests/webgpu.flex wizardwars.seta -o target/webgpu-fixture
 target/webgpu-fixture >target/blade.bin
+target/webgpu-fixture orc >target/orc.bin
+target/webgpu-fixture slash >target/slash.bin
+target/webgpu-fixture tumble >target/tumble.bin
 cp tests/webgpu.mjs "$dir/"
-node "$dir/webgpu.mjs"
+node "$dir/webgpu.mjs" blade
+node "$dir/webgpu.mjs" orc
+node "$dir/webgpu.mjs" slash
+node "$dir/webgpu.mjs" tumble
 python3 - <<'PY'
 from PIL import Image
 import numpy as np
 
-gl = np.asarray(Image.open("target/blade-gl.png").convert("RGB"), dtype=np.int16)
-wgpu = np.fromfile("target/blade-wgpu.rgba", dtype=np.uint8).reshape((720, 1280, 4))
-Image.fromarray(wgpu).convert("RGB").save("target/blade-wgpu.png")
-error = np.abs(gl - wgpu[:, :, :3])
-# Allow for font filtering, derivative, rasterization and depth precision differences.
-assert error.mean() < 3 and (error.max(axis=2) > 24).mean() < .05, error.mean()
-assert error[:200].mean() < 3 and error[638:].mean() < 4, "Sky or HUD mismatch"
-r, g, b = wgpu[330:455, 565:640, :3].astype(np.int16).transpose(2, 0, 1)
-assert (b - r > 65).sum() > 350, "The equipped blade is missing"
-print(f"OpenGL / WebGPU mean absolute RGB error {error.mean():.3f} / 255")
+for sample in ("orc", "blade", "slash", "tumble"):
+    gl = np.asarray(Image.open(f"target/{sample}-gl.png").convert("RGB"), dtype=np.int16)
+    wgpu = np.fromfile(f"target/{sample}-wgpu.rgba", dtype=np.uint8).reshape((720, 1280, 4))
+    Image.fromarray(wgpu).convert("RGB").save(f"target/{sample}-wgpu.png")
+    error = np.abs(gl - wgpu[:, :, :3])
+    # Allow for font filtering, derivative, rasterization and depth precision differences.
+    assert error.mean() < 3 and (error.max(axis=2) > 24).mean() < .05, error.mean()
+    assert error[:200].mean() < 3 and error[638:].mean() < 4, "Sky or HUD mismatch"
+    if sample == "blade":
+        r, g, b = wgpu[330:455, 565:640, :3].astype(np.int16).transpose(2, 0, 1)
+        assert (b - r > 65).sum() > 350, "The equipped blade is missing"
+    elif sample == "slash":
+        r, g, b = wgpu[350:480, 580:738, :3].astype(np.int16).transpose(2, 0, 1)
+        assert ((r < 190) & (g > 210) & (b > 225)).sum() > 180, "Missing sword trail"
+        assert error[295:530, 420:860].mean() < 3, "Trail mismatch"
+    elif sample == "tumble":
+        assert error[180:520, 445:855].mean() < 4, "Ragdoll skinning mismatch"
+    else:
+        assert error[240:560, 535:725].mean() < 4, "Orc pose or Firebolt mismatch"
+        r, g, b = wgpu[500:620, 400:690, :3].astype(np.int16).transpose(2, 0, 1)
+        assert ((r > 235) & (g > 151) & (b < 155)).sum() > 1700, "Slam warning is missing"
+    print(f"{sample} OpenGL / WebGPU mean absolute RGB error {error.mean():.3f} / 255")
 PY

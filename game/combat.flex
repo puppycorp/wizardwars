@@ -1,17 +1,26 @@
-import "motion.flex";
+import "ragdoll.flex";
 
 global shots=0;
 global shot_max=128;
-global shot_bytes=96;
+global shot_bytes=104;
+global FIRE_POWER=96;
+global explosions=0;
+global explosion_next=0;
+global explosion_max=16;
 global SOURCE=56;
 global KIND=64;
 global DAMAGE=72;
 global MASS=80;
 global BOUNCES=88;
 global DISARM=24;
+global wand_cost=1100;
+global wand_life=68;
 global FLAME_JET=25;
 global reflected=0;
 fn bolt(i) {return shots+i*shot_bytes;}
+fn explosion(i) {return explosions+i*40;}
+fn fire_size(power) {return 180+power*5;}
+fn blast_radius(power) {return 2000+power*44;}
 fn source_actor(address) {
     let id=actor_resolve(address);
     if id<0 {return 0;}
@@ -93,10 +102,11 @@ fn launch(p,k,speed,amount,mass,life,dx,dy,dz) {
     store64(b,life);store64(b+8,game_x(p));store64(b+16,eye(p));store64(b+24,game_z(p));
     store64(b+32,dx*speed/1000000);store64(b+40,dy*speed/1000000);store64(b+48,dz*speed/1000000);
     store64(b+SOURCE,actor_address(seat(p)));store64(b+KIND,k);store64(b+DAMAGE,amount);
-    store64(b+MASS,mass);store64(b+BOUNCES,0);
+    store64(b+MASS,mass);store64(b+BOUNCES,0);store64(b+FIRE_POWER,0);
     store64(p+CAST,12);
     if p==self() || range2(p,self())<625000000 {
-        if k==CAST_FLAME || k==STAFF || k==DISARM {sounds=sounds|256;}
+        if k==STAFF {sounds=sounds|16384;}
+        else if k==CAST_FLAME || k==DISARM {sounds=sounds|256;}
         else {sounds=sounds|1;}
     }
     return b;
@@ -125,6 +135,37 @@ fn area(p,x,y,z,r,amount,hot,exclude) {
     }
     burst(x,y,z,0xff963a);
 }
+fn fire_explosion(owner,x,y,z,power,target) {
+    let radius=blast_radius(power);
+    area(owner,x,y,z,radius,22+power*3/5,1,target);
+    carve_ground(x,y-fire_size(power),z,power);
+    let flash=explosion(explosion_next);
+    explosion_next=(explosion_next+1)%explosion_max;
+    game_vector(flash,x,y,z);store64(flash+24,tick);store64(flash+32,radius);
+    if range2(self(),flash)<900000000 {
+        sounds=sounds|8192;
+        if power>=45 {sounds=sounds|64;}
+    }
+}
+fn fire_weapon(p,s,held,pressed) {
+    let alt=(held|pressed)&ALT;
+    let id=seat(p);let before=actor_fire_ticks(id);
+    let power=actor_firebolt(id,held&FIRE,pressed&FIRE,alt || (pressed&BLOCK) || load64(s+WAIT));
+    if guarding(p) || stunned(p) || load64(s+WAIT) {return 0;}
+    if alt {
+        if spend(p,125) {
+            cast(p,FLAME_JET,540,8,1,14);store64(s+WAIT,3);store64(p+CHANNEL,CAST_FLAME);
+        }
+    }else if power>=0 {
+        let b=cast(p,CAST_FLAME,435,35+power*5/9,4+power/15,125);
+        if !b {set_mana(p,mana(p)+fire_cost(power));return 0;}
+        store64(b+FIRE_POWER,power);
+        store64(b+16,as_max(eye(p),game_y(p)+fire_size(power)+20));
+        store64(s+WAIT,27);store64(p+HIDDEN,0);
+        if power>=45 && range2(p,self())<625000000 {sounds=sounds|64;}
+    }else if power== -2 && pressed&FIRE {notice(p,"Need 14 mana");}
+    else if p==self() && actor_fire_ticks(id)==fire_limit() && before<fire_limit() {sounds=sounds|512;}
+}
 fn apply_hit(b,q,owner) {
     let k=load64(b+KIND);
     let dx=load64(b+32);let dy=load64(b+40);let dz=load64(b+48);
@@ -135,13 +176,15 @@ fn apply_hit(b,q,owner) {
         store64(b+32,load64(q+AIM_X)*speed/1000000);
         store64(b+40,load64(q+AIM_Y)*speed/1000000);
         store64(b+48,load64(q+AIM_Z)*speed/1000000);
-        store64(b+8,game_x(q));store64(b+16,eye(q));store64(b+24,game_z(q));
+        let height=eye(q);
+        if k==CAST_FLAME {height=as_max(height,game_y(q)+fire_size(load64(b+FIRE_POWER))+20);}
+        store64(b+8,game_x(q));store64(b+16,height);store64(b+24,game_z(q));
         store64(b,as_max(load64(b),32));burst(game_x(q),eye(q),game_z(q),0x5efaff);
         return 2;
     }
     if defense {return 1;}
-    hurt_player(q,owner,load64(b+DAMAGE));
-    if k==STAFF {stun(q,46);}
+    let damaged=hurt_player(q,owner,load64(b+DAMAGE));
+    if k==STAFF && damaged && living(q) {wand_impact(q,dx,dy,dz);}
     if k==DISARM {discard(q);}
     if k==ARC {
         store64(q+ARC_HEAT,load64(q+ARC_HEAT)+26);
@@ -157,12 +200,15 @@ fn fly(b) {
     let dx=load64(b+32);let dy=load64(b+40);let dz=load64(b+48);
     let owner=bolt_owner(b);let k=load64(b+KIND);
     if !owner {store64(b,0);return 0;}
-    let t=scenery_hit(x,y,z,dx,dy,dz);let c=last_cell;
+    // Keep tap timing. The hot core expands to the full visible radius
+    // as the charge grows and is swept against walls and fighters alike.
+    let radius=0;if k==CAST_FLAME {radius=load64(b+FIRE_POWER)*7;}
+    let t=scenery_radius(x,y,z,dx,dy,dz,radius);let c=last_cell;
     let target=0;let i=0;
     while i<max_fighters {
         let p=actor(i);
         if living(p) && hostile(p,owner) {
-            let at=contact(x,y,z,dx,dy,dz,p+BOX);
+            let at=contact_radius(x,y,z,dx,dy,dz,p+BOX,radius);
             if at<t {t=at;target=p;c=0;}
         }
         i=i+1;
@@ -177,7 +223,7 @@ fn fly(b) {
             if outcome {store64(b,0);return 0;}
         }
         if c {affect_cell(c,load64(b+DAMAGE)*2,k==CAST_FLAME || k==FLAME_JET);}
-        if k==CAST_FLAME {area(owner,x,y,z,2000,22,1,target);}
+        if k==CAST_FLAME {fire_explosion(owner,x,y,z,load64(b+FIRE_POWER),target);}
         if k==BOMB {area(owner,x,y,z,4200,85,1,target);}
         if t<1000000 {burst(x,y,z,bolt_color(k));}
         store64(b,0);
@@ -189,62 +235,45 @@ fn fly(b) {
         if k==BOMB {store64(b+40,dy-8);}
     }
 }
-fn slash(p,strong) {
-    let radius=3000;let amount=43;
-    if strong {amount=82;}
-    if ability(p)==SPEAR {radius=4300;amount=52;}
-    if ability(p)==METHUSELAH {amount=64;}
-    let i=0;
-    while i<max_fighters {
-        let q=actor(i);
-        if living(q) && hostile(p,q) {
-            let x=game_x(q)-game_x(p);let z=game_z(q)-game_z(p);
-            let y=eye(q)-eye(p);
-            let d=render_root(dist2(x,z)+y*y);
-            if d<radius && facing(p,x,z) && scenery_hit(game_x(p),eye(p),game_z(p),x,y,z)>1000000 &&
-                !defend(q,-x,-z,amount*23,0) {hurt_player(q,p,amount);}
-        }
-        i=i+1;
-    }
-    trace(p,radius);
-    if last_cell {affect_cell(last_cell,amount*2,0);}
-}
 fn host_strike(id,strike) {
     let p=actor(id);
     if strike==2 {area(p,game_x(p),eye(p),game_z(p),7700,164,1,0);}
-    else {slash(p,load64(p+STRUCK));}
+    else {sweep_blade(p);}
 }
 fn weapon(p,held,pressed) {
     let s=hand(p);let k=load64(s);
-    if load64(p+SWING) {
-        countdown(p+SWING);
-        if load64(p+SWING)==13 {require(actor_send_strike(actor_address(seat(p)),1),"Duplicate swing");}
+    if k==CAST_FLAME {return fire_weapon(p,s,held,pressed);}
+    if sword(k) || k==SPEAR {
+        let start=0;
+        if (pressed&BLOCK) || (k==KATANA && pressed&ALT) {start= -1;}
+        else if !guarding(p) && !load64(s+WAIT) && !load64(s+LOADING) {
+            let input_bits=held|pressed;
+            if k==METHUSELAH && input_bits&ALT && !load64(s+POWER_CD) {
+                store64(p+SEA_TIME,95);game_vector(p+SEA_X,game_x(p),game_y(p),game_z(p));
+                require(actor_send_strike(actor_address(seat(p)),2),"Duplicate flame strike");
+                store64(s+POWER_CD,1800);store64(p+CAST,28);sounds=sounds|1;
+            }else if k==KATANA && input_bits&THIRD {start=3;}
+            else if input_bits&FIRE {
+                start=1;
+                if k==METHUSELAH {start=4;}
+                if k==SPEAR {start=5;}
+            }
+        }
+        if start==1 {store64(s+WAIT,23);}
+        else if start>0 {store64(s+WAIT,49);}
+        advance_blade(p,start);
+        return 0;
     }
     if k==GRAV_GUN || k==GRAVITY {gravity_tick(p,held,pressed);return 0;}
     if load64(s+WAIT) || load64(s+LOADING) || guarding(p) {return 0;}
     let primary=(held|pressed)&FIRE;let alt=(held|pressed)&ALT;let third=(held|pressed)&THIRD;
-    if k==CAST_FLAME {
-        if alt && spend(p,125) {
-            cast(p,FLAME_JET,540,8,1,14);store64(s+WAIT,3);store64(p+CHANNEL,CAST_FLAME);
-        }else if primary && spend(p,1400) {cast(p,k,435,35,4,125);store64(s+WAIT,27);}
-    }else if k==BLINK && pressed&FIRE {
+    if k==BLINK && pressed&FIRE {
         if blink(p) {store64(s+WAIT,80);sounds=sounds|4;}
     }else if k==FROST && (primary || alt) {
         if change_state(p,alt) {store64(s+WAIT,20);sounds=sounds|4;}
     }else if k==STAFF && (primary || third) {
         let effect=STAFF;if third {effect=DISARM;}
-        if spend(p,1100) {cast(p,effect,610,15,2,68);store64(s+WAIT,70);}
-    }else if k==KATANA || k==SPEAR || k==METHUSELAH {
-        if k==METHUSELAH && alt && !load64(s+POWER_CD) {
-            store64(p+SEA_TIME,95);game_vector(p+SEA_X,game_x(p),game_y(p),game_z(p));
-            require(actor_send_strike(actor_address(seat(p)),2),"Duplicate flame strike");
-            store64(s+POWER_CD,1800);store64(p+CAST,28);sounds=sounds|1;
-        }else if primary || (k==KATANA && third) {
-            let windup=18;let recovery=23;
-            if third || k!=KATANA {windup=32;recovery=49;}
-            store64(p+STRUCK,third!=0);store64(p+SWING,windup);
-            store64(s+WAIT,recovery);sounds=sounds|2;
-        }
+        if spend(p,wand_cost) {cast(p,effect,610,15,2,wand_life);store64(s+WAIT,70);}
     }else if k==BOW {
         if primary && load64(s+AMMO) {store64(p+CHARGE,as_min(60,load64(p+CHARGE)+1));}
         else if load64(p+CHARGE) {

@@ -10,7 +10,7 @@ global service=0;
 global peer= -1;
 global outbound=0;
 global inbound=0;
-global protocol=0x575A575300000006;
+global protocol=0x575A575300000009;
 global net_error=0;
 global lobby=0;
 global lobby_ip=0;
@@ -41,7 +41,7 @@ fn mix_bodies(h,base,count) {
     }
     return mix_record(h,base,end-base);
 }
-// Keep protocol 6 field order. The first HP word exists for every seat.
+// The first HP word exists for every seat.
 // Occupied seats include the body, actor attributes and inventory in full.
 fn mix_fighter(h,id) {
     let hp=actor_hp(id);let side=actor_team(id);
@@ -52,12 +52,24 @@ fn mix_fighter(h,id) {
     h=mix_word(h,load64(p+YAW));h=mix_word(h,load64(p+PITCH));
     h=mix_word(h,side);h=mix_word(h,actor_kind(id));h=mix_word(h,load64(p+ACTIVE));
     h=mix_word(h,actor_stun(id));h=mix_word(h,actor_guard(id));
+    // Include both samples, rig, impulse scale and clock. The transient
+    // physics arena is rebuilt from these words and the world each tick.
+    if actor_tumble(id) {h=mix_record(h,ragdoll(id),game_ragdoll_state_bytes());}
     h=mix_word(h,actor_parry(id));h=mix_word(h,actor_recovery(id));
-    h=mix_record(h,p+STANCE,SWING+8-STANCE);h=mix_word(h,actor_windup(id));
-    h=mix_record(h,p+STRUCK,CHARGE+8-STRUCK);h=mix_word(h,actor_strike(id));
+    h=mix_record(h,p+STANCE,WALK+8-STANCE);h=mix_word(h,actor_frame(id));
+    h=mix_word(h,actor_windup(id));h=mix_word(h,actor_form(id));
+    if species(p)==TROLL {h=mix_word(h,actor_heavy(id));}
+    h=mix_record(h,p+CHANNEL,CHARGE+8-CHANNEL);h=mix_word(h,actor_strike(id));
+    h=mix_word(h,actor_fire_ticks(id));
+    if actor_frame(id) {
+        h=mix_word(h,actor_recoil(id));h=mix_word(h,actor_rollback(id));
+        h=mix_word(h,actor_hits_a(id));h=mix_word(h,actor_hits_b(id));
+        // Only the most recent centreline can affect next tick's sweep.
+        h=mix_record(h,blade_at(id,0)+B_ROOT,72);
+    }
     h=mix_record(h,p+DASH_CD,MESSAGE-DASH_CD);
     h=mix_word(h,actor_immunity(id));h=mix_record(h,p+BOTTLES,BLOCK_TYPE+8-BOTTLES);
-    h=mix_word(h,actor_trigger(id));h=mix_word(h,0); // reserved
+    h=mix_word(h,actor_trigger(id));h=mix_word(h,actor_combo(id));
     h=mix_word(h,actor_sidestep(id));h=mix_word(h,actor_reaction(id));
     h=mix_record(h,p+DESCENDING,GOLD+8-DESCENDING);h=mix_word(h,actor_respawn(id));
     return mix_record(h,p+RANK,fighter_bytes-RANK);
@@ -86,6 +98,7 @@ fn checksum() {
         }
         i=i+1;
     }
+    if crater_cells {h=mix_record(h,terrain,10208);}
     h=mix_bodies(h,rubble,128);
     h=mix_record(h,tethers,humans*cord_bytes);
     h=mix_bodies(h,loot_bodies,loot_max);

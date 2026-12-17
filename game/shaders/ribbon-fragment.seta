@@ -1,0 +1,31 @@
+plugin wizardwars.ribbon_fragment v1 {}
+
+shader fragment {
+    input stroke: vec3f location(0)
+    output pixel: vec4f location(0)
+
+    fn main() -> void {
+        // A narrow cutting edge with a translucent wake. The second glint
+        // converges on the tip as oldest samples fall out of the trail.
+        let t = stroke.x
+        let d = stroke.y
+        let aa = min(0.13, 0.58 * fwidth(d))
+        let thickness = 0.008 + t * 0.051
+        let core = 1.0 - smoothstep(thickness * 0.44, thickness + aa, d)
+        let vein = abs(d - (0.047 + 0.24 * t))
+        let fine = 1.0 - smoothstep(0.0, aa + 0.023, vein)
+        let wake = pow(max(0.0, 1.0 - d / (0.06 + t * 0.86)), 1.73)
+        let edge = stroke.z > 1.5
+        let gold = select(stroke.z, stroke.z - 2.0, edge)
+        let tint = mix(vec3f(0.068, 0.98, 1.6), vec3f(1.97, 0.58, 0.054), gold)
+        let light = tint * (0.69 + core * 1.34 + 0.38 * fine) + vec3f(0.29, 0.43, 0.53) * core
+        let alpha = smoothstep(0.0, 0.67, t) * (0.64 * wake + 0.60 * core + 0.26 * fine)
+        if edge {
+            let x = abs(d * 2.0 - 1.0)
+            let line = 1.0 - smoothstep(0.03, 0.33 + aa, x)
+            light = tint * (0.75 + 1.62 * line) + vec3f(0.27, 0.41, 0.47) * line
+            alpha = smoothstep(0.0, 0.59, t) * (line + 0.44 * pow(1.0 - x, 2.0))
+        }
+        pixel = vec4f(light, min(0.96, alpha))
+    }
+}

@@ -1,33 +1,118 @@
 plugin wizardwars.model_fragment v1 {}
 
 shader fragment {
-    struct Pose { origin: vec4f, action: vec4f, camera: vec4f }
+    struct Pose {
+        origin: vec4f, action: vec4f, camera: vec4f, axis: vec4f, edge: vec4f,
+        bones: array<vec4f, 96>
+    }
     uniform pose: Pose binding(4)
+    input coord: vec4f builtin(position)
     input surface: vec3f location(0)
     input pigment: vec3f location(1)
     input point: vec3f location(2)
     input kind: i32 location(3)
-    input coord: vec4f builtin(position)
+    input rest: vec3f location(4)
+    input part: i32 location(5)
+    struct Glow { center: vec4f, tint: vec4f }
+    struct Frame { eye: vec4f, arena: vec4f, lights: array<Glow, 6> }
+    uniform light: mat4f binding(1)
+    depth_texture shadowMap binding(2)
+    uniform frame: Frame binding(5)
     output pixel: vec4f location(0)
 
+    fn sun(n: vec3f) -> f32 {
+        let q = (light * vec4f(point + n * 0.045, 1.0)).xyz * 0.5 + 0.5
+        let center = floor(q.xy * 4096.0) + 0.5
+        let s = 0.0
+        for i in 0..3 {
+            for j in 0..3 {
+                let at = (center + vec2f(f32(i) - 1.0, f32(j) - 1.0)) / 4096.0
+                s += sample_compare_level(shadowMap, at, q.z - 0.0005)
+            }
+        }
+        return s / 9.0
+    }
+
+    fn firelight(n: vec3f, eye: vec3f) -> vec3f {
+        let result = vec3f(0.0)
+        for i in 0..6 {
+            let lamp = frame.lights[i]
+            if lamp.center.w <= 0.0 { break }
+            let delta = lamp.center.xyz - point
+            let ray = normalize(delta + vec3f(0.001))
+            let lightness = max(0.0, 1.0 - length(delta) / lamp.center.w)
+            let gloss = pow(max(0.0, dot(n, normalize(eye + ray))), 36.0)
+            let scatter = 0.18 + 0.68 * max(0.0, dot(n, ray)) + 0.34 * gloss
+            result += lamp.tint.rgb * scatter * lightness * lightness
+        }
+        return result / (1.0 + result)
+    }
+
     fn main() -> void {
-        let normal = normalize(surface)
+        let n = normalize(surface)
         let eye = normalize(pose.camera.xyz - point)
-        let light = normalize(vec3f(-0.72, 0.78, -0.46))
-        let diff = max(0.0, dot(normal, light))
-        let rim = pow(1.0 - abs(dot(normal, eye)), 3.0)
-        let rgb = pigment * (vec3f(0.52, 0.56, 0.81) + vec3f(1.0, 0.72, 0.46) * diff)
-        rgb += vec3f(0.74, 0.49, 0.3) * rim * (0.12 + diff)
-        let spec = pow(max(0.0, dot(normal, normalize(light + eye))), 24.0)
-        rgb += spec * vec3f(0.65, 0.5, 0.32)
+        let key = -normalize(transpose(light)[2].xyz)
+        let shadow = sun(n)
+        let diffuse = max(0.0, dot(n, key)) * shadow
+        let rim = pow(max(0.0, 1.0 - abs(dot(n, eye))), 3.0)
+        let halfLight = max(0.0, dot(n, normalize(eye + key)))
+        let sky = 0.5 + 0.5 * n.y
+        let time = pose.camera.w
+        let ambient = mix(vec3f(0.146, 0.12, 0.097), vec3f(0.404, 0.526, 0.675), sky)
+        let lit = sqrt(ambient + vec3f(2.07, 1.445, 0.844) * diffuse)
+        let rgb = pigment * lit
         if kind == 1 or kind == 3 {
-            rgb += vec3f(0.1, 0.065, 0.09) + vec3f(0.78, 0.32, 0.11) * pose.action.w * pose.action.w
-            rgb = mix(rgb, vec3f(0.76, 0.55, 0.69), 1.0 - exp(-0.009 / coord.w))
+            // Weathering and paint move with the skin through a slam.
+            let grain = sin(rest.y * 37.0 + 2.4 * sin(13.0 * rest.z) + 6.0 * rest.x)
+            let scratch = sin(dot(rest, vec3f(92.1, 142.6, 117.3)) + grain * 2.6)
+            let warning = max(0.0, pose.action.w) * pose.action.w
+            let warm = select(vec3f(1.0, 0.34, 0.047), vec3f(0.32, 1.0, 0.39), kind == 3)
+            rgb *= 1.0 + 0.052 * grain + 0.035 * scratch
+            rgb += vec3f(0.094, 0.136, 0.175) * rim * sky
+            if part == 0 {
+                let slash = abs(rest.x + 0.76 * rest.y - 1.036)
+                let paint = (1.0 - smoothstep(0.093, 0.103, slash + 0.013 * grain)) * smoothstep(0.18, 0.35, -rest.z)
+                rgb = mix(rgb, vec3f(0.407, 0.079, 0.034) * lit, paint * 0.86)
+                rgb += vec3f(0.137, 0.075, 0.025) * pow(halfLight, 23.0) * shadow
+            } else if part == 4 or part == 5 or part == 8 {
+                let reflected = reflect(-eye, n)
+                let horizon = exp(-12.0 * abs(reflected.y - 0.18))
+                rgb += pigment * (0.13 + 0.46 * horizon + 0.03 * scratch)
+                rgb += vec3f(1.0, 0.77, 0.44) * pow(halfLight, 58.0) * shadow
+                rgb += warm * warning * (0.19 + 0.31 * rim)
+            } else if part == 7 {
+                rgb *= 0.89 + 0.18 * cos(atan2(rest.x, rest.z) * 17.0)
+            }
+            if part == 2 { rgb = warm * (1.7 + warning) + 0.15 }
+            rgb += warm * warning * (0.085 + 0.53 * rim)
+            if pose.action.w >= 0.0 {
+                rgb *= mix(0.64, 1.0, smoothstep(0.0, 0.57, point.y - pose.origin.y))
+            } else {
+                rgb += vec3f(0.38, 0.13, 0.79) * rim * (0.32 + pose.action.z)
+            }
+            rgb += firelight(n, eye)
             rgb = mix(rgb, vec3f(1.0, 0.87, 0.64), pose.action.z * 0.83)
         } else {
+            // Polished metal catches a thin horizon reflection and sky fill.
+            let reflected = 2.0 * dot(n, eye) * n - eye
+            let horizon = exp(-14.0 * abs(reflected.y - 0.28))
+            let cool = mix(vec3f(0.11, 0.076, 0.16), vec3f(0.25, 0.36, 0.57), sky)
+            rgb += cool * rim + pigment * (0.07 + 0.38 * horizon)
+            rgb += vec3f(1.0, 0.88, 0.66) * pow(halfLight, 68.0) * shadow
+            if kind == 11 or kind == 14 {
+                let glint = pow(max(0.0, cos(rest.x * 4.7 + 4.6 * time)), 12.0)
+                if part == 2 {
+                    rgb = pigment * (0.71 + 0.36 * glint + 0.29 * rim) + 0.04
+                }
+                if part == 3 { rgb += vec3f(0.31, 0.57, 0.92) * (glint + 0.22) }
+            }
+            rgb += firelight(n, eye) * 0.72
             rgb += vec3f(0.87, 0.41, 0.13) * pose.action.z * smoothstep(0.32, 0.85, distance(point, pose.origin.xyz))
-            rgb += vec3f(0.04, 0.035, 0.065)
         }
-        pixel = vec4f(rgb, 1.0)
+        let fog = pow(max(0.0, dot(-eye, key)), 5.0)
+        let haze = mix(vec3f(0.535, 0.626, 0.715), vec3f(1.04, 0.812, 0.536), fog)
+        let d = length(pose.camera.xyz - point)
+        if pose.camera.y < 80.0 { rgb = mix(rgb, haze, 1.0 - exp(-(0.0067 + 0.0042 * fog) * max(0.0, d - 3.5))) }
+        pixel = vec4f(rgb, coord.w)
     }
 }

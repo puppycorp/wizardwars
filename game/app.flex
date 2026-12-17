@@ -11,8 +11,9 @@ global selected_seed=0;
 global has_seed=0;
 
 fn change_mode(next) {
+    if next==PAUSE && peer<0 {actor_firebolt(local_id,0,0,1);}
     clear_input();holding_help=0;market_open=0;hover_x= -1;hover_y= -1;
-    game_clock_reset(clock);
+    game_clock_reset(clock);pose_phase=1000;
     if window {
         if !gui_relative_mouse(window,next==PLAY && !overview) && next==PLAY {
             say("Relative mouse unavailable. Use the arrow keys to turn.\n");
@@ -187,6 +188,7 @@ fn interactive() {
                 if lobby_poll() {change_mode(PLAY);}
             }
             advance(start);pump_audio();
+            if mode==PLAY && !overview {pose_phase=game_clock_alpha(clock)/1000;}
             width=gui_pixel_width(window);height=gui_pixel_height(window);
             if width>=64 && height>=64 && width<=height*64 && height<=width*64 {
                 present(1);

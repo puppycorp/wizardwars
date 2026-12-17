@@ -100,7 +100,7 @@ fn move_player(p,held,pressed) {
     let jump=0;
     if pressed&JUMP && stance!=2 {jump=137;}
     let vx=as_clamp(load64(p+VX),-490,490);let vz=as_clamp(load64(p+VZ),-490,490);
-    game_walk(p,solids,dx+vx,dz+vz,jump,6);
+    walk_world(p,dx+vx,dz+vz,jump,6);
     if game_y(p)>11000 {store64(p+8,11000);store64(p+40,0);}
     let drag=85;
     if load64(p+ROPE) {drag=98;}

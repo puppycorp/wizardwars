@@ -1,4 +1,4 @@
-import "state.flex";
+import "terrain.flex";
 import "../mods/rules.flex";
 
 // X/Z are in [-49,49], Y in [0,6]. Keep a dense index of occupied
@@ -10,6 +10,7 @@ global pieces=0;
 global piece_count=0;
 global dirty=0;
 global revision=0;
+global scenery_revision=0;
 global occupied=0;
 global route=0;
 global queue=0;
@@ -42,7 +43,9 @@ fn cz(c) {return cell_z(index_of(c)%10201);}
 fn chunk(i) {return rubble+i*chunk_size;}
 fn arena_init() {
     grid=fracture_grid(101,7,101);
-    solids=game_solids(2053);solid_cells=alloc(2053*8);
+    terrain_init();
+    let capacity=10201+4+2048;
+    solids=game_solids(capacity);solid_cells=alloc(capacity*8);
     pieces=alloc(2048*8);occupied=alloc(10201);
     route=alloc(10201*8);queue=alloc(10201*8);
     rubble=alloc(128*chunk_size);sparks=alloc(32*40);
@@ -139,7 +142,9 @@ fn affect_cell(c,amount,hot) {
     return 0;
 }
 fn ignite(c) {
-    if c && load8(c)==WOOD && !load8(c+4) {store8(c+4,1);}
+    if c && load8(c)==WOOD && !load8(c+4) {
+        store8(c+4,1);scenery_revision=scenery_revision+1;
+    }
 }
 fn burn(c) {
     let age=load8(c+4)+1;
@@ -156,8 +161,7 @@ fn rebuild() {
     // All contacts, walking, camera occlusion and navigation share the
     // surviving geometry. A removed support cannot leave an invisible wall.
     fracture_solve(grid);
-    store64(solids,0);destination=0;
-    game_solid(solids,-51000,-1000,-51000,51000,0,51000);
+    destination=0;terrain_solids();
     game_solid(solids,-51000,0,-51000,-49500,30000,51000);
     game_solid(solids,49500,0,-51000,51000,30000,51000);
     game_solid(solids,-49500,0,-51000,49500,30000,-49500);
@@ -179,12 +183,13 @@ fn rebuild() {
                 let x=cx(c);let z=cz(c);let y=cy(c);
                 if y<2000 {store8(occupied+world_cell(x,z),1);}
                 store64(solid_cells+load64(solids)*8,c);
-                game_solid(solids,x-500,y,z-500,x+500,y+1000,z+500);
+                let base=y;if !y {base=ground_y(x,z);}
+                game_solid(solids,x-500,base,z-500,x+500,y+1000,z+500);
             }
         }
         i=i+1;
     }
-    piece_count=n;dirty=0;revision=revision+1;
+    piece_count=n;dirty=0;revision=revision+1;scenery_revision=scenery_revision+1;
 }
 fn clear_spawn(x,z) {
     if (game_abs(game_abs(x)-11)<4 && game_abs(game_abs(z)-20)<4) || (game_abs(x)<=7 && game_abs(game_abs(z)-20)<4) {return 0;}
@@ -201,7 +206,7 @@ fn clear_spawn(x,z) {
     return 1;
 }
 fn arena_generate(value) {
-    seed=value;random_state=seed;
+    seed=value;random_state=seed;terrain_reset();
     bytes_fill(grid+32,0,10201*7*8);piece_count=0;
     bytes_fill(rubble,0,128*chunk_size);rubble_next=0;
     bytes_fill(sparks,0,32*40);next_spark=0;
@@ -237,7 +242,7 @@ fn arena_generate(value) {
 }
 fn drift(p) {
     let vx=load64(p+72);let vz=load64(p+80);
-    if !game_grounded(p) || game_y(p)>0 || vx || vz || load64(p+88)<0 || load64(p+40) {
+    if !game_grounded(p) || game_y(p)>ground_y(game_x(p),game_z(p)) || vx || vz || load64(p+88)<0 || load64(p+40) {
         let vy=as_clamp(load64(p+40)-load64(p+88),-190,190);
         let x=game_x(p);let y=game_y(p);let z=game_z(p);
         if game_sweep(p,solids,0,vx)!=vx {vx=0;}
@@ -303,13 +308,16 @@ fn navigate(x,z) {
 // Segment / box slab test. Return the first contact in millionths of
 // the segment, or a sentinel beyond its end. Also used for line of sight.
 fn contact(x,y,z,dx,dy,dz,b) {
+    return contact_radius(x,y,z,dx,dy,dz,b,0);
+}
+fn contact_radius(x,y,z,dx,dy,dz,b,r) {
     let lo=0;let hi=1000000;let axis=0;
     while axis<24 {
         let p=x;let v=dx;
         if axis==8 {p=y;v=dy;}
         if axis==16 {p=z;v=dz;}
-        let a=load64(b+axis)-p;
-        let c=load64(b+24+axis)-p;
+        let a=load64(b+axis)-p-r;
+        let c=load64(b+24+axis)-p+r;
         if !v {
             if a>0 || c<0 {return 1000001;}
         }else {
@@ -323,13 +331,16 @@ fn contact(x,y,z,dx,dy,dz,b) {
     return lo;
 }
 fn scenery_hit(x,y,z,dx,dy,dz) {
+    return scenery_radius(x,y,z,dx,dy,dz,0);
+}
+fn scenery_radius(x,y,z,dx,dy,dz,r) {
     let best=1000001;last_cell=0;
     let i=0;
     while i<load64(solids) {
         let b=solids+16+i*48;
-        if x+as_min(dx,0)<=load64(b+24) && x+as_max(dx,0)>=load64(b) &&
-           z+as_min(dz,0)<=load64(b+40) && z+as_max(dz,0)>=load64(b+16) {
-            let t=contact(x,y,z,dx,dy,dz,b);
+        if x+as_min(dx,0)-r<=load64(b+24) && x+as_max(dx,0)+r>=load64(b) &&
+           z+as_min(dz,0)-r<=load64(b+40) && z+as_max(dz,0)+r>=load64(b+16) {
+            let t=contact_radius(x,y,z,dx,dy,dz,b,r);
             if t<best {best=t;last_cell=load64(solid_cells+i*8);}
         }
         i=i+1;

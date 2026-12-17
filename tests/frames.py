@@ -50,4 +50,68 @@ assert count_blue(host) > .5 and (guest[:, :, 0] - guest[:, :, 2] > 37).mean() >
 for name, y, x, threshold in (("campaign", 326, 510, 2700), ("nexus", 270, 568, 500)):
     r, g, b = frame(name)[y:y+90, x:x+260].transpose(2, 0, 1)
     assert ((b - r > 65) & (g > 120)).sum() > threshold, name
-print("Fourteen native OpenGL frame checks passed.")
+# The orb grows on the staff. Fire and the lasting, darker excavation
+# occupy the same part of the screen before and after the flash clears.
+charge, full = frame("charge"), frame("full")
+assert count_flame(full[245:395, 520:665]) > 1.5 * count_flame(charge[245:395, 520:665])
+assert count_flame(frame("blast")[300:490, 340:790]) > 9000
+r, g, b = frame("crater")[300:490, 340:790].transpose(2, 0, 1)
+assert ((r < 73) & (g < 50) & (b < 70)).sum() > 9000
+# Front and full guards both light up. Only the dome reaches behind the wizard.
+def shield_pixels(name):
+    r, g, b = frame(name)[370:617, 340:690].transpose(2, 0, 1)
+    return ((r < 138) & (g > 120) & (b > 175) & (b > r + 86)).sum()
+
+
+guard = shield_pixels("guard")
+assert guard > 1400 and shield_pixels("sphere") > guard * 1.4
+water, ice = frame("water"), frame("ice")
+assert count_blue(water[308:440, 450:699]) > .6
+assert np.abs(ice - water)[310:380, 560:692].mean() > 20
+assert np.array_equal(frame("restored"), ice), "Postprocessing changed after a resize"
+# The hook paints a broader warning than the slam at the same distance.
+slam = count_flame(frame("slam")[490:632, 300:825])
+sweep = count_flame(frame("sweep")[490:632, 300:825])
+assert slam > 5000 and sweep > 1.25 * slam
+assert count_flame(frame("uphill")[599:629, 430:611]) > 1200, "Slam warning buried in crater"
+r, g, b = frame("slash")[350:480, 580:738].transpose(2, 0, 1)
+assert ((r < 190) & (g > 210) & (b > 225)).sum() > 180, "Missing katana trail"
+
+
+def edge_pixels(image):
+    r, g, b = image.transpose(2, 0, 1)
+    return ((r < 171) & (g > 203) & (b > 220)).sum()
+
+
+ready, cut, low, rise, overhead = (frame(name) for name in ("ready", "cut", "low", "rise", "overhead"))
+assert edge_pixels(cut[166:492, :540]) > 2200, "Falling cut missing its arc"
+assert edge_pixels(low) < edge_pixels(ready) * .55, "Trail did not fade at low guard"
+assert edge_pixels(rise[504:625]) > 2750, "Return cut must start low"
+assert edge_pixels(overhead[:180, 567:762]) > 180, "Two-handed windup above the hat"
+boots = np.s_[474:641, 454:813]
+assert all(np.abs(f[boots] - ready[boots]).mean() > 6 for f in (cut, low, rise, overhead)), "Rigid lower body"
+r, g, b = frame("greatsword")[275:614, :572].transpose(2, 0, 1)
+assert ((r > 245) & (g > 133) & (r - b > 150)).sum() > 1750, "Missing flame sweep"
+
+
+def violet(image):
+    r, g, b = image.transpose(2, 0, 1)
+    return ((b > 205) & (r > 117) & (b > g + 37) & (r > g + 15)).sum()
+
+
+def crimson(image):
+    r, g, b = image[:, 415:852].transpose(2, 0, 1)
+    return (r - g > 42) & (r - b > 12) & (b - g > 8)
+
+
+assert violet(frame("wand")[225:369, 500:609]) > 50, "Missing wand crystal"
+assert violet(frame("wand-bolt")[200:390, :434]) > 2500, "Missing stun bolt"
+flight = crimson(frame("wand-flight"))
+down = crimson(frame("wand-down"))
+up = crimson(frame("wand-up"))
+assert flight[:420].sum() > 9000 and flight[420:].sum() < 600, "Robe did not leave the ground"
+assert down[:420].sum() < 600 and down[420:].sum() > 8000, "Ragdoll did not land flat"
+assert up[:420].sum() > 1500 and up[420:].sum() > 5000, "Wizard did not get back up"
+r, g, b = frame("wand-orc")[120:364, 365:560].transpose(2, 0, 1)
+assert ((g > r + 6) & (g > b + 6) & (g > 33)).sum() > 5000, "Missing airborne orc legs"
+print("Thirty-nine native OpenGL frame checks passed.")

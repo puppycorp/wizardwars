@@ -6,20 +6,36 @@ shader vertex {
     input color: vec4f location(2)
     uniform view: mat4f binding(0)
     uniform light: mat4f binding(1)
+    uniform placement: mat4f binding(10)
+    uniform breeze: vec4f binding(11)
     output clip: vec4f builtin(position)
     output world: vec3f location(0)
     output surface: vec3f location(1)
     output albedo: vec3f location(2)
     output shadow: vec3f location(3)
     output kind: i32 location(4)
+    output cloth: vec2f location(5)
 
     fn main() -> void {
         // The scene stream stores pairs of millimetres and a material byte.
-        let p = position * 0.002
+        let p = (placement * vec4f(position * 0.002, 1.0)).xyz
+        if i32(round(255.0 * color.a)) == 34 {
+            let gust = sin(1.63 * breeze.w + p.x + 0.41 * p.z)
+            p.x += 0.035 * color.b * gust * max(0.1, p.y * 4.0)
+        }
         world = p
-        surface = normal
+        surface = (placement * vec4f(normal, 0.0)).xyz
         albedo = color.rgb
-        kind = i32(round(255.0 * color.a))
+        let tag = i32(round(255.0 * color.a))
+        kind = tag
+        cloth = vec2f(0.0)
+        if tag >= 128 {
+            kind = 40 + (tag - 128) / 32
+            let row = i32(round(color.r * 255.0)) % 4 + 4 * (i32(round(color.g * 255.0)) % 4)
+            row += 16 * (i32(round(color.b * 255.0)) % 4)
+            cloth = vec2f(f32(tag % 32) / 30.0, f32(row) / 63.0)
+            albedo = floor(color.rgb * 63.75 + 0.0001) * (4.0 / 255.0)
+        }
         shadow = (light * vec4f(p, 1.0)).xyz * 0.5 + 0.5
         clip = view * vec4f(p, 1.0)
     }

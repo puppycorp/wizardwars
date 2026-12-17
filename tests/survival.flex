@@ -1,5 +1,8 @@
 import "../game/app.flex";
 import "actors.flex";
+import "melee.flex";
+import "firebolt.flex";
+import "stun.flex";
 
 global checks=0;
 fn check(condition,label) {
@@ -133,7 +136,7 @@ fn combat_checks() {
     restart(25);
     move_to(q,0,0,6850,180000,0);
     tap(FIRE,8);tap(0,1);steps(6);
-    check(ability(p)==CAST_FLAME && !load64(p+SWING) && health(q)==100,"switch cancels unfinished swing");
+    check(ability(p)==CAST_FLAME && !actor_frame(seat(p)) && health(q)==100,"switch cancels unfinished swing");
     move_to(q,0,0,10900,180000,0);run_action(FIRE,8,36);
     check(health(q)==100,"blade arc");
     restart(25);
@@ -147,7 +150,8 @@ fn combat_checks() {
     restart(25);move_to(q,0,0,5300,180000,0);
     tap(FIRE,6);steps(7);check(stunned(q)>0,"staff stun");
     write_command(command(1),1|FIRE,FIRE,0,0,0);steps(10);
-    check(game_z(q)==5300 && mana(q)==10000,"stun suppresses actions");
+    check(game_z(q)<3300 && game_y(q)>1000 && mana(q)==10000 && !actor_fire_ticks(1),
+        "wand launches the target while suppressing actions");
 }
 // Swap the two players. A block, a dodge or a lethal strike arriving on
 // the same tick must resolve the same way from either side of the arena.
@@ -379,7 +383,10 @@ fn path_checks() {
 fn mode_checks() {
     setup(DUEL,0);
     steps(5600);check(result==2 && score_b==3,"bot completes first-to-three match");
-    versus(0);run_action(FIRE,7,2100);
+    versus(0);
+    // Re-select the rifle after each round. Holding Fire on the reset
+    // loadout now charges a spell until the button is released.
+    while !result && tick<2100 {run_action(FIRE,7,1);}
     check(result==1 && score_a==3 && !score_b && round_no==3,"human match wins with real input");
     setup(ROYALE,0);check(alive==8,"eight-player royale");
     steps(420);check(ring<49000,"shrinking safe zone");steps(4500);
@@ -432,8 +439,10 @@ fn input_checks() {
     check(ability(self())==CAST_FLAME,"wheel selection");
     event(e,GUI_KEY_DOWN,43,0);check(holding_help,"open controls");
     event(e,GUI_KEY_UP,43,0);check(!holding_help,"release controls");
+    steps(28);event(e,GUI_MOUSE_DOWN,0,1);steps(13);
+    check(actor_fire_ticks(0)==13,"mouse hold charges after cooldown");
     event(e,GUI_KEY_DOWN,26,0);event(e,GUI_FOCUS,0,0);
-    check(mode==PAUSE && !game_input_held(input),"focus loss pauses and releases input");
+    check(mode==PAUSE && !game_input_held(input) && !actor_fire_ticks(0),"focus loss pauses and cancels charging");
     let paused=tick;advance(5000000);
     event(e,GUI_MOUSE_DOWN,0,1);advance(8000000);
     check(mode==PLAY && tick==paused,"resume resets clock");
@@ -461,8 +470,16 @@ fn input_checks() {
 }
 fn scene_checks() {
     setup(SURVIVAL,0);
-    scene=game_scene(300000);local_points=alloc(96);grips=alloc(max_fighters*24);
+    scene=game_scene(world_triangles);local_points=alloc(96);grips=alloc(max_fighters*24);
     frame=alloc(224);view=game_view();check(build_arena(),"static geometry");
+    let fresh=cached_scenery;ignite(site(5,1,5));
+    check(fresh!=scenery_revision,"spreading fire invalidates the static mesh");
+    camera_update();let casters=effects();let total=game_count(scene);
+    check(cached_scenery==scenery_revision && effects()==casters && game_count(scene)==total,
+        "cached geometry reuses the same shadow and dynamic ranges");
+    carve_ground(2200,0,-2300,90);rebuild();effects();
+    check(floor_vertices==terrain_tiles*36 && floor_vertices>36,"changed terrain updates the floor mesh");
+    restart(235);effects();check(floor_vertices==36,"restored terrain invalidates the crater mesh");
     camera_update();let z=camera_z;
     check(z>4000 && camera_x>1200 && !hide_body,"third person camera");
     put_cell(0,0,1,ROCK);put_cell(0,1,1,ROCK);rebuild();camera_update();
@@ -476,10 +493,21 @@ fn scene_checks() {
     i=0;
     while i<shot_max {cast(self(),CAST_FLAME,640,25,4,125);i=i+1;}
     effects();check(game_scene_ok(scene),"maximum effect load");
+    // Alternate adjacent depths to defeat horizontal and vertical run
+    // merging. Fill the rest of the block budget with isolated timbers.
+    i=0;
+    while i<10201 {
+        store8(terrain+i,1+i%4);
+        if piece_count<2048 && i%2==0 {put_cell(i%101-50,0,i/101-50,WOOD);}
+        i=i+1;
+    }
+    crater_cells=10201;rebuild();effects();
+    check(piece_count==2048 && terrain_tiles==10201 && game_scene_ok(scene),"fragmented arena at capacity");
     versus(0);camera_update();
     check(project(cursor_x,cursor_y,cursor_z,1280,720) && game_abs(projected_x-640)<12 &&
         game_abs(projected_y-360)<9,"cursor follows actual aim");
     let state=checksum();effects();camera_update();effects();check(state==checksum(),"drawing leaves simulation untouched");
+    pose_checks();
 }
 fn sound_checks() {
     as_audio_init(24000);
@@ -509,7 +537,8 @@ fn campaign_input(p) {
     }else if chapter==2 {
         if !gate_open() {
             let tx=2000;if gate_locked(-1) {tx= -2000;}
-            choice=1;keys=FIRE;face_position(p,tx,1500,-4000);
+            choice=1;if load64(hand(p)+WAIT)==0 && actor_fire_ticks(0)<40 {keys=FIRE;}
+            face_position(p,tx,1500,-4000);
         }else {
             keys=1|SPRINT;face_position(p,0,eye(p),-14500);
             if game_z(p)< -900 && game_grounded(p) {keys=keys|JUMP;}
@@ -563,8 +592,15 @@ fn extra_modes() {
             keys=SPRINT|1;mouse_x= -load64(p+YAW);mouse_y= -load64(p+PITCH);
         }else {
             face_position(p,game_x(target),game_y(target)+load64(target+32)*2/3,game_z(target));
-            if d<2400 {choice=8;}else {choice=7;}
-            keys=FIRE;if !load64(bag(p,7)+AMMO) {keys=RELOAD;}
+            // Finish a committed cut. Aim it level, then switch to the
+            // pulse rifle and use its area attack outside the blast radius.
+            keys=FIRE;
+            if d<2400 || actor_frame(0) {choice=8;mouse_y= -load64(p+PITCH);}
+            else {
+                choice=7;let ammo=load64(bag(p,7)+AMMO);
+                if !ammo {keys=RELOAD;}
+                else if ammo>=4 && d>4800 {keys=ALT;}
+            }
             if d>8600 {keys=keys|1;}
         }
         game_input_sample(input,keys);step_world();
@@ -572,7 +608,9 @@ fn extra_modes() {
     check(result==1 && !living(tower(2)) && !living(nexus(2)) && load64(p+LEVEL)>1,"complete Nexus match with player inputs");
 }
 fn run_game() {
-    survival_init();actor_checks();arena_checks();movement_checks();combat_checks();simultaneous_checks();weapon_checks();inventory_checks();
+    survival_init();actor_checks();arena_checks();movement_checks();combat_checks();
+    wand_checks();ragdoll_checks();rag_corner_checks();rag_prop_checks();firebolt_checks();crater_checks();
+    simultaneous_checks();blade_checks();orc_checks();weapon_checks();inventory_checks();
     material_checks();interaction_checks();wave_checks();mode_checks();input_checks();extra_modes();scene_checks();sound_checks();path_checks();
     write_number(checks);say(" checks passed including a complete wave and 1,000 enemy paths.\n");return 0;
 }

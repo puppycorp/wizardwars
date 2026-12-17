@@ -18,12 +18,12 @@ fn sample_command() {
 fn survival_init() {
     require(max_fighters==actor_roles(WIZARD,TROLL,SPIDER,ZOMBIE,CORE,TOWER,CREEP),"Actor capacity mismatch");
     actor_keys(SPRINT,JUMP,FIRE,BLOCK,RELOAD);
-    arena_init();
+    arena_init();blade_init();ragdoll_init();
     input=game_input();commands=alloc(80);
     fighters=alloc(max_fighters*fighter_bytes);
     loot=alloc(loot_max*80);loot_bodies=alloc(loot_max*chunk_size);
     tethers=alloc(max_fighters*cord_bytes);endpoint_tmp=alloc(40);
-    shots=alloc(shot_max*shot_bytes);
+    shots=alloc(shot_max*shot_bytes);explosions=alloc(explosion_max*40);
     second_route=alloc(10201*8);
 }
 fn enter_arena(i,class) {
@@ -47,7 +47,7 @@ fn enter_arena(i,class) {
         let delay=72+random(24);
         actor_prepare_bot(i,delay,4+4*random(2));
     }
-    game_walk(p,solids,0,0,0,6);bounds(p);return p;
+    walk_world(p,0,0,0,6);bounds(p);return p;
 }
 fn reset_round() {
     round_wait=0;round_tick=0;winner=0;
@@ -55,6 +55,7 @@ fn reset_round() {
     bytes_fill(fighters,0,max_fighters*fighter_bytes);
     bytes_fill(tethers,0,max_fighters*cord_bytes);
     bytes_fill(shots,0,shot_max*shot_bytes);
+    bytes_fill(explosions,0,explosion_max*40);explosion_next=0;
     arena_generate(seed);
     if rules!=MOBA {stock();}
     else {bytes_fill(loot,0,loot_max*80);bytes_fill(loot_bodies,0,loot_max*chunk_size);}
@@ -118,9 +119,10 @@ fn construct(p,pressed) {
 }
 fn host_action(id,held,pressed,n) {
     let p=actor(id);
+    if tumbling(p) {inventory_tick(p,0);return 0;}
     if stunned(p) {
         release_grab(p);
-        store64(p+SWING,0);store64(p+CHARGE,0);
+        actor_swing(seat(p),-1);store64(p+CHARGE,0);
     }
     if rules==MOBA && n>=21 {market(p,n-20);n=0;}
     if n==11 {wheel(p,-1);}
@@ -176,6 +178,10 @@ fn host_aim(id,target,d,phase,spread,lane) {
     let err=render__sin(phase*2100%360000)*spread/1000000;
     let y=eye(q)-eye(p)-340;let speed=3900;
     if lane {y=game_y(q)+load64(q+32)*2/3-eye(p);speed=6500;}
+    if bot_slot(id,d)==8 {
+        y=game_y(q)-game_y(p);
+        if load64(q+32)<1100 {y=y-180;}
+    }
     turn_to(p,heading+err,angle_toward(y,d),speed);
     return game_abs(angle_delta(heading,load64(p+YAW)))<5800;
 }

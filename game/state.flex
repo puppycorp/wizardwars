@@ -106,8 +106,6 @@ global KILLS=184;
 global HIT=192;
 global HURT=200;
 global WALK=208;
-global SWING=216;
-global STRUCK=232;
 global CHANNEL=240;
 global HELD=248;
 global CHARGE=256;
@@ -175,12 +173,16 @@ fn set_mana(p,value) {return actor_set_mana(seat(p),value);}
 fn team(p) {return actor_team(seat(p));}
 fn species(p) {return actor_kind(seat(p));}
 fn stunned(p) {return actor_stun(seat(p));}
+fn tumbling(p) {return actor_tumble(seat(p));}
 fn stun(p,ticks) {return actor_on_stun(actor_address(seat(p)),ticks);}
 fn guarding(p) {return actor_guard(seat(p));}
 fn parrying(p) {return actor_parry(seat(p));}
 fn parry_cooldown(p) {return actor_recovery(seat(p));}
 fn hostile(a,b) {return team(a)!=team(b);}
-fn eye(p) {return game_y(p)+load64(p+32)-200;}
+fn eye(p) {
+    if tumbling(p) {return load64(p+BOX+32)-as_min(200,(load64(p+BOX+32)-load64(p+BOX+8))/3);}
+    return game_y(p)+load64(p+32)-200;
+}
 fn dist2(x,z) {return x*x+z*z;}
 fn range2(a,b) {return dist2(game_x(a)-game_x(b),game_z(a)-game_z(b));}
 fn countdown(addr) {if load64(addr)>0 {store64(addr,load64(addr)-1);}}
@@ -231,7 +233,7 @@ fn name_of(k) {
     if k==FROST {return "Frost";}
     if k==LASSO {return "Lasso";}
     if k==GRAVITY {return "Gravity";}
-    if k==STAFF {return "Staff";}
+    if k==STAFF {return "Wand";}
     if k==PULSE {return "Pulse";}
     if k==KATANA {return "Katana";}
     if k==REPLAY {return "Replay";}

@@ -39,23 +39,23 @@ fn vary_seat(i) {
 }
 fn verify_position(p) {
     require(game_abs(game_x(p))<=49500 && game_abs(game_z(p))<=49500,"Character escaped perimeter");
-    require(game_y(p)>=0 && game_y(p)<=11000,"Character height out of bounds");
+    require(game_y(p)>=ground_y(game_x(p),game_z(p)) && game_y(p)<=11000,"Character height out of bounds");
     require(mana(p)>=0 && mana(p)<=10000,"Mana outside bounds");
     require(health(p)>0 && health(p)<=load64(p+MAX_HP),"Health outside bounds");
     require(load64(p+ACTIVE)>=1 && load64(p+ACTIVE)<=max_slots && ability(p),"Empty active slot");
     let id=load64(p+GRAB);
     if id {require(load64(grab_owner(id))==seat(p)+1,"Grab ownership mismatch");}
 }
-// Fold every tick of the pre-migration simulation in order. A deterministic
+// Fold every tick of the protocol 9 combat simulation in order. A deterministic
 // change on both peers should still be caught by these seven reference runs.
 fn reference_run(id) {
-    if id==DUEL {return 105525523;}
-    if id==SURVIVAL {return 280201890;}
-    if id==SANDBOX {return 2684834732;}
-    if id==ROYALE {return 3371078937;}
-    if id==ESCAPE {return 1206740347;}
-    if id==CAMPAIGN {return 33344261;}
-    return 754729660;
+    if id==DUEL {return 2456046339;}
+    if id==SURVIVAL {return 456728160;}
+    if id==SANDBOX {return 2537727704;}
+    if id==ROYALE {return 3595267562;}
+    if id==ESCAPE {return 4131140567;}
+    if id==CAMPAIGN {return 137037646;}
+    return 686663188;
 }
 fn play_stream(id,n,viewer) {
     let digest=2166136261;
@@ -89,7 +89,7 @@ fn play_stream(id,n,viewer) {
 }
 fn run_game() {
     survival_init();let n=2100;history=alloc(n*8);
-    scene=game_scene(300000);local_points=alloc(96);grips=alloc(max_fighters*24);
+    scene=game_scene(world_triangles);local_points=alloc(96);grips=alloc(max_fighters*24);
     frame=alloc(224);view=game_view();require(build_arena(),"Replay environment");
     let i=0;
     while i<=MOBA {

@@ -22,19 +22,29 @@ const width = 1280, height = 720;
 const depth = (size, sampleCount = 1) => device.createTexture({
     size, sampleCount, format: "depth32float", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
 }).createView();
-const shadow = depth([2048, 2048]);
+const shadow = depth([4096, 4096]);
+const worldFormat = "rgba16float";
 const sceneDepth = depth([width, height], 4);
 const multisampled = device.createTexture({
+    size: [width, height], format: worldFormat, sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT,
+}).createView();
+const display = device.createTexture({
     size: [width, height], format: "rgba8unorm", sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT,
 }).createView();
 const color = device.createTexture({
     size: [width, height], format: "rgba8unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
 });
+const postTarget = (w, h) => device.createTexture({
+    size: [w, h], format: worldFormat, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+}).createView();
+const resolved = postTarget(width, height), highlights = postTarget(width/4, height/4);
+const sizes = uniform(new Float32Array([width, height, width/4, height/4]));
 const pixels = device.createBuffer({
     size: width * height * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
 });
 
-const data = readFileSync("target/blade.bin");
+const sample = process.argv[2] || "blade";
+const data = readFileSync(`target/${sample}.bin`);
 let cursor = 0;
 function take(size) {
     const offset = cursor;
@@ -43,9 +53,10 @@ function take(size) {
     return data.subarray(offset, cursor);
 }
 const word = () => Number(take(8).readBigUInt64LE());
-const vertices = word(), casters = word(), hudCount = word();
+const vertices = word(), casters = word(), hudCount = word(), floorVertices = word(), trailStart = word();
+assert(casters <= trailStart && trailStart <= vertices);
 const view = take(64), light = take(64);
-const frame = uniform(take(224)), pose = uniform(take(48)), bounds = uniform(take(16));
+const frame = uniform(take(224)), pose = uniform(take(1616)), bounds = uniform(take(16));
 
 // The game passes OpenGL clip matrices. Remap depth to [0,1] and flip
 // the shadow render target so light-space UVs address its upper-left origin.
@@ -59,36 +70,63 @@ function projection(matrix, flipY = false) {
 }
 const camera = projection(view);
 // WebGPU has no three-component short vertex formats.
-const scene = take(vertices * 16);
-const expanded = Buffer.alloc(vertices * 28);
-for (let i = 0; i < vertices; i++) {
-    for (let k = 0; k < 6; k++) {
-        const value = scene.readInt16LE(i*16 + k*2);
-        expanded.writeFloatLE(k < 3 ? value : Math.max(-1, value/32767), i*28 + k*4);
-    }
-    expanded.writeUInt32LE(scene.readUInt32LE(i*16+12), i*28+24);
-}
-const world = buffer(expanded), hud = buffer(take(hudCount * 36));
-assert.equal(cursor, data.length);
-const blade = readFileSync("target/katana.mesh");
-const atlas = device.createTexture({
-    size: [1024, 768], mipLevelCount: 9, format: "r8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-});
-// Match the desktop atlas filter down to the smallest displayed glyphs.
-let glyphs = readFileSync("target/font.atlas").subarray(192);
-for (let mipLevel = 0; mipLevel < atlas.mipLevelCount; mipLevel++) {
-    const w = atlas.width >> mipLevel, h = atlas.height >> mipLevel;
-    queue.writeTexture({texture: atlas, mipLevel}, glyphs, {bytesPerRow: w}, [w, h]);
-    if (mipLevel + 1 === atlas.mipLevelCount) break;
-    const smaller = new Uint8Array(w*h/4);
-    for (let y = 0; y < h; y += 2) {
-        for (let x = 0; x < w; x += 2) {
-            const i = y*w + x;
-            smaller[(y/2)*(w/2) + x/2] = Math.round((glyphs[i] + glyphs[i+1] + glyphs[i+w] + glyphs[i+w+1])/4);
+function takeMesh(count) {
+    const scene = take(count * 16);
+    const expanded = Buffer.alloc(count * 28);
+    for (let i = 0; i < count; i++) {
+        for (let k = 0; k < 6; k++) {
+            const value = scene.readInt16LE(i*16 + k*2);
+            expanded.writeFloatLE(k < 3 ? value : Math.max(-1, value/32767), i*28 + k*4);
         }
+        expanded.writeUInt32LE(scene.readUInt32LE(i*16+12), i*28+24);
     }
-    glyphs = smaller;
+    return buffer(expanded);
 }
+const world = takeMesh(vertices), hud = buffer(take(hudCount * 36));
+const identity = uniform(new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]));
+const rigid = [];
+while (cursor < data.length) {
+    const count = word(), placement = uniform(take(64));
+    rigid.push({mesh: takeMesh(count), placement, count});
+}
+assert(rigid.length > 1, "Missing wizard mesh");
+assert.equal(cursor, data.length);
+const mesh = readFileSync(["orc", "tumble"].includes(sample) ? "target/orkki.mesh" : "target/katana.mesh");
+const meshCount = Number(mesh.readBigUInt64LE());
+// Match OpenGL's generated mip chain, including the colour and alpha
+// channels of the periodic terrain and material maps.
+function image(path, width, height, channels, levels, offset = 0) {
+    const texture = device.createTexture({
+        size: [width, height], mipLevelCount: levels, format: channels === 1 ? "r8unorm" : "rgba8unorm",
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    let pixels = readFileSync(path).subarray(offset);
+    assert.equal(pixels.length, width * height * channels);
+    for (let mipLevel = 0; mipLevel < levels; mipLevel++) {
+        const w = Math.max(1, width >> mipLevel), h = Math.max(1, height >> mipLevel);
+        const row = w * channels;
+        queue.writeTexture({texture, mipLevel}, pixels, {bytesPerRow: row}, [w, h]);
+        if (mipLevel + 1 === levels) break;
+        const smaller = new Uint8Array((w >> 1) * (h >> 1) * channels);
+        for (let y = 0; y+1 < h; y += 2) {
+            for (let x = 0; x+1 < w; x += 2) {
+                for (let c = 0; c < channels; c++) {
+                    const i = y * row + x * channels + c;
+                    smaller[(y/2*(w >> 1) + x/2)*channels + c] = Math.round(
+                        (pixels[i] + pixels[i+channels] + pixels[i+row] + pixels[i+row+channels]) / 4);
+                }
+            }
+        }
+        pixels = smaller;
+    }
+    return texture.createView();
+}
+const atlas = image("target/font.atlas", 1024, 768, 1, 9, 192);
+const horizon = image("target/horizon.rgba", 6144, 512, 4, 2);
+const slate = image("target/slate.rgba", 1024, 1024, 4, 11);
+const oak = image("target/oak.rgba", 1024, 1024, 4, 11);
+const repeat = device.createSampler({addressModeU: "repeat", addressModeV: "repeat",
+    minFilter: "linear", magFilter: "linear", mipmapFilter: "linear"});
 const attribute = (shaderLocation, offset, format) => ({shaderLocation, offset, format});
 const position = attribute(0, 0, "float32x3"), normal = attribute(1, 12, "float32x3");
 const packed = attribute(3, 32, "uint32");
@@ -103,49 +141,74 @@ async function shader(name) {
     return module;
 }
 async function draw(name, layout, mesh, count, bindings) {
-    const onlyDepth = name === "depth", overlay = name === "hud";
+    const onlyDepth = name === "depth" || name === "model-depth", overlay = name === "hud";
+    const bloom = name === "bloom", post = bloom || name === "finish";
+    const vertex = post ? "fullscreen" : name === "model-depth" ? "model" : name;
     const blend = {srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha"};
-    const target = {format: color.format, blend: overlay ? {color: blend, alpha: blend} : undefined};
+    const trail = name === "ribbon";
+    const target = {format: overlay || name === "finish" ? color.format : worldFormat,
+        blend: overlay || trail ? {color: blend, alpha: blend} : undefined,
+        writeMask: trail ? GPUColorWrite.RED | GPUColorWrite.GREEN | GPUColorWrite.BLUE : GPUColorWrite.ALL};
     const pipeline = device.createRenderPipeline({
-        label: name, layout: "auto", multisample: {count: onlyDepth ? 1 : 4},
-        vertex: {module: await shader(name + "-vertex"), buffers: layout ? [layout] : []},
-        fragment: {module: await shader(name + "-fragment"), targets: onlyDepth ? [] : [target]},
-        depthStencil: overlay ? undefined : {format: "depth32float", depthWriteEnabled: true, depthCompare: "less"},
+        label: name, layout: "auto", multisample: {count: onlyDepth || bloom ? 1 : 4},
+        vertex: {module: await shader(vertex + "-vertex"), buffers: layout ? [layout] : []},
+        fragment: {module: await shader((onlyDepth ? "depth" : name) + "-fragment"), targets: onlyDepth ? [] : [target]},
+        depthStencil: overlay || post ? undefined : {format: "depth32float", depthWriteEnabled: !trail, depthCompare: "less"},
     });
-    const loadOp = onlyDepth || name === "stone" ? "clear" : "load";
+    const loadOp = name === "depth" || name === "stone" || post ? "clear" : "load";
     const pass = encoder.beginRenderPass({
         colorAttachments: onlyDepth ? [] : [{
-            view: multisampled, resolveTarget: overlay ? color.createView() : undefined, loadOp, storeOp: "store",
+            view: bloom ? highlights : overlay || post ? display : multisampled,
+            resolveTarget: overlay ? color.createView() : trail || (name === "model" && vertices === trailStart) ? resolved : undefined,
+            loadOp, storeOp: "store",
         }],
-        depthStencilAttachment: overlay ? undefined : {
+        depthStencilAttachment: overlay || post ? undefined : {
             view: onlyDepth ? shadow : sceneDepth, depthClearValue: 1, depthLoadOp: loadOp, depthStoreOp: "store",
         },
     });
     pass.setPipeline(pipeline);
-    pass.setBindGroup(0, device.createBindGroup({
-        layout: pipeline.getBindGroupLayout(0),
-        entries: Object.entries(bindings).map(([binding, resource]) => ({binding: +binding, resource})),
-    }));
+    function bind(resources) {
+        pass.setBindGroup(0, device.createBindGroup({
+            layout: pipeline.getBindGroupLayout(0),
+            entries: Object.entries(resources).map(([binding, resource]) => ({binding: +binding, resource})),
+        }));
+    }
+    bind(bindings);
     if (mesh) pass.setVertexBuffer(0, mesh);
-    pass.draw(count);
+    pass.draw(count, 1, name === "depth" ? floorVertices : trail ? trailStart : 0);
+    if (name === "depth" || name === "stone") {
+        for (const outfit of rigid) {
+            bind({...bindings, 10: outfit.placement});
+            pass.setVertexBuffer(0, outfit.mesh);
+            pass.draw(outfit.count);
+        }
+    }
     pass.end();
 }
-await draw("depth", sceneLayout, world, casters, {1: projection(light, true)});
-await draw("stone", sceneLayout, world, vertices, {
-    0: camera, 1: uniform(light), 2: shadow, 3: device.createSampler({compare: "less-equal"}), 4: frame,
+const modelLayout = {arrayStride: 36, attributes: [position, normal, attribute(2, 24, "float32x2"), packed]};
+const model = buffer(mesh.subarray(16, 16 + meshCount*36));
+const lightCamera = projection(light, true);
+const lighting = {1: uniform(light), 2: shadow, 3: device.createSampler({compare: "less-equal", minFilter: "linear", magFilter: "linear"})};
+await draw("depth", sceneLayout, world, casters - floorVertices, {1: lightCamera, 10: identity, 11: frame});
+await draw("model-depth", modelLayout, model, meshCount, {0: lightCamera, 4: pose});
+await draw("stone", sceneLayout, world, trailStart, {
+    0: camera, ...lighting, 4: frame, 6: slate, 7: repeat, 8: oak, 9: repeat, 10: identity, 11: frame, 12: horizon, 13: repeat,
 });
-await draw("sky", null, null, 3, {0: camera});
-await draw("model", {arrayStride: 36, attributes: [position, normal, packed]},
-    buffer(blade.subarray(16)), Number(blade.readBigUInt64LE()), {0: camera, 4: pose});
+await draw("sky", null, null, 3, {0: camera, 1: lighting[1], 4: frame, 6: horizon, 7: repeat, 8: slate, 9: repeat});
+await draw("model", modelLayout, model, meshCount, {0: camera, ...lighting, 4: pose, 5: frame});
+if (vertices > trailStart) await draw("ribbon", sceneLayout, world, vertices - trailStart, {0: camera});
+const linear = device.createSampler({minFilter: "linear", magFilter: "linear"});
+await draw("bloom", null, null, 3, {0: resolved, 1: linear, 4: sizes});
+await draw("finish", null, null, 3, {0: resolved, 1: linear, 2: highlights, 3: linear, 4: sizes});
 const filter = device.createSampler({minFilter: "linear", magFilter: "linear", mipmapFilter: "linear"});
 await draw("hud", {arrayStride: 36, attributes: [position, attribute(2, 24, "float32x2"), packed]},
-    hud, hudCount, {0: atlas.createView(), 1: filter, 5: bounds});
+    hud, hudCount, {0: atlas, 1: filter, 5: bounds});
 encoder.copyTextureToBuffer({texture: color}, {buffer: pixels, bytesPerRow: width*4}, [width, height]);
 queue.submit([encoder.finish()]);
 const error = await device.popErrorScope();
 assert(!error, error?.message);
 await pixels.mapAsync(GPUMapMode.READ);
-writeFileSync("target/blade-wgpu.rgba", new Uint8Array(pixels.getMappedRange()));
+writeFileSync(`target/${sample}-wgpu.rgba`, new Uint8Array(pixels.getMappedRange()));
 pixels.unmap();
-console.log("WebGPU rendered five shader pairs on", adapter.info.description);
+console.log("WebGPU rendered the arena, skinned models, bloom and HUD on", adapter.info.description);
 device.destroy();
