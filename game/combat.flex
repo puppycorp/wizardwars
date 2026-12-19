@@ -35,6 +35,7 @@ fn bolt_color(k) {
     if k==DISARM {return 0xf96cff;}
     if k==STAFF {return 0xbb83ff;}
     if k==REPLAY {return 0x8cbeff;}
+    if k==CROSSBOW {return 0xffd27a;}
     return 0xffdc77;
 }
 fn hurt_player(p,source,amount) {
@@ -69,7 +70,10 @@ fn host_hit(id,attacker,killed) {
     if killed {
         if rules==MOBA {lane_death(p,source);}
         if rules==DUNGEON {dungeon_death(p,source);}
-        burst(game_x(p),eye(p),game_z(p),0xffcf70);release_grab(p);
+        if !(source && sword(ability(source)) && (rag_brute(p) || species(p)==SPIDER)) {
+            burst(game_x(p),eye(p),game_z(p),0xffcf70);
+        }
+        release_grab(p);
         store64(p+ROPE,0);
     }
     return 1;
@@ -334,15 +338,23 @@ fn weapon(p,held,pressed) {
                 store64(p+SEA_TIME,95);game_vector(p+SEA_X,game_x(p),game_y(p),game_z(p));
                 require(actor_send_strike(actor_address(seat(p)),2),"Duplicate flame strike");
                 store64(s+POWER_CD,1800);store64(p+CAST,28);sounds=sounds|1;
-            }else if k==KATANA && input_bits&THIRD {start=3;}
+            }else if sword(k) && ((input_bits&RELOAD) || (k==METHUSELAH && input_bits&THIRD)) {start=6;}
+            else if k==KATANA && input_bits&THIRD {start=3;}
             else if input_bits&FIRE {
                 start=1;
                 if k==METHUSELAH {start=4;}
                 if k==SPEAR {start=5;}
             }
         }
-        if start==1 {store64(s+WAIT,23);}
-        else if start>0 {store64(s+WAIT,49);}
+        if vr_blade_direct(p) {
+            if start==1 {store64(s+WAIT,14);}
+            else if start==6 {store64(s+WAIT,16);}
+            else if start>0 {store64(s+WAIT,24);}
+        }else {
+            if start==1 {store64(s+WAIT,23);}
+            else if start==6 {store64(s+WAIT,30);}
+            else if start>0 {store64(s+WAIT,49);}
+        }
         advance_blade(p,start);
         return 0;
     }
@@ -362,6 +374,29 @@ fn weapon(p,held,pressed) {
             let charge=load64(p+CHARGE);
             cast(p,k,530+charge*11,25+charge,2,100);
             store64(p+CHARGE,0);countdown(s+AMMO);store64(s+WAIT,16);
+        }
+    }else if k==CROSSBOW {
+        let ammo=load64(s+AMMO);
+        let charge=load64(p+CHARGE);
+        if alt {
+            if !ammo {
+                if pressed&ALT {notice(p,"Reload with R");}
+            }else if charge<60 {
+                let next=as_min(60,charge+1);
+                store64(p+CHARGE,next);
+                if p==self() && (next==15 || next==30 || next==45 || next==60) {
+                    sounds=sounds|512;
+                    if next==60 {notice(p,"Crossbow wound");}
+                }
+            }
+        }
+        if pressed&FIRE {
+            if !ammo {notice(p,"Reload with R");}
+            else if load64(p+CHARGE)<60 {notice(p,"Wind up first");}
+            else {
+                cast(p,CROSSBOW,1450,95,2,110);
+                store64(p+CHARGE,0);countdown(s+AMMO);store64(s+WAIT,18);
+            }
         }
     }else if capacity(k) && (primary || alt) {
         let ammo=load64(s+AMMO);

@@ -79,14 +79,18 @@ fn finish_size() {
     store64(blit_args+16,width);store64(blit_args+24,height);
     store64(blit_args+48,width);store64(blit_args+56,height);
 }
-fn finish_world() {
+fn finish_world_to(target) {
+    render_gl(device,"glBindFramebuffer",0x8ca8,load64(hdr+16),0,0,0,0);
     render_gl(device,"glBindFramebuffer",0x8ca9,load64(resolved+16),0,0,0,0);
     ffi_call_words(blit,blit_args);
     require(render_begin(device,highlights,width,height) &&
         render_texture(bloom,0,"sw_r4000",0,0x0de1,render_target_texture(resolved)) &&
         render_block(bloom,0,"sw_block4",4,sizes,16) && render_fullscreen(bloom,0),"Collecting highlights");
-    require(render_begin(device,0,width,height) &&
+    require(render_begin(device,target,width,height) &&
         render_texture(finish,0,"sw_r4000",0,0x0de1,render_target_texture(resolved)) &&
         render_texture(finish,0,"sw_r4002",2,0x0de1,render_target_texture(highlights)) &&
         render_block(finish,0,"sw_block4",4,sizes,16) && render_fullscreen(finish,0),"Colour composite");
+}
+fn finish_world() {
+    finish_world_to(0);
 }

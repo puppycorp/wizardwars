@@ -1,4 +1,6 @@
-import "motion.flex";
+import "gore.flex";
+import "cutting.flex";
+import "tracking.flex";
 
 // The simulation owns the weapon transform. Its origin is the grip, with
 // unit axes along the blade and its curve. The renderer consumes this same
@@ -20,12 +22,17 @@ global sweep_sample=0;
 global nearby_walls=0;
 global nearby_actors=0;
 global blade_hits=0;
+global cut_vx=0;
+global cut_vy=0;
+global cut_vz=0;
+global blade_pt=0;
 fn blade_init() {
+    cutting_init();tracking_init();
     blades=alloc(max_fighters*blade_stride*blade_history);idle_blades=alloc(max_fighters*blade_stride);
     combo_entry=alloc(max_fighters*8);
-    blade_key=alloc(56);sweep_sample=alloc(blade_stride);
+    blade_key=alloc(56);sweep_sample=alloc(blade_stride);blade_pt=alloc(24);
     nearby_walls=alloc(load64(solids+8)*8);nearby_actors=alloc(max_fighters*8);
-    blade_hits=alloc(max_fighters*16);
+    blade_hits=alloc(max_fighters*hit_bytes);
 }
 fn sword(k) {return k==KATANA || k==METHUSELAH;}
 fn blade_at(id,age) {return blades+(id*blade_history+age)*blade_stride;}
@@ -66,10 +73,11 @@ fn swing_at(p,k,form,time) {
     }
     if form==1 || form==2 {
         // A descending diagonal followed by its rising return.
-        let side=1;if form==2 {side= -1;}
-        grip_key(pose_weight(time,0,3),130+side*502,1180+side*325,-315,side*103,4+side*22,64,side*37);
-        grip_key(pose_weight(time,3,3),76,966,-748,-3,-9,64,-12);
-        grip_key(pose_weight(time,6,4),130-side*502,1180-side*325,-315,-side*103,4-side*22,64,-side*41);
+        let side=1;let roll=64;
+        if form==2 {side= -1;roll= -116;}
+        grip_key(pose_weight(time,0,3),130+side*502,1180+side*325,-315,side*103,4+side*22,roll,side*37);
+        grip_key(pose_weight(time,3,3),76,966,-748,-3,-9,roll,-12);
+        grip_key(pose_weight(time,6,4),130-side*502,1180-side*325,-315,-side*103,4-side*22,roll,-side*41);
         ready_key(pose_weight(time,11,7),k);
     }else if form==3 {
         // Hold the overhead anticipation, then accelerate through the target.
@@ -82,6 +90,11 @@ fn swing_at(p,k,form,time) {
         grip_key(pose_weight(time,15,5),85,1070,-782,-6,-6,82,-13);
         grip_key(pose_weight(time,20,5),-480,956,-219,-118,-13,82,-52);
         ready_key(pose_weight(time,26,11),k);
+    }else if form==6 {
+        grip_key(pose_weight(time,0,4),275,1165,-75,0,2,90,22);
+        grip_key(pose_weight(time,4,5),105,1215,-960,0,0,90,-18);
+        grip_key(pose_weight(time,13,11),275,1165,-75,0,2,90,10);
+        ready_key(pose_weight(time,17,7),k);
     }else {
         grip_key(pose_weight(time,0,14),493,998,335,19,14,0,39);
         grip_key(pose_weight(time,15,6),113,1150,-859,-2,-4,0,-24);
@@ -102,7 +115,20 @@ fn blade_point(b,out,length,bow) {
         i=i+8;
     }
 }
+// Use the same dimensions for an animated grip and a tracked one.
+fn blade_geometry(k,b) {
+    if k==SPEAR {
+        store64(b+B_SCALE,1000);
+        blade_point(b,b+B_ROOT,1250,0);blade_point(b,b+B_MID,2020,0);blade_point(b,b+B_TIP,2500,0);
+    }else {
+        let scale=470;if k==METHUSELAH {scale=545;}
+        store64(b+B_SCALE,scale);
+        blade_point(b,b+B_ROOT,862,0);blade_point(b,b+B_MID,2060,130);blade_point(b,b+B_TIP,3287,340);
+    }
+    return b;
+}
 fn blade_pose(p,b) {
+    if vr_blade_direct(p) {bytes_copy(b,tracked_blade(p),blade_stride);return b;}
     let id=seat(p);let k=ability(p);
     swing_key(p,k,actor_form(id),actor_frame(id));
     return orient_blade(p,k,b);
@@ -126,16 +152,31 @@ fn orient_blade(p,k,b) {
     orient_vector(b+B_EDGE,(ca*sc-sa*sb/1000000*cc)/1000000,cb*cc/1000000,
         (sa*sc+ca*sb/1000000*cc)/1000000,sn,cs,sp,cp);
     store64(b+B_TWIST,load64(key+48));
-    if k==SPEAR {
-        store64(b+B_SCALE,1000);
-        blade_point(b,b+B_ROOT,1250,0);blade_point(b,b+B_MID,2020,0);blade_point(b,b+B_TIP,2500,0);
-    }else {
-        // Centreline samples on katana.mesh, measured from its x=1.46 grip.
-        let scale=470;if k==METHUSELAH {scale=545;}
-        store64(b+B_SCALE,scale);
-        blade_point(b,b+B_ROOT,862,0);blade_point(b,b+B_MID,2060,130);blade_point(b,b+B_TIP,3287,340);
+    return blade_geometry(k,b);
+}
+fn blade_damage(p,form) {
+    if form==3 {return 82;}
+    if form==4 {return 64;}
+    if form==5 {return 52;}
+    if form==6 {if ability(p)==METHUSELAH {return 76;}return 62;}
+    return 43;
+}
+// An interrupted stroke may already have broken the skin. Resolve the
+// reserved contact under the old weapon and form before clearing its clock.
+fn settle_cuts(p) {
+    let id=seat(p);let form=actor_form(id);
+    if form && (actor_hits_a(id) || actor_hits_b(id)) {
+        let amount=blade_damage(p,form);let i=0;
+        while i<max_fighters {
+            let track=cut_track(id,i);
+            if load64(track) {finish_cut(p,actor(i),track,amount,0);}
+            i=i+1;
+        }
     }
-    return b;
+    clear_cuts(id);
+}
+fn cancel_blade(p) {
+    settle_cuts(p);actor_swing(seat(p),-1);
 }
 fn advance_blade(p,start) {
     let id=seat(p);
@@ -143,8 +184,23 @@ fn advance_blade(p,start) {
     // The actor consumes the combo window when chaining. Remember how
     // far the hand had already returned to rest for the next windup.
     if start==1 {store64(combo_entry+id*8,ease_ticks(actor_combo(id)-9,15));}
+    if start {settle_cuts(p);}
     let live=actor_swing(id,start);
     let f=actor_frame(id);
+    if vr_blade_direct(p) {
+        let i=blade_history-1;
+        while i>0 {
+            bytes_copy(blade_at(id,i),blade_at(id,i-1),blade_stride);
+            i=i-1;
+        }
+        bytes_copy(blade_at(id,0),tracked_blade(p),blade_stride);
+        if f {
+            let vr_live= !actor_recoil(id) && f<=12 && (tracked_speed(p)>=26 || actor_hits_a(id) || actor_hits_b(id));
+            if f==1 && range2(p,self())<324000000 {sounds=sounds|2;}
+            if vr_live {require(actor_send_strike(actor_address(id),1),"Duplicate swing");}
+        }
+        return 0;
+    }
     if f {
         let i=as_min(f-1,blade_history-1);
         while i>0 {
@@ -172,33 +228,146 @@ fn blade_contact(b,box) {
     }
     return 2000001;
 }
-fn blade_sparks(b,t,color) {
+fn blade_hit_point(b,t,out) {
     let a=b+B_ROOT;
     if t>1000000 {t=t-1000000;a=a+24;}
-    burst(game_x(a)+(game_x(a+24)-game_x(a))*t/1000000,
-        game_y(a)+(game_y(a+24)-game_y(a))*t/1000000,
-        game_z(a)+(game_z(a+24)-game_z(a))*t/1000000,color|0x01000000);
+    store64(out,game_x(a)+(game_x(a+24)-game_x(a))*t/1000000);
+    store64(out+8,game_y(a)+(game_y(a+24)-game_y(a))*t/1000000);
+    store64(out+16,game_z(a)+(game_z(a+24)-game_z(a))*t/1000000);
+    return out;
 }
-fn blade_impact(p,q,b,t,amount) {
-    let dx=game_x(p)-game_x(q);let dz=game_z(p)-game_z(q);
-    let parry=ability(q)==KATANA && parrying(q) && facing(q,dx,dz);
-    if parry && actor_melee_parry(seat(q)) {
-        stun(p,21);notice(q,"Parry");notice(p,"Parried");
-        blade_sparks(b,t,0xffedac);
-        if range2(p,self())<324000000 {sounds=sounds|1024;}
-        return 1;
+fn blade_sparks(b,t,color) {
+    blade_hit_point(b,t,blade_pt);
+    burst(game_x(blade_pt),game_y(blade_pt),game_z(blade_pt),color|0x01000000);
+}
+fn monster_wound(p,q,point,amount,head,v,blunt,track) {
+    let kind=species(q);let dance=death_frame(q);
+    let form=actor_form(seat(p));
+    if form==6 && head {amount=amount+34;}
+    if blunt {amount=as_max(1,amount/4);}
+    if !hurt_player(q,p,amount) {return 0;}
+    let mark=track+C_MARK;let bracer=load64(track+C_BRACER);
+    if load64(mark) {bytes_copy(skin_mark(q),mark,mark_bytes);}
+    let x=game_x(point);let y=game_y(point);let z=game_z(point);
+    if bracer {
+        metal_flecks(x,y,z,v);
+        if load64(track+C_STATION) {blood_spray(x,y,z,kind,game_x(v),game_y(v),game_z(v),3);}
+    }else if !blunt {blood_spray(x,y,z,kind,game_x(v),game_y(v),game_z(v),10);}
+    if ability(p)==METHUSELAH {burst(x,y,z,0x01ff9944);}
+    if range2(p,self())<324000000 {
+        if blunt {sounds=sounds|65536;}
+        else if bracer {sounds=sounds|16777216;}
+        else {sounds=sounds|2048;}
     }
-    if defend(q,dx,dz,amount*23,0) {
-        blade_sparks(b,t,0x68eaff);return 1;
-    }
-    if hurt_player(q,p,amount) {
-        let color=0x9ffbff;if ability(p)==METHUSELAH {color=0xff9944;}
-        blade_sparks(b,t,color);
-        if range2(p,self())<324000000 {sounds=sounds|2048;}
+    if !living(q) {
+        if rag_brute(q) {spawn_corpse(q,load64(q+SEVERED),dance,game_x(v)/5,game_z(v)/5);}
+    }else if form==6 {
+        stun(q,24);
+        let off_y=as_clamp(y-game_y(q),200,1900);
+        store64(q+IMPALE,22|((seat(p)+1)<<16)|(off_y<<24));
+        if head {notice(p,"Skewered!");}else {notice(p,"Impaled!");}
     }
     return 0;
 }
-fn blade_sample(p,b,walls,targets,amount) {
+fn finish_cut(p,q,track,amount,through) {
+    let part=load64(track);store64(track,0);
+    if !living(q) || actor_address(seat(q))!=load64(track+C_TARGET) {return 0;}
+    let point=track+C_POINT;let bit=1<<(part-1);let sev=load64(q+SEVERED);
+    let end=load64(track+C_END);
+    if !through || ((sev&bit) && (!end || end!=cut_profile(sev,part))) {
+        return monster_wound(p,q,track+C_ENTRY,amount,0,track+C_MOTION,0,track);
+    }
+    let kind=species(q);let dance=death_frame(q);
+    sev=sev|bit;
+    let profile=load64(track+C_STATION);
+    if kind!=SPIDER {
+        let shift=profile_shift(part);
+        if end {sev=sev&((8388607<<shift)^ -1);}
+        sev=sev|(profile<<shift);
+        // Only a loose section needs both ends. The live fighter keeps
+        // the most recent (closest to the shoulder) cut on each arm.
+        profile=profile|(end<<23);
+    }
+    else if part>3 {
+        let side=1;if part>=8 {side= -1;}
+        sev=sev|(as_clamp((profile*63+1000)/2000,1,62)<<leg_shift(part));
+        let gait=spider_gait(q,side,(part-4)%4);
+        profile=leg_station(sev,part)|((gait+192)<<11);
+    }
+    if part==1 {amount=(health(q)+999)*2;}
+    else if part<=3 {
+        if (sev&6)==6 {amount=amount+55;}else {amount=amount+20;}
+    }else {amount=amount+20;}
+    let v=track+C_MOTION;
+    let x=game_x(point);let y=game_y(point);let z=game_z(point);
+    let pivot=point;
+    if kind!=SPIDER {pivot=part_pivot(q,dance,part,profile);}
+    else if part>3 {pivot=leg_pivot(q,part,profile);}
+    if !hurt_player(q,p,amount) {return 0;}
+    store64(q+SEVERED,sev);
+    spawn_severed(q,part,as_max(0,dance),profile,pivot,v);
+    blood_spray(x,y,z,kind,game_x(v),game_y(v),game_z(v),29);
+    if !living(q) {
+        if rag_brute(q) {spawn_corpse(q,sev,dance,game_x(v)/5,game_z(v)/5);}
+    }else {
+        if kind==TROLL && actor_windup(seat(q)) && !tumbling(q) {
+            store64(q+CUT_RECOVERY,(tick<<10)|dance);
+            // Both attack clips meet the walk at its planted frame 15.
+            store64(q+WALK,15*360000/walk_frames);
+        }
+        stun(q,28);
+    }
+    if part==1 {notice(p,"Decapitated!");}
+    else if part>3 {notice(p,"Leg severed!");}
+    else if (profile&2047)>1000 {notice(p,"Forearm severed!");}
+    else {notice(p,"Arm severed!");}
+    if range2(p,self())<324000000 {sounds=sounds|8388608;}
+    return 0;
+}
+fn blade_impact(p,b,hit,amount,n,steps) {
+    let q=load64(hit+8);let t=load64(hit);
+    let track=cut_track(seat(p),seat(q));
+    if !load64(track) {
+        if !actor_contact(seat(p),seat(q)) || actor_immunity(seat(q)) {return 0;}
+        let dx=game_x(p)-game_x(q);let dz=game_z(p)-game_z(q);
+        let parry=ability(q)==KATANA && parrying(q) && facing(q,dx,dz);
+        if parry && actor_melee_parry(seat(q)) {
+            stun(p,21);notice(q,"Parry");notice(p,"Parried");
+            blade_sparks(b,t,0xffedac);
+            if range2(p,self())<324000000 {sounds=sounds|1024;}
+            return 1;
+        }
+        if defend(q,dx,dz,amount*23,0) {
+            blade_sparks(b,t,0x68eaff);return 1;
+        }
+    }
+    let link=load64(hit+H_LINK);
+    if !link {
+        if hurt_player(q,p,amount) {
+            let color=0x9ffbff;if ability(p)==METHUSELAH {color=0xff9944;}
+            blade_sparks(b,t,color);
+            if range2(p,self())<324000000 {sounds=sounds|2048;}
+        }
+        return 0;
+    }
+    let at=load64(hit+H_EDGE);
+    steel_point(blade_pt,steel_sample,at);
+    steel_point(edge_from,steel_prev,at);steel_point(edge_to,steel_now,at);
+    game_vector(edge_to,game_x(edge_to)-game_x(edge_from),game_y(edge_to)-game_y(edge_from),game_z(edge_to)-game_z(edge_from));
+    let slash=sword(ability(p)) && actor_form(seat(p))!=6;
+    let sharp=slash && edge_speed(b,edge_to,26);
+    if !load64(track) {
+        store64(track+C_MARK,0);store64(track+C_BRACER,0);
+        if sharp {mark_entry(track,q,b,hit);}
+    }
+    let result=trace_cut(p,q,b,hit,track,n,steps);
+    if result==1 {return 0;}
+    if load64(track) {return finish_cut(p,q,track,amount,result==2);}
+    let part=load64(link+HIT_PART);
+    let blunt=vr_blade_direct(p) && slash && !sharp;
+    return monster_wound(p,q,blade_pt,amount,part==1 || part==HIT_SKULL,edge_to,blunt,track);
+}
+fn blade_sample(p,b,walls,targets,amount,n,steps) {
     let limit=2000001;let cell_hit=0;let i=0;
     let a=b+B_ROOT;
     while i<walls {
@@ -218,27 +387,58 @@ fn blade_sample(p,b,walls,targets,amount) {
     }
     // Resolve near to far along the edge so a defender can protect a
     // player behind them regardless of seat order.
-    let count=0;i=0;
+    let count=0;let id=seat(p);i=0;
     while i<targets {
-        let q=load64(nearby_actors+i*8);
-        let t=blade_contact(b,q+BOX);
-        if t<limit {
-            let at=count;
-            while at>0 && load64(blade_hits+at-16)>t {
-                bytes_copy(blade_hits+at,blade_hits+at-16,16);at=at-16;
-            }
-            store64(blade_hits+at,t);store64(blade_hits+at+8,q);count=count+16;
+        let q=load64(nearby_actors+i*8);let target=seat(q);
+        let track=cut_track(id,target);let part=load64(track);
+        let mask=actor_hits_a(id);if target>=36 {mask=actor_hits_b(id);}
+        if living(q) && (part || !(mask&(1<<(target%36)))) {
+            move_rig(q,n,steps);
+            if body_contact(hit_probe,b,q,limit,track) {
+                let at=count;let t=load64(hit_probe);
+                while at>0 && load64(blade_hits+at-hit_bytes)>t {
+                    bytes_copy(blade_hits+at,blade_hits+at-hit_bytes,hit_bytes);at=at-hit_bytes;
+                }
+                bytes_copy(blade_hits+at,hit_probe,hit_bytes);count=count+hit_bytes;
+            }else if part {finish_cut(p,q,track,amount,0);}
         }
         i=i+1;
     }
     i=0;
     while i<count {
-        let q=load64(blade_hits+i+8);
-        if actor_contact(seat(p),seat(q)) && blade_impact(p,q,b,load64(blade_hits+i),amount) {return 1;}
-        i=i+16;
+        if blade_impact(p,b,blade_hits+i,amount,n,steps) {return 1;}
+        i=i+hit_bytes;
     }
     if limit<=2000000 {
-        if cell_hit {affect_cell(cell_hit,amount*2,0);}
+        blade_hit_point(b,limit,blade_pt);
+        let hx=game_x(blade_pt);let hy=game_y(blade_pt);let hz=game_z(blade_pt);
+        if cell_hit {
+            let mat=load8(cell_hit);let hot=ability(p)==METHUSELAH;
+            let dmg=amount*2;if mat==WOOD || mat==ICE {dmg=amount*3;}
+            let broke=strike_cell(cell_hit,dmg,hot,cut_vx,cut_vz);
+            spawn_gash(hx,hy,hz,b+B_AXIS,mat,hot,actor_form(seat(p))==6);
+            let h=fracture_hash(tick*173+index_of(cell_hit)*79+seed);
+            let nchips=1;if mat==WOOD || mat==ICE {nchips=2;}
+            let ci=0;
+            while ci<nchips {
+                let rad=48+(h+ci*29)%28;
+                let cvx=cut_vx/5+((h+ci*97)%91-45);
+                let cvz=cut_vz/5+(((h>>4)+ci*61)%91-45);
+                let cvy=55+((h>>8)+ci*37)%65;
+                spawn_fragment(hx,hy+20,hz,mat,rad,cvx,cvy,cvz);
+                ci=ci+1;
+            }
+            let scol=0xffcf84;
+            if mat==ICE {scol=0x9ef4ff;}
+            else if mat==WOOD {scol=0xe5a858;}
+            blade_sparks(b,limit,scol);
+            if range2(p,self())<324000000 {
+                if mat==ROCK {sounds=sounds|1024;}
+                else {sounds=sounds|1048576;}
+            }
+            if (mat==WOOD || mat==ICE) && broke {return 0;}
+            return 1;
+        }
         blade_sparks(b,limit,0xffcf84);
         if range2(p,self())<324000000 {sounds=sounds|1024;}
         return 1;
@@ -247,13 +447,13 @@ fn blade_sample(p,b,walls,targets,amount) {
 }
 fn sweep_blade(p) {
     let id=seat(p);let now=blade_at(id,0);let prev=blade_at(id,1);
-    let form=actor_form(id);let amount=43;
+    let form=actor_form(id);
     if !form {return 0;}
-    if form==3 {amount=82;}
-    if form==4 {amount=64;}
-    if form==5 {amount=52;}
-    // Cull just once for the whole swept volume, then sample at most
-    // 40 mm of motion per step, less than the radius of the blade.
+    let amount=blade_damage(p,form);
+    cut_vx=load64(now+B_TIP)-load64(prev+B_TIP);
+    cut_vy=load64(now+B_TIP+8)-load64(prev+B_TIP+8);
+    cut_vz=load64(now+B_TIP+16)-load64(prev+B_TIP+16);
+    // Cull once for the swept volume, including extended fists and feet.
     let x0=game_x(p);let x1=x0;let z0=game_z(p);let z1=z0;
     let travel=0;let i=B_ROOT;
     while i<=B_TIP {
@@ -265,7 +465,7 @@ fn sweep_blade(p) {
         i=i+24;
     }
     x0=x0-48;x1=x1+48;z0=z0-48;z1=z1+48;
-    let walls=0;let targets=0;i=0;
+    let walls=0;let targets=0;let motion=0;i=0;
     while i<load64(solids) {
         let box=solids+16+i*48;
         if x0<=load64(box+24) && x1>=load64(box) && z0<=load64(box+40) && z1>=load64(box+16) {
@@ -273,29 +473,60 @@ fn sweep_blade(p) {
         }
         i=i+1;
     }
+    let moving= !vr_blade_direct(p) || tracked_speed(p)>=26;
     i=0;
     while i<max_fighters {
-        let q=actor(i);let box=q+BOX;
-        if living(q) && hostile(p,q) && x0<=load64(box+24) && x1>=load64(box) &&
-           z0<=load64(box+40) && z1>=load64(box+16) {
+        let q=actor(i);let box=q+BOX;let track=cut_track(id,i);
+        let pad=0;
+        if rag_brute(q) {pad=1450;}
+        if species(q)==SPIDER {pad=750;}
+        if moving && living(q) && hostile(p,q) && x0<=load64(box+24)+pad && x1>=load64(box)-pad &&
+           z0<=load64(box+40)+pad && z1>=load64(box+16)-pad {
+            motion=as_max(motion,capture_rig(q,track));
             store64(nearby_actors+targets*8,q);targets=targets+1;
-        }
+        }else if load64(track) {finish_cut(p,q,track,amount,0);}
         i=i+1;
     }
-    let steps=1+render_root(travel)/40;let n=0;
-    while n<=steps {
-        i=B_ROOT;
+    if !moving {return 0;}
+    // Stay inside the narrowest bone even on a fast sub-tick crossing.
+    let spacing=40;
+    if targets {
+        spacing=13;steel_segments=5;
+        if ability(p)==SPEAR {steel_segments=2;}
+        steel_shape(steel_prev,prev);steel_shape(steel_now,now);
+    }
+    let steps=1+(render_root(travel)+motion)/spacing;let n=0;let stopped=0;
+    while n<=steps && !stopped {
+        i=B_AXIS;
         while i<B_TWIST {
             let from=load64(prev+i);
             store64(sweep_sample+i,from+(load64(now+i)-from)*n/steps);
             i=i+8;
         }
-        if blade_sample(p,sweep_sample,walls,targets,amount) {
+        if targets {
+            i=0;
+            while i<=(steel_segments+1)*24-8 {
+                let from=load64(steel_prev+i);
+                store64(steel_sample+i,from+(load64(steel_now+i)-from)*n/steps);
+                i=i+8;
+            }
+        }
+        if blade_sample(p,sweep_sample,walls,targets,amount,n,steps) {
             actor_rebound(id,1000-n*1000/steps);
             blade_pose(p,now);
-            return 1;
+            stopped=1;
         }
         n=n+1;
     }
-    return 0;
+    let last=24;if form<=2 {last=9;}else if form==6 {last=13;}
+    if vr_blade_direct(p) {last=12;}
+    if stopped || actor_frame(id)>=last {
+        i=0;
+        while i<targets {
+            let q=load64(nearby_actors+i*8);let track=cut_track(id,seat(q));
+            if load64(track) {finish_cut(p,q,track,amount,0);}
+            i=i+1;
+        }
+    }
+    return stopped;
 }

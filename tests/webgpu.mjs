@@ -53,10 +53,10 @@ function take(size) {
     return data.subarray(offset, cursor);
 }
 const word = () => Number(take(8).readBigUInt64LE());
-const vertices = word(), casters = word(), hudCount = word(), floorVertices = word(), trailStart = word();
+const vertices = word(), casters = word(), hudCount = word(), floorVertices = word(), trailStart = word(), rigidCount = word();
 assert(casters <= trailStart && trailStart <= vertices);
 const view = take(64), light = take(64);
-const frame = uniform(take(224)), pose = uniform(take(1616)), bounds = uniform(take(16));
+const frame = uniform(take(224)), bounds = uniform(take(16));
 
 // The game passes OpenGL clip matrices. Remap depth to [0,1] and flip
 // the shadow render target so light-space UVs address its upper-left origin.
@@ -85,14 +85,39 @@ function takeMesh(count) {
 const world = takeMesh(vertices), hud = buffer(take(hudCount * 36));
 const identity = uniform(new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]));
 const rigid = [];
-while (cursor < data.length) {
+for (let i = 0; i < rigidCount; i++) {
     const count = word(), placement = uniform(take(64));
     rigid.push({mesh: takeMesh(count), placement, count});
 }
 assert(rigid.length > 1, "Missing wizard mesh");
+const meshPaths = [null, "target/orkki.mesh", "target/katana.mesh", "target/ak47.mesh"];
+const sharedMeshes = new Map();
+function sharedMesh(source) {
+    let cached = sharedMeshes.get(source);
+    if (!cached) {
+        const file = readFileSync(meshPaths[source]);
+        const count = Number(file.readBigUInt64LE());
+        cached = {mesh: buffer(file.subarray(16, 16 + count * 36)), count};
+        sharedMeshes.set(source, cached);
+    }
+    return cached;
+}
+const draws = [];
+while (cursor < data.length) {
+    const flags = word(), start = word(), count = word(), pose = uniform(take(1648));
+    const shadow = Boolean(flags & 1), source = flags >> 1;
+    let mesh;
+    if (source === 0) {
+        mesh = buffer(take(count * 36));
+    } else {
+        const shared = sharedMesh(source);
+        assert(start + count <= shared.count, "Model slice out of bounds");
+        mesh = shared.mesh;
+    }
+    draws.push({shadow, mesh, start, count, pose});
+}
+assert(draws.length > 0, "Missing actor mesh");
 assert.equal(cursor, data.length);
-const mesh = readFileSync(["orc", "tumble"].includes(sample) ? "target/orkki.mesh" : "target/katana.mesh");
-const meshCount = Number(mesh.readBigUInt64LE());
 // Match OpenGL's generated mip chain, including the colour and alpha
 // channels of the periodic terrain and material maps.
 function image(path, width, height, channels, levels, offset = 0) {
@@ -173,29 +198,37 @@ async function draw(name, layout, mesh, count, bindings) {
             entries: Object.entries(resources).map(([binding, resource]) => ({binding: +binding, resource})),
         }));
     }
-    bind(bindings);
-    if (mesh) pass.setVertexBuffer(0, mesh);
-    pass.draw(count, 1, name === "depth" ? floorVertices : trail ? trailStart : 0);
-    if (name === "depth" || name === "stone") {
-        for (const outfit of rigid) {
-            bind({...bindings, 10: outfit.placement});
-            pass.setVertexBuffer(0, outfit.mesh);
-            pass.draw(outfit.count);
+    if (name === "model-depth" || name === "model") {
+        for (const item of draws) {
+            if (onlyDepth && !item.shadow) continue;
+            bind({...bindings, 4: item.pose});
+            pass.setVertexBuffer(0, item.mesh);
+            pass.draw(item.count, 1, item.start);
+        }
+    } else {
+        bind(bindings);
+        if (mesh) pass.setVertexBuffer(0, mesh);
+        pass.draw(count, 1, name === "depth" ? floorVertices : trail ? trailStart : 0);
+        if (name === "depth" || name === "stone") {
+            for (const outfit of rigid) {
+                bind({...bindings, 10: outfit.placement});
+                pass.setVertexBuffer(0, outfit.mesh);
+                pass.draw(outfit.count);
+            }
         }
     }
     pass.end();
 }
 const modelLayout = {arrayStride: 36, attributes: [position, normal, attribute(2, 24, "float32x2"), packed]};
-const model = buffer(mesh.subarray(16, 16 + meshCount*36));
 const lightCamera = projection(light, true);
 const lighting = {1: uniform(light), 2: shadow, 3: device.createSampler({compare: "less-equal", minFilter: "linear", magFilter: "linear"})};
 await draw("depth", sceneLayout, world, casters - floorVertices, {1: lightCamera, 10: identity, 11: frame});
-await draw("model-depth", modelLayout, model, meshCount, {0: lightCamera, 4: pose});
+await draw("model-depth", modelLayout, null, 0, {0: lightCamera});
 await draw("stone", sceneLayout, world, trailStart, {
     0: camera, ...lighting, 4: frame, 6: slate, 7: repeat, 8: oak, 9: repeat, 10: identity, 11: frame, 12: horizon, 13: repeat,
 });
 await draw("sky", null, null, 3, {0: camera, 1: lighting[1], 4: frame, 6: horizon, 7: repeat, 8: slate, 9: repeat});
-await draw("model", modelLayout, model, meshCount, {0: camera, ...lighting, 4: pose, 5: frame});
+await draw("model", modelLayout, null, 0, {0: camera, ...lighting, 5: frame});
 if (vertices > trailStart) await draw("ribbon", sceneLayout, world, vertices - trailStart, {0: camera});
 const linear = device.createSampler({minFilter: "linear", magFilter: "linear"});
 await draw("bloom", null, null, 3, {0: resolved, 1: linear, 4: sizes});

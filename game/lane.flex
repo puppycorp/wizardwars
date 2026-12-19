@@ -17,6 +17,7 @@ fn lane_hero(i,class) {
     let p=init_fighter(i,WIZARD,side,class,lane_x(i)*s,0,-s*31400,180000*(side-1));
     store64(p+LEVEL,1);actor_prepare_bot(i,i*4+10,0);
     store64(p+STRAFE,lane_x(i)*s);store64(p+GOLD,25);
+    if i<humans && start_slot==9 {equip_start(p);}
     walk_world(p,0,0,0,6);bounds(p);return p;
 }
 fn objective(i,side,kind,z,hp) {

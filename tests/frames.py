@@ -118,6 +118,15 @@ assert all(np.abs(f[boots] - ready[boots]).mean() > 6 for f in (cut, low, rise, 
 r, g, b = frame("greatsword")[275:614, :572].transpose(2, 0, 1)
 assert ((r > 245) & (g > 133) & (r - b > 150)).sum() > 1750, "Missing flame sweep"
 
+# A guided stroke should stay on the same side of the target as its tip,
+# whether viewed from the shoulder or in first person. The returning blade
+# must be visible to the left of the orc even with the wizard in frame.
+assert edge_pixels(frame("mouse-shoulder")[340:490, 670:905]) > 460, "Hidden shoulder-view stroke"
+assert edge_pixels(frame("mouse-cut")[400:585, 745:980]) > 900, "Hidden first-person stroke"
+assert edge_pixels(frame("mouse-backhand")[265:412, 430:590]) > 185, "Hidden backhand"
+r, g, b = frame("mouse-section")[320:410, 811:920].transpose(2, 0, 1)
+assert ((r > 60) & (r > g * 3) & (r > b * 2)).sum() > 145, "Missing cap on the second loose section"
+
 
 def violet(image):
     r, g, b = image.transpose(2, 0, 1)
@@ -143,4 +152,57 @@ dungeon = frame("dungeon")
 assert dungeon[20:140, 350:930].mean() < play[20:140, 350:930].mean() * 0.5, "Dungeon ceiling should be dark"
 assert dungeon[37:45, 90:260, 0].mean() > 195 and dungeon[64:72, 90:260, 2].mean() > 205
 assert frame("dungeon-map", 18)[150:570, 440:840].std() > 24
-print("Native OpenGL frame checks passed, including Boss Hunt and Dungeon.")
+fps, fps_blade = frame("fps"), frame("fps-blade")
+assert fps[20:140, 350:930].mean() < play[20:140, 350:930].mean() * 0.5
+assert fps_blade[20:140, 350:930].mean() < play[20:140, 350:930].mean() * 0.5
+assert np.abs(fps - dungeon).mean() > 15
+assert np.abs(fps_blade[320:, 500:] - fps[320:, 500:]).mean() > 5
+vr = frame("vr-sbs")
+left, right = vr[:, :640], vr[:, 640:]
+assert left.std() > 20 and right.std() > 20
+assert left[20:140, 160:480].mean() < play[20:140, 350:930].mean() * 0.5
+assert right[20:140, 160:480].mean() < play[20:140, 350:930].mean() * 0.5
+assert 3.0 < np.abs(left - right).mean() < 90.0
+vr_hands = frame("vr-hands")
+hl, hr = vr_hands[:, :640], vr_hands[:, 640:]
+assert hl.std() > 20 and hr.std() > 20
+assert hl[20:140, 160:480].mean() < play[20:140, 350:930].mean() * 0.5
+assert hr[20:140, 160:480].mean() < play[20:140, 350:930].mean() * 0.5
+assert 3.0 < np.abs(hl - hr).mean() < 90.0
+assert np.abs(vr_hands - vr).mean() > 4.0
+vr_pull = frame("vr-pull")
+pl, pr = vr_pull[:, :640], vr_pull[:, 640:]
+assert pl.std() > 20 and pr.std() > 20
+assert 3.0 < np.abs(pl - pr).mean() < 90.0
+assert ((vr_pull[:, :, 2] > 200) & (vr_pull[:, :, 1] > 180)).sum() > 200
+vr_holsters = frame("vr-holsters")
+hhl, hhr = vr_holsters[:, :640], vr_holsters[:, 640:]
+assert hhl.std() > 20 and hhr.std() > 20
+assert 3.0 < np.abs(hhl - hhr).mean() < 90.0
+vr_crossbow = frame("vr-crossbow")
+cl, cr = vr_crossbow[:, :640], vr_crossbow[:, 640:]
+assert cl.std() > 20 and cr.std() > 20
+assert 3.0 < np.abs(cl - cr).mean() < 90.0
+assert ((vr_crossbow[:, :, 0] > 180) & (vr_crossbow[:, :, 1] > 130)).sum() > 200
+vr_sword = frame("vr-sword")
+sl, sr = vr_sword[:, :640], vr_sword[:, 640:]
+assert sl.std() > 20 and sr.std() > 20
+assert 3.0 < np.abs(sl - sr).mean() < 90.0
+assert ((vr_sword[:, :, 2] > 170) & (vr_sword[:, :, 1] > 150)).sum() > 200
+vr_dis = frame("vr-dismember")
+dl, dr = vr_dis[:, :640], vr_dis[:, 640:]
+assert dl.std() > 20 and dr.std() > 20
+assert 3.0 < np.abs(dl - dr).mean() < 90.0
+# Inspect the shaded cross section under the brass bracer in each eye.
+# A red health bar or a spray elsewhere in the image cannot pass this.
+for eye in (dl, dr):
+    r, g, b = eye[376:419, 270:420].transpose(2, 0, 1)
+    assert ((r > 70) & (r > g * 3) & (r > b * 2)).sum() > 330, "Missing forearm cap"
+# The two captures share the lifted arm, lighting, particles and camera.
+# Only the near face of the struck bracer may gain a bright lip and groove.
+nick, clean = frame("nick"), frame("bracer")
+change = nick.sum(axis=2) - clean.sum(axis=2)
+inside = change[255:496, 566:742]
+assert (inside > 150).sum() > 450 and (inside < -90).sum() > 500, "Missing metal nick"
+assert (np.abs(change) > 90).sum() == (np.abs(inside) > 90).sum(), "Mark left the moving bracer"
+print("Native OpenGL frame checks passed, including Boss Hunt, Dungeon, FPS, VR hands, pull, holsters, crossbow, sword and dismemberment.")

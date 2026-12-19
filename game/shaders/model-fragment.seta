@@ -3,7 +3,7 @@ plugin wizardwars.model_fragment v1 {}
 shader fragment {
     struct Pose {
         origin: vec4f, action: vec4f, camera: vec4f, axis: vec4f, edge: vec4f,
-        bones: array<vec4f, 96>
+        bones: array<vec4f, 96>, wound: vec4f, plane: vec4f
     }
     uniform pose: Pose binding(4)
     input coord: vec4f builtin(position)
@@ -102,12 +102,41 @@ shader fragment {
                 rgb += warm * warning * (0.19 + 0.31 * rim)
             } else if part == 7 {
                 rgb *= 0.89 + 0.18 * cos(atan2(rest.x, rest.z) * 17.0)
+            } else if part == 9 {
+                let radial = length(rest)
+                let fibres = sin(94.0 * radial + 3.2 * grain + 1.3 * scratch)
+                let marrow = 1.0 - smoothstep(0.044, 0.064, radial + 0.008 * grain)
+                let flesh = pigment * (0.73 + 0.12 * fibres + 0.13 * grain)
+                let bone = vec3f(0.94, 0.73, 0.49) * (0.76 + 0.19 * scratch)
+                rgb = mix(flesh, bone, marrow) * (0.3 + lit)
+                rgb += vec3f(0.42, 0.21, 0.14) * pow(halfLight, 22.0) * shadow
             }
             if part == 2 { rgb = warm * (1.7 + warning) + 0.15 }
+            if pose.wound.w > 0.0 and part != 9 and part != 2 {
+                let delta = rest - pose.wound.xyz
+                let taper = 1.0 - smoothstep(0.08, pose.wound.w, length(delta))
+                let depth = dot(delta, normalize(pose.plane.xyz)) + 0.0025 * scratch
+                let width = 0.019 * taper
+                let line = 1.0 - smoothstep(width, width + 0.006, abs(depth))
+                let blood = select(vec3f(0.67, 0.033, 0.017), vec3f(0.36, 0.56, 0.075), kind == 3)
+                let lip = blood * (lit + 0.28)
+                let groove = blood * vec3f(0.31, 0.15, 0.1)
+                if part == 4 or part == 5 or part == 8 {
+                    // A nick catches light on one edge of the metal.
+                    lip = vec3f(0.97, 0.81, 0.56) * (lit + 0.34)
+                    groove = vec3f(0.076, 0.033, 0.028)
+                }
+                let edge = smoothstep(0.0, 0.013, depth)
+                rgb = mix(rgb, mix(groove, lip, edge), line * smoothstep(0.0, 0.32, taper))
+            }
             rgb += warm * warning * (0.085 + 0.53 * rim)
+            if pose.edge.z > 0.001 {
+                rgb = mix(rgb, vec3f(0.52, 0.035, 0.03), pose.edge.z * (0.12 + 0.32 * rim))
+            }
             if pose.action.w >= 0.0 {
                 rgb *= mix(0.64, 1.0, smoothstep(0.0, 0.57, point.y - pose.origin.y))
-            } else {
+            } else if pose.action.w > -1.5 {
+                // Only a living wizard's stun spell leaves a violet rim.
                 rgb += vec3f(0.38, 0.13, 0.79) * rim * (0.32 + pose.action.z)
             }
             rgb += firelight(n, eye) * select(1.0, 1.28, dungeon)

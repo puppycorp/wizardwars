@@ -22,7 +22,7 @@ fn run_game() {
     if capture {device=render_open_headless(width,height,4);}
     else {device=render_open("Wizard Wars",width,height,GUI_RESIZABLE|GUI_HIGH_DPI);}
     require(device,"Opening OpenGL 4.5");
-    graphics_init();hud_init();
+    graphics_init();hud_init();vr_init();
     if address {
         if !room_open(joining,address,service,requested_players,selected_seed) {require(0,net_error);}
         if capture {
@@ -31,7 +31,7 @@ fn run_game() {
     }
     if capture {screenshot();}
     else {interactive();}
-    disconnect();hud_close();graphics_close();
+    disconnect();vr_close();hud_close();graphics_close();
     render_close(device);gui_quit();
     return 0;
 }

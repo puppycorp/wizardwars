@@ -265,7 +265,7 @@ fn accept_roster(p,n) {
     let mask=load64(p+32);let classes=load64(p+40);let id=load64(p+48);
     let map=load64(p+56);let slot=load64(p+64);
     if (stage!=WAITING && stage!=SYNCING) || id<0 || id>DUNGEON || size<2 || size>player_limit(id) ||
-        n!=72+size*8 || me<0 || me>=size || map<0 || map>4294967295 || (slot!=1 && slot!=8) ||
+        n!=72+size*8 || me<0 || me>=size || map<0 || map>4294967295 || (slot!=1 && slot!=8 && slot!=9) ||
         mask<1 || mask>=(1<<size) || !(mask&(1<<me)) || classes<0 || classes>=(1<<(2*size)) ||
         ((classes>>(2*me))&3)!=build || load64(p+72+me*8)!=load64(local_name()) ||
         (stage==SYNCING && mask!=(1<<size)-1) {return 0;}
@@ -362,7 +362,7 @@ fn guest_frame(now,due,until) {
     while due>0 && game_client_pending(replica)<16 {
         sample_into(decoded);
         let seq=queue_control(decoded);
-        if !seq || !stream_send(0,control,48) || !game_client_sent(replica) {
+        if !seq || !stream_send(0,control,control_bytes) || !game_client_sent(replica) {
             return net_fail("Unable to send controls");
         }
         store64(sent_times+(seq%16)*8,now);due=due-1;

@@ -1,4 +1,5 @@
 import "../game/lobby.flex";
+import "tracked-room.flex";
 
 fn baseline(id,size,seat_id) {
     replication_clear();net_error=0;
@@ -237,7 +238,7 @@ fn run_game() {
         "Reject hidden trailing bytes and invalid name characters");
     require(set_name("wizard12") && same(local_name(),"WIZARD12") && valid_name(load64(local_name())),
         "Normalize a command-line name");
-    input_checks();prediction_checks();party_checks();
+    input_checks();prediction_checks();tracked_room_checks();party_checks();
     let deflected=deflection_turn(0);
     require(deflected==deflection_turn(1),"The two seats disagree on the wing return");
     raid_checks();dungeon_net_checks();replication_clear();

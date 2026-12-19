@@ -5,6 +5,7 @@ import "arena.flex";
 global loot=0;
 global loot_bodies=0;
 global loot_max=128;
+global start_slot=1;
 fn pickup(i) {return loot+i*80;}
 fn loot_body(i) {return loot_bodies+i*chunk_size;}
 fn sync_loot(i) {
@@ -17,6 +18,7 @@ fn capacity(k) {
     if k==ARC {return 36;}
     if k==BOMB {return 3;}
     if k==BOW {return 8;}
+    if k==CROSSBOW {return 6;}
     return 0;
 }
 fn make_item(s,k) {
@@ -50,10 +52,14 @@ fn equip(p,n) {
     if n<1 || n>max_slots || !load64(bag(p,n)) {return 0;}
     if n!=load64(p+ACTIVE) {
         if actor_fire_ticks(seat(p)) {actor_firebolt(seat(p),0,0,1);}
-        store64(p+ACTIVE,n);actor_swing(seat(p),-1);store64(p+CHARGE,0);
+        cancel_blade(p);stop_tracking(p);store64(p+ACTIVE,n);store64(p+CHARGE,0);
         release_grab(p);store64(p+ROPE,0);
     }
     return 1;
+}
+fn equip_start(p) {
+    if start_slot==9 && !load64(bag(p,9)) {make_item(bag(p,9),CROSSBOW);}
+    equip(p,start_slot);
 }
 fn wheel(p,step) {
     let i=0;let n=load64(p+ACTIVE);
@@ -71,7 +77,7 @@ fn discard(p) {
     if !d {notice(p,"Ground is full");return 0;}
     store64(loot_body((d-loot)/80)+8,game_y(p));store64(d+64,game_y(p));
     bytes_copy(d,s,item_bytes);store64(d+LOADING,0);
-    make_item(s,0);equip(p,1);notice(p,"Dropped");return 1;
+    settle_cuts(p);make_item(s,0);equip(p,1);notice(p,"Dropped");return 1;
 }
 fn closest_pickup(p) {
     let best=2200*2200;let found=0;let i=0;
@@ -83,6 +89,27 @@ fn closest_pickup(p) {
             let distance=dist2(dx,dz)+dy*dy/2;
             if distance<best && scenery_hit(game_x(p),eye(p),game_z(p),dx,dy,dz)>1000000 {
                 found=d;best=distance;
+            }
+        }
+        i=i+1;
+    }
+    return found;
+}
+fn aimed_pickup(p,limit) {
+    let best=0;let found=0;let i=0;
+    while i<loot_max {
+        let d=pickup(i);
+        if load64(d) && !load64(d+72) {
+            let dx=load64(d+48)-game_x(p);let dz=load64(d+56)-game_z(p);
+            let dy=load64(d+64)+400-eye(p);
+            let along=(dx*load64(p+AIM_X)+dy*load64(p+AIM_Y)+dz*load64(p+AIM_Z))/1000000;
+            if along>0 && along<=limit {
+                let perp2=dist2(dx,dz)+dy*dy-along*along;
+                let r=550+along/4;
+                if perp2<r*r && scenery_hit(game_x(p),eye(p),game_z(p),dx,dy,dz)>1000000 {
+                    let score=as_max(0,perp2)+along*along/16;
+                    if !found || score<best {found=d;best=score;}
+                }
             }
         }
         i=i+1;
@@ -115,7 +142,41 @@ fn reload(p) {
         store64(s+LOADING,72);store64(p+CHARGE,0);
     }
 }
-fn inventory_tick(p,pressed) {
+fn pull_tick(p,held) {
+    if !(held&PICK) || stunned(p) || tumbling(p) {store64(p+PULL_ITEM,0);return 0;}
+    let slot=load64(p+PULL_ITEM);
+    if slot<1 || slot>loot_max {slot=0;}
+    else {
+        let cur=pickup(slot-1);
+        if !load64(cur) || load64(cur+72) {slot=0;}
+    }
+    if !slot {
+        let d=aimed_pickup(p,8500);
+        if !d {d=closest_pickup(p);}
+        if d {slot=(d-loot)/80+1;store64(p+PULL_ITEM,slot);}
+    }
+    if !slot {store64(p+PULL_ITEM,0);return 0;}
+    let idx=slot-1;let d=pickup(idx);let body=loot_body(idx);
+    let tx=game_x(p)+load64(p+AIM_X)*450/1000000;
+    let ty=eye(p)-180+load64(p+AIM_Y)*450/1000000;
+    let tz=game_z(p)+load64(p+AIM_Z)*450/1000000;
+    let dx=tx-game_x(body);let dy=ty-(game_y(body)+260);let dz=tz-game_z(body);
+    let dist=render_root(dist2(dx,dz)+dy*dy);
+    if dist>11000 {store64(p+PULL_ITEM,0);return 0;}
+    if dist<=1150 {
+        if take(p,d) {burst(tx,ty,tz,0x72f0ff);store64(p+PULL_ITEM,0);return 1;}
+        store64(p+PULL_ITEM,0);return 0;
+    }
+    let speed=as_clamp(dist/8+135,145,290);
+    let dvx=dx*speed/dist;let dvy=dy*speed/dist+14;let dvz=dz*speed/dist;
+    let vx=as_clamp(load64(body+72)+(dvx-load64(body+72))*45/100,-320,320);
+    let vy=as_clamp(load64(body+40)+(dvy-load64(body+40))*45/100,-180,200);
+    let vz=as_clamp(load64(body+80)+(dvz-load64(body+80))*45/100,-320,320);
+    if game_y(body)<=ground_y(game_x(body),game_z(body))+20 && vy<48 {vy=48;}
+    store64(body+72,vx);store64(body+40,vy);store64(body+80,vz);
+    return 1;
+}
+fn inventory_tick(p,held,pressed) {
     let n=1;
     while n<=max_slots {
         let s=bag(p,n);
@@ -134,7 +195,8 @@ fn inventory_tick(p,pressed) {
         }else {notice(p,"Spell bound");}
     }
     if pressed&DROP {discard(p);}
-    if pressed&PICK {take(p,closest_pickup(p));}
+    if pressed&PICK {if take(p,closest_pickup(p)) {store64(p+PULL_ITEM,0);}}
+    pull_tick(p,held);
     if pressed&RELOAD {reload(p);}
     if pressed&ELIXIR && load64(p+BOTTLES) && mana(p)<10000 {
         countdown(p+BOTTLES);set_mana(p,mana(p)+4500);
@@ -144,6 +206,7 @@ fn inventory_tick(p,pressed) {
 fn init_fighter(i,kind,side,class,x,y,z,yaw) {
     // A held object belongs to the old occupant until the grab is released.
     if actor_address(i) {release_grab(actor(i));}
+    clear_cuts(i);
     require(actor_spawn(i,kind,side,wave),"Invalid actor spawn");
     let p=actor(i);
     bytes_fill(p,0,fighter_bytes);

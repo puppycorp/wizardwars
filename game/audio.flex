@@ -3,7 +3,7 @@
 global audio_device=0;
 global pcm=0;
 global voices=0;
-global voice_count=23;
+global voice_count=25;
 global voice_size=32;
 fn open_audio() {
     if !gui__sdl || gui__int("SDL_InitSubSystem",16,0,0,0,0,0)<0 {return 0;}
@@ -105,6 +105,20 @@ fn cue(i,p,t) {
     }
     if i==22 {
         return as_bell(p,1,196,t,39600)/7+as_bell(p,2,294,t,37900)/9+as_bell(p,3,493,t,35400)/12;
+    }
+    if i==23 {
+        // A short edge hiss, a delayed crack and the weight of the cut.
+        let edge=as_lp(p,1,as_noise(),1400+as_decay(t,2700)*6);
+        let split=as_max(0,t-310);
+        let snap=as_noise()*as_decay(split,470)*as_min(split,40)/86000;
+        let hit=as_bell(p,2,58+as_decay(split,1400)/5,split,5200);
+        return edge*as_decay(t,2900)/2100+snap+hit*as_min(split,80)/235;
+    }
+    if i==24 {
+        // A short, rough scrape followed by the two ringing partials of
+        // the plated bracer. Keep it shorter and lighter than a parry.
+        let rasp=as_lp(p,1,as_noise(),1800+as_decay(t,1600)*4);
+        return rasp*as_decay(t,1750)/3100+as_bell(p,2,1835,t,4300)/7+as_bell(p,3,3083,t,2500)/10;
     }
     return as_bell(p,1,690+t/12,t,5900)/9+as_bell(p,2,1035,t,4100)/11;
 }

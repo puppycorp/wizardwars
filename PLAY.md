@@ -28,7 +28,15 @@ On level ground a wizard travels about 5.7 metres. Walls stop the throw, and hea
 
 Select **8** with Ember or Tempest. Hold **left mouse** for a diagonal katana cut followed by a rising return. The wizard finishes the first cut with the blade low on the left. Attack again from that stance to chain the two cuts, or wait for the sword to come back up to start a fresh combo.
 
-**Middle mouse** starts a slower, harder overhead cut. Aim the blade through the target, including aiming down at a prone opponent. The edge can hit several enemies once each per swing. The coloured trail shows where the blade has already travelled. A wall stops the swing and throws sparks at the point of contact.
+To draw your own cut with the katana or Methuselah, **hold V**. Move the gold crosshair just outside the arm. **Hold left mouse and drag** briskly through it. The crosshair follows the edge and turns cyan. The first movement sets the blade angle for the stroke. Release left mouse to reposition for a backhand, or release **V** to return to regular attacks. Press **C** for a closer view.
+
+Watch the arm as the orc winds up. Aim the arc across the exposed forearm to take the hand and bracer, or higher between the elbow and shoulder to take more of the arm. Follow through past the far side. A glancing hit or a cut that stops partway leaves a wound. Listen for a metallic scrape if the edge catches on the bracer.
+
+After a forearm cut, swing higher on the same side to take the section between the two cuts. Swing through the old hand position and you'll miss. A rising return can catch the other arm. An orc with one hand hits less hard and one with neither hand can no longer slam or sweep.
+
+For a neck cut, sweep through the gap between the jaw and shoulder. **Middle mouse** delivers a heavy overhead strike. Hitting the skull from above can kill without taking the head. **R** thrusts with the point. Thrusts and spear strikes can pierce an enemy but cannot sever a limb.
+
+Against a spider, aim low across an individual leg to clip the foot. A higher stroke closer to the body takes more of that leg. Each swing can hit several enemies once each. The coloured trail shows where the blade has already travelled. A solid wall stops the swing and throws sparks at the point of contact.
 
 Use **right mouse** with the katana or **Q** to guard. Starting a guard cancels your swing. Parry just before contact to stagger the attacker, then counter while they recover.
 
@@ -45,12 +53,14 @@ In Survival, orcs plant their feet and commit to the orange warning. For **SLAM*
 | F | Dash in the direction of movement, or forward from rest |
 | Q | Time a parry or hold a forward guard |
 | 1 to 9, then 0 | Choose one of ten slots |
+| [ / \ / ] | Draw Left Hip / Back / Right Hip holster (hold **Shift** to stow active item there) |
 | Wheel | Cycle through occupied slots |
 | Left / right / middle click | Use the selected ability's primary / secondary / third effect |
-| E / G / L | Take nearby item / drop active item / toggle its lock |
+| E / G / L | Take nearby item (or hold **E** to pull distant item) / drop / toggle lock |
 | R / X | Reload / drink one flask for 45 mana |
 | Tab | Hold for controls and the multiplayer roster |
 | B | Open or close the Nexus shop or Dungeon Shrine |
+| C | Toggle first-person and third-person view |
 | Esc | Pause solo, cancel a form, leave a multiplayer match or quit from a menu |
 | M / Enter | From pause or the result screen, return to menu / resume or retry |
 
@@ -136,10 +146,11 @@ Most modes have two mirrored supply rows behind the starting duel positions. A n
 | Pulse | Hold for rapid fire | Explosive orb | |
 | Replay | Fire and record a position | Fire at the recorded position | |
 | Arc | Repeated hits build charge until detonation | | |
-| Katana | Alternating cuts | Block or parry | Overhead cut |
-| Methuselah | Wide cut | Sea of flames, 30-second cooldown | |
+| Katana | Alternating cuts | Block or parry | Overhead cut (`R` to thrust) |
+| Methuselah | Wide cut | Sea of flames, 30-second cooldown | Thrust (`R` / MMB) |
 | Gravity gun | Grab | Throw | Reverse gravity |
 | Bow | Hold to draw and release to cast | | |
+| Crossbow | Fire wound bolt (`--crossbow`) | Hold to wind the crank to full tension | |
 | Spear / Grenade | Thrust / throw | | |
 
 Helmets reduce damage by 10% and armour by 22%. The Stillcloak conceals you while stationary. Mana tonics improve recovery for ten seconds. Ordinary flasks are stored until you press X.
@@ -183,9 +194,22 @@ These examples use the packaged launcher. Substitute `./run.sh` in a source chec
 # Host a four-wizard Dungeon crawl
 ./play --host 192.168.1.40 --mode dungeon --players 4
 
+# Play in first-person view, or stereo VR (auto OpenXR with side-by-side fallback)
+./play --mode dungeon --fps
+./play --mode survival --crossbow
+./play --mode dungeon --vr --ipd 64
+./play --mode survival --vr-sbs
+./play --mode duel --vr-openxr
+
 # Run on each other computer, choosing any build
 ./play --join 192.168.1.40 --build tempest --name Lumen7
 ```
+
+In OpenXR VR, 6DoF controllers aim your spells and weapons directly (triggers fire/alt-cast, left grip blocks, hold right grip while aiming at a dropped item to pull it to your hand or sprint when clear, sticks move and snap/smooth turn). If your headset supports `XR_EXT_hand_tracking`, bare hands render with articulated fingers and use pinch gestures: index pinch casts/alt-casts, middle pinch jumps (left) or cycles slots (right), ring pinch dashes (left) or drinks a flask (right), left closed fist holds your shield guard, and right closed fist while aiming at a dropped item telekinetically pulls it into your hand. You can also reach over your shoulder (Back holster, **B**) or down to your **Left Hip** (**L**) and **Right Hip** (**R**) — squeeze or release inside a glowing holster zone to draw, stow, or rearrange your gear on your body. With both hands tracked, **Crossbow** requires reaching your left hand to the brass side crank, squeezing/pinching and physically cranking until **WOUND** before firing with the right trigger (and holding the foregrip for two-handed aim), while **Bow** lets you pinch/grip near the riser and physically pull your hands apart to draw and release an arrow.
+
+In OpenXR, **Katana**, **Methuselah** and **Spear** follow your right hand in solo and multiplayer games. Start just outside the arm, turn the glowing edge into the stroke and follow through across the forearm. Stop short and you can leave a groove in the bracer. Roll your wrist for the return so the edge leads again. The flat and spine give a dull hit. Holding the blade sideways across your chest guards and can parry. Jab forward to impale, then pull the sword back to rip it free. Blades can also carve wood, ice and stone.
+
+In multiplayer the host checks the tracked poses and resolves contact for everyone. Losing tracking breaks the stroke. When your hand reappears, start a new swing. Use the same game build on the host and all clients.
 
 For a dedicated server, all seats belong to clients. The server runs without a window or sound and opens a fresh room after each match. The default room size is two. A dedicated room starts only when all requested seats fill.
 

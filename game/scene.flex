@@ -31,9 +31,34 @@ fn burning_fx(c) {
         fire_sprite(x,cy(c)+84,z,334,h+300,index_of(c)+i*39,0);i=i+1;
     }
 }
+fn draw_leg_link(a,b,base,r,t,col) {
+    let x=0;let y=0;let z=0;
+    if base {x=game_x(base);y=game_y(base);z=game_z(base);}
+    rod(game_x(a)-x,game_y(a)-y,game_z(a)-z,game_x(b)-x,game_y(b)-y,game_z(b)-z,r,t,5,col);
+}
+fn draw_leg(u,loose,col) {
+    let base=0;let knee=leg_nodes+24;let foot=leg_nodes+48;
+    let a=leg_nodes;let b=foot;let cut=leg_point(leg_nodes+72,u);
+    let r=blend_thousand(64,46,u);
+    if u>1000 {r=blend_thousand(55,7,u-1000);}
+    if loose {
+        base=leg_point(leg_nodes+96,1000+u/2);a=cut;
+        if u<1000 {draw_leg_link(a,knee,base,r,46,col);a=knee;}
+        draw_leg_link(a,b,base,as_min(55,r),7,col);
+    }else {
+        if u>1000 {
+            draw_leg_link(a,knee,0,64,46,col);
+            draw_leg_link(knee,cut,0,55,r,col);
+        }else if u {draw_leg_link(a,cut,0,64,r,col);}
+    }
+    if u<2000 {
+        let x=game_x(cut);let y=game_y(cut);let z=game_z(cut);
+        if base {x=x-game_x(base);y=y-game_y(base);z=z-game_z(base);}
+        jewel(x,y,z,r+3,r+3,0x098e1e6e);
+    }
+}
 fn draw_spider(p) {
     basis(game_x(p),game_y(p),game_z(p),load64(p+YAW),0);
-    let walk=render__sin(load64(p+WALK))/7600;
     let rag=0;let curl=0;
     if tumbling(p) {
         rag=sampled_rag(p);
@@ -45,39 +70,159 @@ fn draw_spider(p) {
         base_y=base_y+game_y(p)+463-2*game_y(center);
         base_z=base_z+game_z(p)-2*game_z(center);
         curl=ease_ticks(wand_duration()-tumbling(p),6)*ease_ticks(tumbling(p)-1,10)/1000;
-        walk=0;
     }
     let col=0x08302047;
     if species(p)==CREEP {
         if team(p)==1 {col=0x082b75ca;}else {col=0x08d33a48;}
     }
     if load64(p+HURT)>10 {col=0x03ff8c4a;}
+    let sev=load64(p+SEVERED);
     loft(0,177,170,155,201,0,510,132,425,453,9,col);
     loft(0,510,132,425,453,0,826,161,82,150,9,0x08603166);
     jewel(0,724,184,165,148,0x09d85d74);
-    jewel(0,409,-323,329,309,col);
+    if !(sev&1) {jewel(0,409,-323,329,309,col);}
+    else {jewel(0,409,-180,145,145,0x098e1e6e);}
     let s= -1;
     while s<=1 {
-        jewel(s*104,471,-566,61,72,0x03ff6241);
-        rod(109*s,318,-538,116*s,119,-664,57,0,5,0x09fff0b0);
+        if !(sev&1) {
+            jewel(s*104,471,-566,61,72,0x03ff6241);
+            rod(109*s,318,-538,116*s,119,-664,57,0,5,0x09fff0b0);
+        }
         let i=0;
         while i<4 {
-            let d=i*292-435;let gait=(i%2*2-1)*s*walk;
-            let joint=645+gait/2;let foot=30+as_max(0,gait);
-            let reach=915;
+            let gait=spider_gait(p,s,i);if rag {gait=0;}
+            leg_shape(s,i,gait);
             if rag {
                 let pair=game_ragdoll_elbow(rag,s);if i>=2 {pair=game_ragdoll_knee(rag,s);}
                 let limb=grip_local(rag_local,pair+24);
                 let kick=render__sin((clock_fx*16700+i*87000+s*41000)%360000)/8000;
-                foot=blend_thousand(foot,379+game_y(limb)/3+kick,curl);
-                joint=blend_thousand(joint,699+kick/2,curl);
-                reach=blend_thousand(reach,527+game_abs(game_x(limb))/3,curl);
+                store64(leg_nodes+56,blend_thousand(30,379+game_y(limb)/3+kick,curl));
+                store64(leg_nodes+32,blend_thousand(645,699+kick/2,curl));
+                store64(leg_nodes+48,s*blend_thousand(915,527+game_abs(game_x(limb))/3,curl));
             }
-            rod(235*s,420,d/2,648*s,joint,d,64,46,5,col);
-            rod(648*s,joint,d,reach*s,foot,d*3/2+gait,55,7,5,col);
+            draw_leg(leg_station(sev,spider_part(s,i)),0,col);
             i=i+1;
         }
         s=s+2;
+    }
+}
+fn draw_gashes() {
+    if !gashes {return 0;}
+    let i=0;
+    while i<gash_max {
+        let g=gash_slot(i);let life=load64(g+72);
+        if life>0 {
+            let gx=game_x(g);let gy=game_y(g);let gz=game_z(g);
+            let ax=load64(g+24);let ay=load64(g+32);let az=load64(g+40);
+            let mat=load64(g+48);let hot=load64(g+56);let stab=load64(g+64);
+            let col=0x31141114;
+            if mat==WOOD {col=0x0a1c1008;}
+            else if mat==ICE {col=0x0c88d8f0;}
+            basis(gx,gy,gz,0,0);
+            if stab {
+                jewel(0,0,0,46,46,col);
+                rod(-ax*95/1000000,-ay*95/1000000,-az*95/1000000,ax*95/1000000,ay*95/1000000,az*95/1000000,18,6,5,col);
+            }else {
+                let len=280;
+                rod(-ax*len/1000000,-ay*len/1000000,-az*len/1000000,
+                    ax*len/1000000,ay*len/1000000,az*len/1000000,22,22,5,col);
+            }
+            if hot && life>240 {
+                let ember=80;if stab {ember=45;}
+                rod(-ax*ember/1000000,12-ay*ember/1000000,-az*ember/1000000,
+                    ax*ember/1000000,12+ay*ember/1000000,az*ember/1000000,10,10,4,0x03ff7224);
+            }
+        }
+        i=i+1;
+    }
+}
+fn draw_blood() {
+    if !drops {return 0;}
+    let i=0;
+    while i<drop_max {
+        let d=drop_slot(i);let life=load64(d+D_LIFE);
+        if life {
+            let x=game_x(d);let y=game_y(d);let z=game_z(d);
+            let v=d+24;let r=load64(d+D_SIZE);let col=load64(d+D_COLOR);
+            let dx=game_x(v);let dy=game_y(v);let dz=game_z(v);
+            if r>0 {
+                if col>>24==3 {r=as_max(1,r*as_min(5,life)/5);}
+                let behind=1000-pose_phase;
+                x=x-dx*behind/1000;y=y-dy*behind/1000;z=z-dz*behind/1000;
+                basis(0,0,0,0,0);
+                rod(x-dx,y-dy,z-dz,x,y,z,1,r,5,col);
+                rod(x,y,z,x+dx/4,y+dy/4,z+dz/4,r,1,5,col);
+            }else {
+                r= -r*as_min(36,life)/36;
+                if r>1 {
+                    basis(x,y,z,angle_toward(dx,-dz),0);
+                    let stretch=r*2+as_min(r*3,render_root(dist2(dx,dz))/2);
+                    loft(0,0,0,r*2,stretch,0,2,0,0,0,8,col);
+                    if r>=9 {loft(r,0,-stretch,r/2,r, r,2,-stretch,0,0,6,col);}
+                }
+            }
+        }
+        i=i+1;
+    }
+}
+fn draw_wounds() {
+    let i=0;
+    while i<max_fighters {
+        let p=actor(i);
+        if living(p) && !load64(p+HIDDEN) {
+            let kind=species(p);let imp=load64(p+IMPALE);
+            if (imp&65535)>0 {
+                let icol=0x09a61418;
+                if kind==ZOMBIE {icol=0x094e821e;}
+                else if kind==SPIDER || kind==CREEP {icol=0x096e1e94;}
+                basis(game_x(p),game_y(p)+((imp>>24)&65535),game_z(p),load64(p+YAW),0);
+                jewel(0,0,-240,56,56,icol);
+            }
+        }
+        i=i+1;
+    }
+}
+// Interpolate the pivot, including the changing height of the spinning piece.
+fn piece_coord(s,axis) {
+    let to=load64(s+axis);
+    if axis==8 {to=to+load64(s+32)/2;}
+    return blend_thousand(load64(s+S_PREV+axis),to,pose_phase);
+}
+fn piece_angle(s,axis) {
+    let from=load64(s+S_PREV+24+axis);
+    return from+angle_delta(load64(s+88+axis),from)*pose_phase/1000;
+}
+fn draw_severed_spiders() {
+    if !severed {return 0;}
+    let i=0;
+    while i<severed_max {
+        let s=severed_piece(i);let life=load64(s+120);
+        if life>0 {
+            let kind=load64(s+56);
+            if kind==SPIDER || kind==CREEP {
+                let part=load64(s+64)&255;
+                let col=0x08302047;
+                if kind==CREEP {col=0x08d33a48;}
+                let fade=0;if life<24 {fade=(24-life)*6;}
+                basis(piece_coord(s,0),piece_coord(s,8)-fade,piece_coord(s,16),piece_angle(s,0),piece_angle(s,8));
+                if part==1 {
+                    jewel(0,0,0,220,200,col);
+                    jewel(0,0,80,105,105,0x098e1e6e);
+                    let k= -1;
+                    while k<=1 {
+                        jewel(k*80,45,-190,46,52,0x03ff6241);
+                        rod(85*k,-40,-165,92*k,-175,-245,42,0,5,0x09fff0b0);
+                        k=k+2;
+                    }
+                }else {
+                    let side=1;if part>=8 {side= -1;}
+                    let profile=load64(s+S_PROFILE);
+                    leg_shape(side,(part-4)%4,(profile>>11)-192);
+                    draw_leg(profile&2047,1,col);
+                }
+            }
+        }
+        i=i+1;
     }
 }
 // Vertical strips follow the same flat centre and round wings used by
@@ -174,6 +319,22 @@ fn draw_tether(p) {
     if id {sag=30;}
     draw_cable(x,y,z,tx,ty,tz,sag,color);
 }
+fn draw_pull(p) {
+    let slot=load64(p+PULL_ITEM);
+    if slot<1 || slot>loot_max {return 0;}
+    let d=pickup(slot-1);
+    if !load64(d) {return 0;}
+    let tx=load64(d+48);let ty=load64(d+64)+380;let tz=load64(d+56);
+    let g=grips+seat(p)*24;
+    let x=load64(g)*2;let y=load64(g+8)*2;let z=load64(g+16)*2;
+    if !x && !y && !z {
+        x=game_x(p)+load64(p+AIM_X)*360/1000000;
+        y=eye(p)-210+load64(p+AIM_Y)*360/1000000;
+        z=game_z(p)+load64(p+AIM_Z)*360/1000000;
+    }
+    basis(0,0,0,0,0);
+    draw_cable(x,y,z,tx,ty,tz,22,0x0366f0ff);
+}
 fn draw_cable(x,y,z,tx,ty,tz,sag,color) {
     let i=1;let a=x;let b=y;let c=z;
     while i<=12 {
@@ -191,6 +352,7 @@ fn draw_loot(d,i) {
     if k>=TONIC {col=0x0371efc9;}
     if k==POTION || k==TONIC {col=0x035fd6ff;}
     if k==STAFF {col=0x03bd72ff;}
+    if k==CROSSBOW {col=0x03ffd079;}
     let gy=0;
     if rules==DUNGEON {gy=ground_y(x,z);}
     let h=load64(d+64)+408+render__sin(a)/14700;
@@ -217,6 +379,12 @@ fn draw_loot(d,i) {
     else if k==BOW {
         rod(0,0,0,133,355,0,33,12,5,brass);rod(0,0,0,133,-355,0,33,12,5,brass);
         thread(133,-355,0,133,355,0,7,col);
+    }else if k==CROSSBOW {
+        rod(0,0,-240,0,0,220,28,22,6,0x2556341e);
+        rod(-280,20,190,280,20,190,16,16,6,0x099ea8b8);
+        thread(-280,20,190,0,20,-40,6,0x08d3b88c);
+        thread(280,20,190,0,20,-40,6,0x08d3b88c);
+        band(-48,8,-35,24,34,34,brass);
     }else if k==STAFF {wand(-135,-179,0,319,438,0,0);}
     else if k==KATANA || k==METHUSELAH || k==SPEAR {
         rod(-235,-309,0,265,282,0,31,24,6,brass);
@@ -252,17 +420,25 @@ fn flying_arrow(b) {
     let x=load64(b+8);let y=load64(b+16);let z=load64(b+24);
     let u=load64(b+32);let v=load64(b+40);let w=load64(b+48);
     let d=as_max(1,render_root(dist2(u,w)+v*v));
-    u=u*957/d;v=v*957/d;w=w*957/d;
-    rod(x-u,y-v,z-w,x-u/10,y-v/10,z-w/10,10,9,7,0x0ab97939);
-    rod(x-u/7,y-v/7,z-w/7,x,y,z,35,0,6,0x09d6e5ec);
-    rod(x-u,y-v,z-w,x-u*5/6,y-v*5/6,z-w*5/6,29,9,4,0x08bc4b39);
+    if load64(b+KIND)==CROSSBOW {
+        u=u*680/d;v=v*680/d;w=w*680/d;
+        rod(x-u,y-v,z-w,x-u/8,y-v/8,z-w/8,14,12,7,0x2556341e);
+        rod(x-u/6,y-v/6,z-w/6,x,y,z,42,0,6,0x09d6e5ec);
+        band(x-u/6,y-v/6,z-w/6,24,18,18,brass);
+        rod(x-u,y-v,z-w,x-u*4/5,y-v*4/5,z-w*4/5,32,12,4,0x08d44f38);
+    }else {
+        u=u*957/d;v=v*957/d;w=w*957/d;
+        rod(x-u,y-v,z-w,x-u/10,y-v/10,z-w/10,10,9,7,0x0ab97939);
+        rod(x-u/7,y-v/7,z-w/7,x,y,z,35,0,6,0x09d6e5ec);
+        rod(x-u,y-v,z-w,x-u*5/6,y-v*5/6,z-w*5/6,29,9,4,0x08bc4b39);
+    }
 }
 fn projectiles() {
     basis(0,0,0,0,0);
     let i=0;
     while i<shot_max {
         let b=bolt(i);
-        if load64(b) && load64(b+KIND)==BOW {flying_arrow(b);}
+        if load64(b) && (load64(b+KIND)==BOW || load64(b+KIND)==CROSSBOW) {flying_arrow(b);}
         else if load64(b) && load64(b+KIND)==STAFF {stun_bolt(b);}
         else if load64(b) {
             let x=load64(b+8);let y=load64(b+16);let z=load64(b+24);
@@ -386,13 +562,55 @@ fn trail_curve(v,age,newest,oldest,t,phase) {
 }
 fn blade_trail(p) {
     let id=seat(p);let f=actor_frame(id);
-    if !f || !sword(ability(p)) || actor_recoil(id)>1 {return 0;}
-    let first=4;let last=9;
-    if actor_form(id)>2 {first=17;last=24;}
-    let newest=as_max(0,f-last);let oldest=as_min(blade_history-2,f-first);
-    let phase=strike_phase(id);
+    if !sword(ability(p)) || actor_recoil(id)>1 {return 0;}
+    if p==observed && hide_body && !first_person && !vr_mode {return 0;}
     let tag=0;
     if ability(p)==METHUSELAH {tag=0x55000000;}
+    let state=display_hand(p);
+    if state {
+        let count=load64(state+T_COUNT);
+        if count<2 || (load64(state+T_SPEED)<30 && !f) {return 0;}
+        let history=state+T_HISTORY;let age=count-2;
+        let px=0;let py=0;let pz=0;
+        while age>=0 {
+            let a=history+(age+1)*48;let b=history+age*48;
+            let x0=load64(a);let y0=load64(a+8);let z0=load64(a+16);
+            let u0=load64(a+24);let h0=load64(a+32);let w0=load64(a+40);
+            let x1=load64(b);let y1=load64(b+8);let z1=load64(b+16);
+            let u1=load64(b+24);let h1=load64(b+32);let w1=load64(b+40);
+            let x=x0;let y=y0;let z=z0;let u=u0;let h=h0;let w=w0;
+            let t=1;
+            while t<=4 {
+                let tx=x0+(x1-x0)*t/4;let ty=y0+(y1-y0)*t/4;let tz=z0+(z1-z0)*t/4;
+                let tu=u0+(u1-u0)*t/4;let th=h0+(h1-h0)*t/4;let tw=w0+(w1-w0)*t/4;
+                let fade=as_clamp(220-age*52+t*10,32,248);
+                let base=game_count(scene);
+                game_quad(scene,x/2,y/2,z/2,u/2,h/2,w/2,tu/2,th/2,tw/2,tx/2,ty/2,tz/2,tag|(fade<<16));
+                encode_uv(base);
+                let nx=(h-y)*(tw-w)-(w-z)*(th-h);
+                let ny=(w-z)*(tu-u)-(u-x)*(tw-w);
+                let nz=(u-x)*(th-h)-(h-y)*(tu-u);
+                let d=as_max(1,render_root(nx*nx+ny*ny+nz*nz));
+                let r=13+(fade+8)/6;
+                nx=nx*r/d;ny=ny*r/d;nz=nz*r/d;
+                if age==count-2 && t==1 {px=nx;py=ny;pz=nz;}
+                base=game_count(scene);
+                game_quad(scene,(u-px)/2,(h-py)/2,(w-pz)/2,(u+px)/2,(h+py)/2,(w+pz)/2,
+                    (tu+nx)/2,(th+ny)/2,(tw+nz)/2,(tu-nx)/2,(th-ny)/2,(tw-nz)/2,tag|0xaa000000|(fade<<16));
+                encode_uv(base);
+                px=nx;py=ny;pz=nz;
+                x=tx;y=ty;z=tz;u=tu;h=th;w=tw;t=t+1;
+            }
+            age=age-1;
+        }
+        return 0;
+    }
+    if !f {return 0;}
+    let first=4;let last=9;
+    if actor_form(id)>2 {first=17;last=24;}
+    if actor_form(id)==6 {first=5;last=13;}
+    let newest=as_max(0,f-last);let oldest=as_min(blade_history-2,f-first);
+    let phase=strike_phase(id);
     let age=oldest;
     let px=0;let py=0;let pz=0;
     while age>=newest {
@@ -535,6 +753,10 @@ fn effects() {
     }
     if has_king() {draw_king();}
     let casters=game_count(scene);
+    if (first_person || vr_mode) && hide_body && observed && living(observed) &&
+        !load64(observed+HIDDEN) && species(observed)==WIZARD && !tumbling(observed) {
+        wizard_viewmodel(observed);
+    }
     i=0;
     while i<piece_count {
         if load8(piece(i)+4) {burning_fx(piece(i));}
@@ -546,7 +768,7 @@ fn effects() {
         if living(p) && !load64(p+HIDDEN) {
             if game_y(p)<=500 {decal(game_x(p),game_z(p),854,0x04000000);}
             else if game_y(p)>2200 {decal(game_x(p),game_z(p),1100,0x07000000);}
-            draw_guard(p);draw_tether(p);magic_fx(p);
+            draw_guard(p);draw_tether(p);draw_pull(p);magic_fx(p);
             if species(p)==TROLL {orc_mark(p);}
         }
         i=i+1;
@@ -593,6 +815,7 @@ fn effects() {
     projectiles();
     if has_king() {king_fx();}
     if rules==DUNGEON {draw_dungeon_gate();}
+    draw_gashes();draw_blood();draw_wounds();draw_severed_spiders();
     // Draw the translucent strips last, over the complete opaque depth.
     trail_start=game_count(scene);dust_clouds();i=0;
     while i<max_fighters {
@@ -631,7 +854,7 @@ fn magic_fx(p) {
         }
     }
     if tumbling(p) {return stun_sparks(p);}
-    if load64(p+ARC_HEAT)>5 || stunned(p) {
+    if load64(p+ARC_HEAT)>5 || (stunned(p) && !load64(p+IMPALE) && !load64(p+SEVERED)) {
         basis(game_x(p),eye(p)+238,game_z(p),0,0);
         let i=0;
         while i<7 {

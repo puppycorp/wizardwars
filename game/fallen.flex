@@ -3,9 +3,10 @@
 global rag_draw=0;
 global rag_basis=0;
 global rag_local=0;
-fn sampled_rag(p) {
+fn sampled_rag(p) {return sampled_body(ragdoll(seat(p)));}
+fn sampled_body(body) {
     if !rag_draw {rag_draw=alloc(game_ragdoll_pose_bytes());rag_basis=alloc(72);rag_local=alloc(96);}
-    return game_ragdoll_sample(rag_draw,ragdoll(seat(p)),pose_phase);
+    return game_ragdoll_sample(rag_draw,body,pose_phase);
 }
 // The procedural clothing and cached outfit both use the same local
 // frame. Recover its three rotations from the solved right/up/back axes.

@@ -84,6 +84,7 @@ global PLATE=21;
 global HELM=22;
 global POTION=23;
 global BUILD_TOOL=26;
+global CROSSBOW=27;
 global WOOD=1;
 global ROCK=2;
 global ICE=3;
@@ -162,6 +163,7 @@ global alive=0;
 global winner=0;
 global capture_ticks=0;
 global AI_TARGET=1024;
+global CUT_RECOVERY=1032;
 global BLOCK_TYPE=1064;
 global SEA_TIME=1112;
 global SEA_X=1120;
@@ -176,6 +178,12 @@ global RANK=1192;
 global BOSS=1232;
 global STRAFE=1240;
 global DEBRIS_UNTIL=1248;
+global PULL_ITEM=1256;
+global SEVERED=1264;
+global IMPALE=1272;
+global SEVER_HEAD=1;
+global SEVER_LARM=2;
+global SEVER_RARM=4;
 fn player_limit(id) {
     if id==DUEL {return 2;}
     if id==MOBA {return max_players;}
@@ -272,6 +280,7 @@ fn name_of(k) {
     if k==GRAV_GUN {return "Gravity gun";}
     if k==SPEAR {return "Spear";}
     if k==BOW {return "Bow";}
+    if k==CROSSBOW {return "Crossbow";}
     if k==BOMB {return "Grenade";}
     if k==TONIC {return "Mana tonic";}
     if k==CLOAK {return "Stillcloak";}

@@ -16,6 +16,8 @@ target/webgpu-fixture tumble >target/tumble.bin
 target/webgpu-fixture hunt >target/hunt.bin
 target/webgpu-fixture ward >target/ward.bin
 target/webgpu-fixture dungeon >target/dungeon.bin
+target/webgpu-fixture cut >target/cut.bin
+target/webgpu-fixture nick >target/nick.bin
 cp tests/webgpu.mjs "$dir/"
 node "$dir/webgpu.mjs" blade
 node "$dir/webgpu.mjs" orc
@@ -24,11 +26,13 @@ node "$dir/webgpu.mjs" tumble
 node "$dir/webgpu.mjs" hunt
 node "$dir/webgpu.mjs" ward
 node "$dir/webgpu.mjs" dungeon
+node "$dir/webgpu.mjs" cut
+node "$dir/webgpu.mjs" nick
 python3 - <<'PY'
 from PIL import Image
 import numpy as np
 
-for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward", "dungeon"):
+for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward", "dungeon", "cut", "nick"):
     gl = np.asarray(Image.open(f"target/{sample}-gl.png").convert("RGB"), dtype=np.int16)
     wgpu = np.fromfile(f"target/{sample}-wgpu.rgba", dtype=np.uint8).reshape((720, 1280, 4))
     Image.fromarray(wgpu).convert("RGB").save(f"target/{sample}-wgpu.png")
@@ -57,6 +61,15 @@ for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward", "dungeon"):
     elif sample == "dungeon":
         assert error[40:160, 340:940].mean() < 3, "Dungeon ceiling mismatch"
         assert error[160:610, 200:1080].mean() < 4, "Dungeon masonry mismatch"
+    elif sample == "cut":
+        assert error[190:650, 490:940].mean() < 4, "Cut surface or loose arm mismatch"
+        r, g, b = wgpu[320:410, 811:920, :3].astype(np.int16).transpose(2, 0, 1)
+        assert ((r > 60) & (r > g * 3) & (r > b * 2)).sum() > 145, "Missing cut cap"
+    elif sample == "nick":
+        assert error[255:496, 566:742].mean() < 4, "Bracer nick mismatch"
+        r, g, b = wgpu[255:496, 566:742, :3].astype(np.int16).transpose(2, 0, 1)
+        assert ((r > 190) & (g > 165) & (b > 110) & (r > b + 40)).sum() > 500, "Missing bright metal nick"
+        assert ((r < 32) & (g < 28) & (b < 28)).sum() > 1500, "Missing nick groove"
     elif sample == "tumble":
         assert error[180:520, 445:855].mean() < 4, "Ragdoll skinning mismatch"
     else:

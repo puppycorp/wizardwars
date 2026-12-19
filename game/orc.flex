@@ -53,8 +53,13 @@ fn orc_impact(p,style,damage) {
 }
 fn orc_turn(p,index) {
     walk_world(p,0,0,0,6);bounds(p);
-    let damage=actor_heavy_attack(index,stunned(p) || !game_grounded(p));
+    let sev=load64(p+SEVERED)&7;
+    let helpless=stunned(p) || !game_grounded(p) || (sev&6)==6;
+    let damage=actor_heavy_attack(index,helpless);
     if actor_windup(index)==1 && range2(p,self())<144000000 {sounds=sounds|4096;}
-    if damage {orc_impact(p,actor_heavy(index),damage);}
+    if damage {
+        if sev&6 {damage=as_max(1,damage*65/100);}
+        orc_impact(p,actor_heavy(index),damage);
+    }
     return 0;
 }

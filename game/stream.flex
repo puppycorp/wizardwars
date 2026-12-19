@@ -3,9 +3,12 @@ import "../flexscript/lib/net.flex";
 // Ordered, length-prefixed messages over nonblocking TCP. Reserve space per
 // connection once. A slow reader can only fill its own bounded write queue.
 // Header: descriptor+1, last received ms, partial read, write head and tail.
-// Followed by 800 bytes of framing/input scratch and 32 KiB of output.
+// Followed by 1 KiB of framing/input scratch and 32 KiB of output.
+// A full ten-seat snapshot with ten tracked weapons takes 1,016 bytes.
 global streams=0;
-global stream_bytes=33608;
+global stream_bytes=33832;
+global stream_output=1064;
+global stream_packet_max=1016;
 fn stream_at(i) {return streams+i*stream_bytes;}
 fn stream_fd(i) {return load64(stream_at(i))-1;}
 fn stream_message(i) {return stream_at(i)+48;}
@@ -26,7 +29,7 @@ fn stream_read(i,now) {
     while 1 {
         if have>=8 {
             let size=load64(s+40);
-            if size<8 || size>792 || size%8 {return -1;}
+            if size<8 || size>stream_packet_max || size%8 {return -1;}
             end=8+size;
             if have==end {store64(s+16,0);store64(s+8,now);return size;}
         }
@@ -40,7 +43,7 @@ fn stream_read(i,now) {
 fn stream_flush(i) {
     let s=stream_at(i);let head=load64(s+24);let tail=load64(s+32);
     if head==tail {return 1;}
-    let n=syscall(44,stream_fd(i),s+840+head,tail-head,16384,0,0);
+    let n=syscall(44,stream_fd(i),s+stream_output+head,tail-head,16384,0,0);
     if n== -11 || n== -4 {return 1;}
     if n<=0 {return 0;}
     head=head+n;
@@ -48,13 +51,13 @@ fn stream_flush(i) {
     store64(s+24,head);return 1;
 }
 fn stream_send(i,p,n) {
-    if n<8 || n>792 || n%8 || stream_fd(i)<0 {return 0;}
+    if n<8 || n>stream_packet_max || n%8 || stream_fd(i)<0 {return 0;}
     let s=stream_at(i);let head=load64(s+24);let tail=load64(s+32);
     if tail+n+8>32768 {
         if tail-head+n+8>32768 {return 0;}
-        bytes_copy(s+840,s+840+head,tail-head);tail=tail-head;store64(s+24,0);
+        bytes_copy(s+stream_output,s+stream_output+head,tail-head);tail=tail-head;store64(s+24,0);
     }
-    let at=s+840+tail;store64(at,n);game_copy_snapshot(at+8,p,n/8);
+    let at=s+stream_output+tail;store64(at,n);game_copy_snapshot(at+8,p,n/8);
     store64(s+32,tail+8+n);
     return stream_flush(i);
 }

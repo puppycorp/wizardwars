@@ -174,6 +174,12 @@ fn rune(x,y,k,c) {
             triangle(x-1,y+13,x+5,y+7,x+5,y+13,ivory);
             rect(x+4,y+10,9,3,ivory);rect(x+11,y+4,3,7,ivory);
         }
+    }else if k==CROSSBOW {
+        rect(x-2,y-13,4,25,c);
+        rect(x-13,y-8,26,3,c);
+        triangle(x-12,y-6,x,y+8,x,y+5,c);
+        triangle(x+12,y-6,x,y+8,x,y+5,c);
+        gem(x-6,y+3,3,3,ivory);
     }else if k {gem(x,y,10,12,c);gem(x,y,5,7,plum);}
     else {rect(x-5,y,10,1,muted);rect(x,y-5,1,10,muted);}
 }
@@ -198,6 +204,11 @@ fn slot_ui(p,x,y,n) {
     }
     if load64(s+LOCKED) {
         rect(x+52,y+10,8,7,gold);rect(x+54,y+6,4,4,gold);
+    }else if k {
+        let hz=holster_zone_of_slot(p,n);
+        if hz==HOLSTER_BACK {right_label(x+59,y+15,"B",10,gold);}
+        else if hz==HOLSTER_LEFT {right_label(x+59,y+15,"L",10,cyan);}
+        else if hz==HOLSTER_RIGHT {right_label(x+59,y+15,"R",10,gold);}
     }
     let cd=as_max(load64(s+WAIT),load64(s+LOADING));
     if cd>0 {
@@ -216,13 +227,14 @@ fn hint(k) {
     if k==GRAVITY || k==GRAV_GUN {return "Grab  /  Throw  /  Lift";}
     if k==LASSO {return "Reel  /  Slack  /  Bind";}
     if k==STAFF {return "Stun  /  Block  /  Disarm";}
-    if k==KATANA {return "Slash  /  Block  /  Heavy";}
+    if k==KATANA {if vr_mode {return "Swing  /  Thrust  /  Chop  /  Parry";} return "Slash  /  Block  /  Heavy  /  Thrust";}
     if k==PULSE {return "Rapid fire  /  Grenade";}
     if k==REPLAY {return "Mark  /  Replay";}
     if k==ARC {return "Charge to detonate";}
-    if k==METHUSELAH {return "Slash  /  Sea of flames";}
-    if k==SPEAR {return "Thrust";}
-    if k==BOW {return "Hold and release";}
+    if k==METHUSELAH {if vr_mode {return "Swing  /  Thrust  /  Sea of flames";} return "Slash  /  Sea of flames  /  Thrust";}
+    if k==SPEAR {if vr_mode {return "Thrust forward";} return "Thrust";}
+    if k==BOW {if vr_mode {return "Two hands: pull string and release";} return "Hold and release";}
+    if k==CROSSBOW {if vr_mode {return "Two hands: wind crank  /  Trigger fire";} return "Hold RMB to wind  /  LMB fire";}
     if k==BOMB {return "Throw";}
     if k==BUILD_TOOL {return "Place  /  Erase  /  Cycle";}
     return "";
@@ -262,12 +274,20 @@ fn skill_help(p) {
     }
     let action=hint(k);
     if k==CAST_FLAME && actor_fire_ticks(seat(p)) {action="Release to cast  /  Q cancels";}
+    if guide_active {
+        action="Move to aim  /  Drag LMB to cut";
+        if guide_down {action="Release LMB to reset the edge";}
+    }
     label(27,y+37,action,13,0,0,ivory);
     let binding="LMB   /   RMB";
     if k==LASSO || k==GRAVITY || k==GRAV_GUN || k==KATANA || k==STAFF || k==BUILD_TOOL {
         binding="LMB   /   RMB   /   MMB";
     }
     if k==BLINK || k==VEIL || k==ARC || k==BOMB || k==SPEAR || k==BOW {binding="LMB";}
+    if sword(k) && !vr_mode {
+        binding="LMB / RMB / MMB / R    Hold V to aim";
+        if guide_active {binding="Release V to return to combos";}
+    }
     label(27,y+60,binding,11,0,1,muted);
     gradient(sw/2+350,y-18,sw/2-350,100,0x86100e1d,0xd90d0b1c);
     let x=sw-191;
@@ -541,6 +561,7 @@ fn aim_hud(p) {
     }else {actor_bars(p,-1);}
     if tumbling(p) || !project(cursor_x,cursor_y,cursor_z,sw,sh) {return 0;}
     let x=projected_x;let y=projected_y;let color=ivory;
+    if guide_active {color=gold;if guide_down {color=cyan;}}
     let hit=load64(p+HIT);
     if hit {color=0xff77ffe5;}
     let gap=7;
@@ -563,6 +584,11 @@ fn aim_hud(p) {
         }
     }
     if load64(p+CHARGE) {rect(x-30,y+22,60,3,plum);rect(x-30,y+22,load64(p+CHARGE),3,gold);}
+    if ability(p)==CROSSBOW && load64(p+CHARGE)>0 {
+        let cmsg="WINDING";let cc=cyan;
+        if load64(p+CHARGE)>=60 {cmsg="WOUND";cc=gold;}
+        panel(x-38,y+29,76,19,ink);center(x,y+43,cmsg,11,0,2,cc);
+    }
 }
 fn toast(y,text,color) {
     let w=measure(text,14,0,1)+48;
@@ -586,9 +612,39 @@ fn status() {
     let d=closest_pickup(p);
     if d && !stunned(p) {
         panel(x-111,sh-143,222,34,ink);
-        label(x-84,sh-121,"E",14,0,0,gold);center(x+12,sh-121,name_of(load64(d)),15,0,1,ivory);
+        if vr_mode {label(x-98,sh-121,"GRIP",14,0,0,gold);center(x+22,sh-121,name_of(load64(d)),15,0,1,ivory);}
+        else {label(x-84,sh-121,"E",14,0,0,gold);center(x+12,sh-121,name_of(load64(d)),15,0,1,ivory);}
+    }else if !stunned(p) && !tumbling(p) {
+        let slot=load64(p+PULL_ITEM);
+        if slot>=1 && slot<=loot_max && load64(pickup(slot-1)) {d=pickup(slot-1);}
+        else {d=aimed_pickup(p,8500);}
+        if d {
+            panel(x-111,sh-143,222,34,ink);
+            let key="HOLD E";if vr_mode {key="HOLD";}
+            label(x-98,sh-121,key,13,0,0,cyan);center(x+24,sh-121,name_of(load64(d)),15,0,1,ivory);
+        }
     }
     if load64(p+TOAST) {toast(sh-165,load64(p+MESSAGE),gold);}
+    if fp_toast && !vr_mode {
+        if first_person {toast(sh-205,"First-person view   (C)",cyan);}
+        else {toast(sh-205,"Third-person view   (C)",ivory);}
+        fp_toast=fp_toast-1;
+    }
+    if holster_hover>=0 && !stunned(p) && !tumbling(p) {
+        let hs=holster_slot(p,holster_hover);
+        let zname="BACK";
+        if holster_hover==HOLSTER_LEFT {zname="LEFT HIP";}
+        else if holster_hover==HOLSTER_RIGHT {zname="RIGHT HIP";}
+        let iname="Stow";
+        if hs && hs!=load64(p+ACTIVE) && load64(bag(p,hs)) {iname=name_of(load64(bag(p,hs)));}
+        panel(x-121,sh-183,242,34,ink);
+        label(x-106,sh-161,zname,12,0,0,gold);
+        center(x+32,sh-161,iname,15,0,1,cyan);
+    }
+    if holster_toast>0 {
+        toast(sh-205,holster_toast_msg,gold);
+        holster_toast=holster_toast-1;
+    }
     if tumbling(p) {
         toast(117,"STUNNED",0xffe6cfff);
         gradient(x-48,121,tumbling(p)*96/wand_duration(),3,0xff9555e6,0xffe7c2ff);
@@ -742,7 +798,11 @@ fn controls() {
         panel(x-144,y+107,288,46,gold);center(x,y+136,"ENTER   /   RESUME",15,0,2,plum);
         center(x,y+190,"M   Main menu        Esc   Quit",14,0,1,muted);
     }else {
-        center(x,y+128,"Parry with Q. The gold centre returns along your aim. Blue wings deflect for less mana.",15,0,0,gold);
+        if sword(ability(self())) && !vr_mode {
+            center(x,y+128,"Hold V to aim the edge. Drag LMB through the arm. Release LMB to reposition.",15,0,0,gold);
+        }else {
+            center(x,y+128,"Parry with Q. The gold centre returns along your aim. Blue wings deflect for less mana.",15,0,0,gold);
+        }
         center(x,y+176,"Release Tab to close",13,0,1,muted);
     }
 }

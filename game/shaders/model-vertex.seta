@@ -3,7 +3,7 @@ plugin wizardwars.model_vertex v1 {}
 shader vertex {
     struct Pose {
         origin: vec4f, action: vec4f, camera: vec4f, axis: vec4f, edge: vec4f,
-        bones: array<vec4f, 96>
+        bones: array<vec4f, 96>, wound: vec4f, plane: vec4f
     }
     uniform view: mat4f binding(0)
     uniform pose: Pose binding(4)
@@ -26,12 +26,23 @@ shader vertex {
             + pose.bones[3 * i32(material >> 26u) + row] * w.w
     }
 
+    fn bonePoint(j: i32, pt: vec3f) -> vec3f {
+        let v = vec4f(pt, 1.0)
+        return vec3f(
+            dot(pose.bones[3 * j], v),
+            dot(pose.bones[3 * j + 1], v),
+            dot(pose.bones[3 * j + 2], v)
+        )
+    }
+
     fn main() -> void {
         let model = i32(pose.origin.w)
         let action = pose.action
         let p = position
         let n = normal
         let color = vec3f(0.0)
+        let piece = material & 255u
+        let local = position
         if model == 1 or model == 3 {
             let a = u32(weights.x)
             let b = u32(weights.y)
@@ -43,13 +54,53 @@ shader vertex {
             let v = vec4f(position, 1.0)
             p = vec3f(dot(x, v), dot(y, v), dot(z, v))
             n = vec3f(dot(x.xyz, normal), dot(y.xyz, normal), dot(z.xyz, normal))
-            // A negative action selects the already scaled physics palette.
-            if model == 3 and action.w >= 0.0 {
-                p *= vec3f(0.76, 0.83, 0.76)
-                p.z -= action.w * 0.35 * smoothstep(0.35, 2.0, p.y)
+            // The cut mesh has real edges and a fan of cap triangles.
+            // Keep the wound pattern in bind space as the arm moves.
+            piece = material & 15u
+            if piece >= 9u {
+                local = position - pose.bones[84 + i32(piece)].xyz
+                piece = 9u
+            }
+            let limbOnly = i32(max(0.0, pose.axis.y) + 0.5)
+            if limbOnly > 0 {
+                let pivot = bonePoint(7, vec3f(0.0, 2.08, -0.41))
+                if limbOnly > 1 {
+                    let s = select(1.0, -1.0, limbOnly == 3)
+                    let arm = select(9, 13, limbOnly == 3)
+                    let shoulder = bonePoint(arm, vec3f(s * 0.43, 1.61, 0.155))
+                    let elbow = bonePoint(arm + 1, vec3f(s * 0.93, 1.57, 0.20))
+                    let wrist = bonePoint(arm + 1, vec3f(s * 1.60, 1.54, 0.145))
+                    let fist = bonePoint(arm + 2, vec3f(s * 2.04, 1.53, 0.14))
+                    let end = pose.axis.w
+                    if end > 0.0 {
+                        fist = mix(shoulder, elbow, min(end, 1.0))
+                        if end > 1.0 { fist = mix(elbow, wrist, end - 1.0) }
+                    }
+                    let u = pose.axis.z
+                    let cut = mix(shoulder, elbow, min(u, 1.0))
+                    if u > 1.0 { cut = mix(elbow, wrist, u - 1.0) }
+                    pivot = (cut + fist) * 0.5
+                }
+                p = p - pivot
+                if model == 3 {
+                    p *= vec3f(0.76, 0.83, 0.76)
+                }
+                let cx = cos(pose.edge.x)
+                let sx = sin(pose.edge.x)
+                p = vec3f(p.x, p.y * cx + p.z * sx, -p.y * sx + p.z * cx)
+                n = vec3f(n.x, n.y * cx + n.z * sx, -n.y * sx + n.z * cx)
+                let cz = cos(pose.edge.y)
+                let sz = sin(pose.edge.y)
+                p = vec3f(p.x * cz - p.y * sz, p.x * sz + p.y * cz, p.z)
+                n = vec3f(n.x * cz - n.y * sz, n.x * sz + n.y * cz, n.z)
+            } else {
+                // A negative action selects the already scaled physics palette.
+                if model == 3 and action.w >= 0.0 {
+                    p *= vec3f(0.76, 0.83, 0.76)
+                    p.z -= action.w * 0.35 * smoothstep(0.35, 2.0, p.y)
+                }
             }
             color = select(vec3f(0.335, 0.408, 0.243), vec3f(0.454, 0.523, 0.383), model == 3)
-            let piece = material & 255u
             if piece == 1u { color = vec3f(0.31, 0.094, 0.048) }
             if piece == 3u { color = vec3f(0.257, 0.142, 0.092) }
             if piece == 4u { color = vec3f(0.186, 0.254, 0.32) }
@@ -57,6 +108,7 @@ shader vertex {
             if piece == 6u { color = vec3f(0.83, 0.752, 0.585) }
             if piece == 7u { color = vec3f(0.33, 0.102, 0.055) }
             if piece == 8u { color = vec3f(0.27, 0.31, 0.34) }
+            if piece == 9u { color = select(vec3f(0.58, 0.055, 0.042), vec3f(0.28, 0.42, 0.10), model == 3) }
         } else if model == 11 or model == 14 {
             // The same mesh-space frame used to sweep the collision segments.
             let along = pose.axis.xyz
@@ -86,8 +138,8 @@ shader vertex {
         let nn = turn * n.xz
         let world = vec3f(xz.x, p.y, xz.y) + pose.origin.xyz
         kind = model
-        rest = position
-        part = i32(material & 255u)
+        rest = local
+        part = i32(piece)
         pigment = color
         surface = vec3f(nn.x, n.y, nn.y)
         point = world

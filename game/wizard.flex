@@ -183,10 +183,50 @@ fn bow_segment(x,y,z,h,a,v,b,r,t,color) {
     let sn=render__sin(body_turn);let cs=render__cos(body_turn);
     rod(x+sn*a/1000000,y+h,z+cs*a/1000000,x+sn*b/1000000,y+v,z+cs*b/1000000,r,t,7,color);
 }
+fn crossbow_model(p,x,y,z,charge,crank_deg) {
+    crank_deg=(crank_deg%360000+360000)%360000;
+    let pull=ease_ticks(charge,60);
+    let flex=pull*95/1000;
+    let str_z=z-445+pull*245/1000;
+    let oak=0x2556341e;let steel=0x099ea8b8;
+    rod(x,y-28,z+165,x,y,z-140,34,26,7,oak);
+    rod(x,y,z-140,x,y+14,z-520,28,22,7,oak);
+    band(x,y-20,z-28,22,30,44,brass);
+    rod(x-28,y+12,z-520,x-32,y+12,z-595,8,8,6,steel);
+    rod(x+28,y+12,z-520,x+32,y+12,z-595,8,8,6,steel);
+    rod(x-32,y+12,z-595,x+32,y+12,z-595,8,8,6,steel);
+    let s= -1;
+    while s<=1 {
+        let tx=x+s*345;let tz=z-445+flex;
+        rod(x,y+18,z-492,x+s*185,y+20,z-475+flex/3,16,13,6,steel);
+        rod(x+s*185,y+20,z-475+flex/3,tx,y+22,tz,13,8,6,steel);
+        jewel(tx,y+22,tz,11,11,brass);
+        thread(tx,y+22,tz,x,y+22,str_z,5,0x08d3b88c);
+        s=s+2;
+    }
+    if load64(hand(p)+AMMO)>0 {
+        rod(x,y+24,str_z,x,y+24,str_z-355,8,8,6,0x0ab97939);
+        rod(x,y+24,str_z-350,x,y+24,str_z-415,24,0,6,0x09d6e5ec);
+        rod(x,y+24,str_z,x,y+24,str_z-68,18,8,4,0x08bc4b39);
+    }
+    rod(x-28,y+6,z-160,x-76,y+6,z-160,32,32,8,brass);
+    let cy=y+6+render__cos(crank_deg)*95/1000000;
+    let cz=z-160+render__sin(crank_deg)*95/1000000;
+    rod(x-76,y+6,z-160,x-86,cy,cz,10,9,6,brass);
+    rod(x-82,cy,cz,x-142,cy,cz,12,12,6,oak);
+    let ind=0x0366edff;
+    if charge>=60 {ind=0x03ffe36b;}
+    else if charge>0 {ind=0x03ff952c;}
+    jewel(x,y+30,z-175,14,18,ind);
+}
 fn handheld(p,k,x,y,z,cast_amt) {
     if k==STAFF {return cast_wand(p,x,y,z);}
     if k==KATANA || k==METHUSELAH || k==PULSE || k==ARC || k==REPLAY || k==GRAV_GUN {return 0;}
     if k==SPEAR {
+        if p==observed && vr_hand_mode_r>0 {
+            rod(x,y,z+620,x,y,z-1650,24,24,7,leather);
+            rod(x,y,z-1650,x,y,z-2150,81,1,7,light_trim);return 1;
+        }
         let b=drawn_blade(p);
         let a=grip_local(local_points,b+B_MID);
         let mx=game_x(a);let my=game_y(a);let mz=game_z(a);
@@ -198,6 +238,10 @@ fn handheld(p,k,x,y,z,cast_amt) {
     if k==BOW {
         let draw=ease_ticks(load64(p+CHARGE),60);
         let nock=bow_pull(p);
+        if p==observed && vr_bow_active {
+            nock=as_clamp(150+vr_bow_pull_mm,199,560);
+            draw=as_max(draw,as_clamp(vr_bow_pull_mm*1000/310,0,1000));
+        }
         let pull=draw*106/1000;
         let i= -1;
         while i<=1 {
@@ -209,11 +253,17 @@ fn handheld(p,k,x,y,z,cast_amt) {
             bow_segment(x,y,z,h,198+pull,0,nock,4,4,0x08d3b88c);
             i=i+2;
         }
-        if load64(p+CHARGE) {
+        if load64(p+CHARGE) || (p==observed && vr_bow_active && load64(hand(p)+AMMO)>0) {
             bow_segment(x,y,z,0,nock,0,nock-856,9,9,0x0ab97939);
             bow_segment(x,y,z,0,nock-824,0,nock-957,35,0,light_trim);
             bow_segment(x,y,z,0,nock-19,0,nock-159,29,9,0x08bc4b39);
         }
+        return 1;
+    }
+    if k==CROSSBOW {
+        let crank_deg=(load64(p+CHARGE)*12000)%360000;
+        if p==observed && (vr_hand_mode_l || vr_hand_mode_r) {crank_deg=vr_crank_angle;}
+        crossbow_model(p,x,y,z,load64(p+CHARGE),crank_deg);
         return 1;
     }
     let glow=magic;
@@ -377,6 +427,9 @@ fn arms(p,walk,cast_amt) {
                 hand_y=shoulder_y-266+347*raised/1000;
                 hand_z= -347-318*raised/1000;
             }
+            if k==CROSSBOW {
+                hand_x=220;hand_y=shoulder_y-125;hand_z= -375;
+            }
             if sword(k) || k==SPEAR {
                 grasping=1;
                 let g=grip_local(local_points,drawn_blade(p));
@@ -408,6 +461,14 @@ fn arms(p,walk,cast_amt) {
             hand_x=blend_thousand(hand_x,411+render__sin(body_turn)*pull/1000000,raised);
             hand_y=blend_thousand(hand_y,shoulder_y+81,raised);
             hand_z=blend_thousand(hand_z,-665+render__cos(body_turn)*pull/1000000,raised);
+        }else if k==CROSSBOW && !guarding(p) && !parrying(p) {
+            if (load64(p+HELD)&ALT) && load64(p+CHARGE)<60 {
+                let ca=(load64(p+CHARGE)*12000)%360000;
+                hand_x=78;hand_y=shoulder_y-119+render__cos(ca)*95/1000000;
+                hand_z= -535+render__sin(ca)*95/1000000;
+            }else {
+                hand_x=120;hand_y=shoulder_y-145;hand_z= -590;
+            }
         }else if actor_fire_ticks(seat(p)) {
             let t=actor_fire_ticks(seat(p));
             let a=t*5400;
@@ -420,7 +481,7 @@ fn arms(p,walk,cast_amt) {
             hand_x=113;hand_y=shoulder_y-136;hand_z= -652;
         }
         let ex=s*342;let ez=(hand_z+119)/2;
-        if sword(k) || k==SPEAR || k==BOW || cast_amt || (s<0 && (guarding(p) || parrying(p))) {
+        if sword(k) || k==SPEAR || k==BOW || k==CROSSBOW || cast_amt || (s<0 && (guarding(p) || parrying(p))) {
             // The elbow is on the intersection circle of two equal arm
             // segments. Project its outward/downward pole onto that plane.
             let dx=hand_x-225*s;let dy=hand_y-shoulder_y+36;let dz=hand_z-4;
@@ -527,7 +588,336 @@ fn wizard(p) {
         }
     }
     bytes_copy(grips+seat(p)*24,point(0,right_x,right_y,right_z),24);
+    wizard_holsters_body(p,waist);
     dress(p);
+}
+fn draw_stowed_gear(p,k,s) {
+    if sword(k) {
+        let trim=brass;
+        if k==METHUSELAH {trim=0x03ff7e2e;}
+        rod(0,-560*s/1000,0,0,160*s/1000,0,26*s/1000,32*s/1000,6,lining);
+        band(0,160*s/1000,0,24*s/1000,68*s/1000,28*s/1000,brass);
+        rod(0,184*s/1000,0,0,340*s/1000,0,22*s/1000,24*s/1000,6,leather);
+        jewel(0,355*s/1000,0,28*s/1000,32*s/1000,trim);
+    }else if k==SPEAR {
+        rod(0,-540*s/1000,0,0,260*s/1000,0,20*s/1000,20*s/1000,6,leather);
+        jewel(0,340*s/1000,0,42*s/1000,120*s/1000,light_trim);
+    }else if k==PULSE || k==REPLAY || k==ARC || k==GRAV_GUN {
+        rod(0,-240*s/1000,-15*s/1000,0,220*s/1000,15*s/1000,34*s/1000,30*s/1000,6,leather);
+        band(0,220*s/1000,15*s/1000,50*s/1000,30*s/1000,30*s/1000,brass);
+        jewel(0,40*s/1000,-42*s/1000,26*s/1000,46*s/1000,magic);
+    }else if k==BOW {
+        rod(0,0,0,0,360*s/1000,95*s/1000,18*s/1000,11*s/1000,6,0x0a925331);
+        rod(0,0,0,0,-360*s/1000,95*s/1000,18*s/1000,11*s/1000,6,0x0a925331);
+        thread(0,360*s/1000,95*s/1000,0,-360*s/1000,95*s/1000,5,0x08d3b88c);
+    }else if k==CROSSBOW {
+        rod(0,-240*s/1000,0,0,220*s/1000,0,24*s/1000,20*s/1000,6,0x2556341e);
+        rod(-260*s/1000,190*s/1000,0,260*s/1000,190*s/1000,0,15*s/1000,15*s/1000,6,0x099ea8b8);
+        thread(-260*s/1000,190*s/1000,0,0,20*s/1000,25*s/1000,5,0x08d3b88c);
+        thread(260*s/1000,190*s/1000,0,0,20*s/1000,25*s/1000,5,0x08d3b88c);
+        band(-48*s/1000,-35*s/1000,0,20*s/1000,28*s/1000,28*s/1000,brass);
+    }else if k==BOMB {
+        jewel(0,0,0,68*s/1000,88*s/1000,0x09d06731);
+        band(0,-18*s/1000,0,36*s/1000,72*s/1000,72*s/1000,brass);
+    }else {
+        let col=magic;
+        if k==CAST_FLAME {col=0x03ff952c;}
+        else if k==STAFF || k==GRAVITY {col=0x03bd72ff;}
+        rod(0,-560*s/1000,0,0,320*s/1000,0,20*s/1000,24*s/1000,6,0x2556341e);
+        band(0,-40*s/1000,0,40*s/1000,26*s/1000,26*s/1000,brass);
+        band(0,290*s/1000,0,35*s/1000,34*s/1000,34*s/1000,brass);
+        jewel(0,390*s/1000,0,44*s/1000,78*s/1000,col);
+    }
+}
+fn wizard_holsters_body(p,waist) {
+    let bk=holster_kind(p,HOLSTER_BACK);
+    let lk=holster_kind(p,HOLSTER_LEFT);
+    let rk=holster_kind(p,HOLSTER_RIGHT);
+    if !bk && !lk && !rk {return 0;}
+    let sbx=base_x;let sby=base_y;let sbz=base_z;
+    let sy_s=yaw_sin;let sy_c=yaw_cos;let st_s=tilt_sin;let st_c=tilt_cos;
+    let sr_s=roll_sin;let sr_c=roll_cos;
+    let hyaw=angle_toward(yaw_sin,yaw_cos);
+    let bp=point(0,0,waist+195,200);let bwx=load64(bp)*2;let bwy=load64(bp+8)*2;let bwz=load64(bp+16)*2;
+    let lp=point(0,-215,waist-20,15);let lwx=load64(lp)*2;let lwy=load64(lp+8)*2;let lwz=load64(lp+16)*2;
+    let rp=point(0,215,waist-20,15);let rwx=load64(rp)*2;let rwy=load64(rp+8)*2;let rwz=load64(rp+16)*2;
+    if bk {
+        basis(bwx,bwy,bwz,hyaw,0);roll_sin=669131;roll_cos=743145;
+        draw_stowed_gear(p,bk,420);
+    }
+    if lk {
+        basis(lwx,lwy,lwz,hyaw,-35000);roll_sin=150000;roll_cos=988686;
+        draw_stowed_gear(p,lk,520);
+    }
+    if rk {
+        basis(rwx,rwy,rwz,hyaw,-35000);roll_sin= -150000;roll_cos=988686;
+        draw_stowed_gear(p,rk,520);
+    }
+    base_x=sbx;base_y=sby;base_z=sbz;
+    yaw_sin=sy_s;yaw_cos=sy_c;tilt_sin=st_s;tilt_cos=st_c;roll_sin=sr_s;roll_cos=sr_c;
+}
+fn wizard_holsters_fp(p,byaw) {
+    let bk=holster_kind(p,HOLSTER_BACK);
+    let lk=holster_kind(p,HOLSTER_LEFT);
+    let rk=holster_kind(p,HOLSTER_RIGHT);
+    let hv=holster_hover;
+    if !bk && !lk && !rk && hv<0 {return 0;}
+    let rx=game_x(p);let ry=eye(p);let rz=game_z(p);
+    basis(rx,ry,rz,byaw,0);
+    let lp=point(0,-215,-385,-245);let lhx=load64(lp)*2;let lhy=load64(lp+8)*2;let lhz=load64(lp+16)*2;
+    let rp=point(0,215,-385,-245);let rhx=load64(rp)*2;let rhy=load64(rp+8)*2;let rhz=load64(rp+16)*2;
+    let bp=point(0,185,-125,135);let bhx=load64(bp)*2;let bhy=load64(bp+8)*2;let bhz=load64(bp+16)*2;
+    if lk {
+        basis(lhx,lhy,lhz,byaw,-45000);roll_sin=160000;roll_cos=987118;
+        draw_stowed_gear(p,lk,620);
+    }
+    if rk {
+        basis(rhx,rhy,rhz,byaw,-45000);roll_sin= -160000;roll_cos=987118;
+        draw_stowed_gear(p,rk,620);
+    }
+    if bk {
+        basis(bhx,bhy,bhz,byaw,0);roll_sin=642788;roll_cos=766044;
+        draw_stowed_gear(p,bk,520);
+    }
+    if hv==HOLSTER_LEFT {
+        basis(lhx,lhy,lhz,byaw,0);
+        band(0,-18,0,36,88,88,0x0366edff);jewel(0,0,0,28,44,0x0366edff);
+    }else if hv==HOLSTER_RIGHT {
+        basis(rhx,rhy,rhz,byaw,0);
+        band(0,-18,0,36,88,88,0x03ffd25a);jewel(0,0,0,28,44,0x03ffd25a);
+    }else if hv==HOLSTER_BACK {
+        basis(bhx,bhy,bhz,byaw,0);
+        band(0,-18,0,36,88,88,0x03ffd25a);jewel(0,0,0,28,44,0x03ffd25a);
+    }
+}
+fn vr_bone(joints,a,b,col) {
+    let ja=joints+a*32;let jb=joints+b*32;
+    let ra=load64(ja+24);let rb=load64(jb+24);
+    if !ra || !rb {return 0;}
+    if ra<7 {ra=7;}else if ra>22 {ra=22;}
+    if rb<7 {rb=7;}else if rb>22 {rb=22;}
+    rod(load64(ja),load64(ja+8),load64(ja+16),load64(jb),load64(jb+8),load64(jb+16),ra,rb,6,col);
+}
+// Two-link elbow solve in tracking space. The elbow bends down and out
+// from the shoulder even as a high backhand crosses the player's face.
+// Beyond normal reach keep the tracked wrist exactly on the hilt.
+fn tracked_sleeve(s,x,y,z) {
+    let ax=225*s;let ay=shoulder_y-36;let az=4;
+    let dx=x-ax;let dy=y-ay;let dz=z-az;
+    let d2=as_max(1,dx*dx+dy*dy+dz*dz);
+    let u=as_clamp(500+(350*350-320*320)*500/d2,500,700);
+    let bend=render_root(as_max(30*30,350*350-u*u*d2/1000000));
+    let px=s*760;let py= -1000;let pz=460;
+    let proj=(px*dx+py*dy+pz*dz)*1000/d2;
+    px=px-proj*dx/1000;py=py-proj*dy/1000;pz=pz-proj*dz/1000;
+    let length=as_max(1,render_root(px*px+py*py+pz*pz));
+    gauntlet(s,ax+dx*u/1000+px*bend/length,ay+dy*u/1000+py*bend/length,
+        az+dz*u/1000+pz*bend/length,x,y,z);
+}
+fn vr_skeleton_hand(p,h,side) {
+    let joints=vr_hand_joints+h*VR_HAND_JOINTS*32;
+    let wrist=joints+VR_JOINT_WRIST*32;
+    let wx=load64(wrist);let wy=load64(wrist+8);let wz=load64(wrist+16);
+    if !load64(wrist+24) {
+        let hp=vr_hand_pos+h*24;
+        wx=load64(hp);wy=load64(hp+8)-60;wz=load64(hp+16)+55;
+    }
+    tracked_sleeve(side,wx,wy,wz);
+    // Palm and metacarpals.
+    vr_bone(joints,1,0,leather);
+    vr_bone(joints,1,2,leather);vr_bone(joints,1,6,leather);vr_bone(joints,1,11,leather);
+    vr_bone(joints,1,16,leather);vr_bone(joints,1,21,leather);
+    vr_bone(joints,7,12,brass);vr_bone(joints,12,17,brass);vr_bone(joints,17,22,brass);
+    // Articulated fingers (thumb, index, middle, ring, little).
+    let skin=0x26c58760;
+    vr_bone(joints,2,3,skin);vr_bone(joints,3,4,skin);vr_bone(joints,4,5,skin);
+    vr_bone(joints,6,7,skin);vr_bone(joints,7,8,skin);vr_bone(joints,8,9,skin);vr_bone(joints,9,10,skin);
+    vr_bone(joints,11,12,skin);vr_bone(joints,12,13,skin);vr_bone(joints,13,14,skin);vr_bone(joints,14,15,skin);
+    vr_bone(joints,16,17,skin);vr_bone(joints,17,18,skin);vr_bone(joints,18,19,skin);vr_bone(joints,19,20,skin);
+    vr_bone(joints,21,22,skin);vr_bone(joints,22,23,skin);vr_bone(joints,23,24,skin);vr_bone(joints,24,25,skin);
+
+    let g=vr_hand_gest+h*32;
+    let flags=load64(g);let pinch=load64(g+8);
+    let tt=joints+VR_JOINT_THUMB_TIP*32;let it=joints+VR_JOINT_INDEX_TIP*32;
+    if pinch>450 && load64(tt+24) && load64(it+24) && !(vr_bow_active && ability(p)==BOW) {
+        jewel((load64(tt)+load64(it))/2,(load64(tt+8)+load64(it+8))/2,(load64(tt+16)+load64(it+16))/2,
+            16+pinch/45,28+pinch/35,magic);
+    }
+    if h==0 && !vr_bow_active && ((flags&VR_GESTURE_GRAB) || guarding(p) || parrying(p)) {
+        let palm=joints+VR_JOINT_PALM*32;
+        if load64(palm+24) {
+            jewel(load64(palm),load64(palm+8)+10,load64(palm+16)-38,48,74,0x0366edff);
+        }
+    }
+}
+fn wizard_vr_hands(p) {
+    let k=ability(p);
+    let rx=game_x(p);let ry=eye(p);let rz=game_z(p);
+    let byaw=vr_playspace_yaw;
+    if !byaw && !vr_has_head && !vr_session {byaw=load64(p+YAW);}
+    basis(rx,ry,rz,byaw,0);
+    palette(p);ghost=load64(p+HIDDEN);shoulder_y= -260;body_turn=0;
+    wizard_holsters_fp(p,byaw);
+    basis(rx,ry,rz,byaw,0);
+    let cast_amt=as_min(12,load64(p+CAST))*55;
+    if actor_fire_ticks(seat(p)) {cast_amt=95+actor_fire_ticks(seat(p))*4;}
+
+    let lm=vr_hand_mode(0);
+    if lm==2 {
+        vr_skeleton_hand(p,0,-1);
+    }else if lm==1 {
+        let lp=vr_hand_pos;
+        let lx=load64(lp);let ly=load64(lp+8);let lz=load64(lp+16);
+        tracked_sleeve(-1,lx,ly,lz);
+        glove(-1,lx,ly,lz);
+        if guarding(p) || parrying(p) {jewel(lx,ly+10,lz-40,48,74,0x0366edff);}
+    }
+
+    let rm=vr_hand_mode(1);
+    if rm==2 {
+        vr_skeleton_hand(p,1,1);
+    }else if rm==1 {
+        let rp=vr_hand_pos+24;
+        let hx=load64(rp);let hy=load64(rp+8);let hz=load64(rp+16);
+        tracked_sleeve(1,hx,hy,hz);
+        glove(1,hx,hy,hz);
+    }
+
+    if k==BOW && lm>0 && rm>0 {
+        let fh=vr_bow_front_hand;
+        if !vr_bow_active {
+            let lz=load64(vr_hand_pos+16);let rz=load64(vr_hand_pos+40);
+            if lz<rz-60 {fh=0;}else {fh=1;}
+        }
+        let fp=vr_hand_pos+fh*24;
+        let wp=point(0,load64(fp),load64(fp+8),load64(fp+16));
+        let wx=load64(wp)*2;let wy=load64(wp+8)*2;let wz=load64(wp+16)*2;
+        bytes_copy(grips+seat(p)*24,wp,24);
+        let hyaw=load64(p+YAW);let hpitch=load64(p+PITCH);
+        if vr_bow_active && (vr_bow_aim_x || vr_bow_aim_y || vr_bow_aim_z) {
+            let hh=as_max(1,render_root(vr_bow_aim_x*vr_bow_aim_x+vr_bow_aim_z*vr_bow_aim_z));
+            hyaw=(byaw+angle_toward(vr_bow_aim_x,-vr_bow_aim_z)+360000)%360000;
+            hpitch=angle_toward(vr_bow_aim_y,hh);
+        }else {
+            let fb=vr_hand_basis+fh*72;
+            let fx=load64(fb);let fy=load64(fb+8);let fz=load64(fb+16);
+            if fx || fy || fz {
+                let hh=as_max(1,render_root(fx*fx+fz*fz));
+                hyaw=(byaw+angle_toward(fx,-fz)+360000)%360000;
+                hpitch=angle_toward(fy,hh);
+            }
+        }
+        basis(wx,wy,wz,hyaw,-hpitch);
+        handheld(p,BOW,0,0,0,cast_amt);
+        if !vr_bow_active && load64(hand(p)+AMMO)>0 {jewel(0,0,199,14,18,0x03ffd25a);}
+    }else if rm>0 {
+        let rp=vr_hand_pos+24;
+        let hx=load64(rp);let hy=load64(rp+8);let hz=load64(rp+16);
+        let wp=point(0,hx,hy,hz);
+        let wx=load64(wp)*2;let wy=load64(wp+8)*2;let wz=load64(wp+16)*2;
+        bytes_copy(grips+seat(p)*24,wp,24);
+        let rb=vr_hand_basis+72;
+        let fx=load64(rb);let fy=load64(rb+8);let fz=load64(rb+16);
+        let hyaw=load64(p+YAW);let hpitch=load64(p+PITCH);
+        if k==CROSSBOW && vr_bow_aim_set && (vr_bow_aim_x || vr_bow_aim_y || vr_bow_aim_z) {
+            let hh=as_max(1,render_root(vr_bow_aim_x*vr_bow_aim_x+vr_bow_aim_z*vr_bow_aim_z));
+            hyaw=(byaw+angle_toward(vr_bow_aim_x,-vr_bow_aim_z)+360000)%360000;
+            hpitch=angle_toward(vr_bow_aim_y,hh);
+        }else if fx || fy || fz {
+            let hh=as_max(1,render_root(fx*fx+fz*fz));
+            hyaw=(byaw+angle_toward(fx,-fz)+360000)%360000;
+            hpitch=angle_toward(fy,hh);
+        }
+        basis(wx,wy,wz,hyaw,-hpitch);
+        if sword(k) || k==PULSE || k==REPLAY || k==GRAV_GUN || k==ARC {return 1;}
+        if k==SPEAR || k==BOW || k==CROSSBOW || k==BOMB || k==STAFF {handheld(p,k,0,0,0,cast_amt);}
+        else {handheld(p,k,-45,-460,20,cast_amt);}
+        if k==CROSSBOW && load64(p+CHARGE)<60 && load64(hand(p)+AMMO)>0 {
+            band(-108,6,-160,22,58,58,0x03ffd25a);
+        }
+    }
+    return 1;
+}
+fn wizard_viewmodel(p) {
+    let k=ability(p);
+    if sword(k) || k==SPEAR {set_weapon_pose(p);}
+    if vr_hand_mode_l || vr_hand_mode_r {return wizard_vr_hands(p);}
+    let walk=0;
+    if (load64(p+HELD)&15) && game_grounded(p) {walk=render__sin(load64(p+WALK))/6000;}
+    let bob_x=walk/4;let bob_y=game_abs(walk)/3;
+    let cast_amt=as_min(12,load64(p+CAST))*55;
+    if actor_fire_ticks(seat(p)) {cast_amt=95+actor_fire_ticks(seat(p))*4;}
+    let rx=game_x(p);let ry=eye(p);let rz=game_z(p);
+    basis(rx,ry,rz,load64(p+YAW),-load64(p+PITCH));
+    palette(p);ghost=load64(p+HIDDEN);
+    shoulder_y= -260;body_turn=0;
+    wizard_holsters_fp(p,load64(p+YAW));
+    basis(rx,ry,rz,load64(p+YAW),-load64(p+PITCH));
+
+    let hx=295+bob_x;let hy= -270+bob_y+cast_amt/4;let hz= -470-cast_amt/3;
+    if sword(k) {
+        let g=grip_local(local_points,drawn_blade(p));
+        let sx=game_x(g);let sy=game_y(g);let sz=game_z(g);
+        gauntlet(1,290,-380,-190,sx,sy,sz);
+        glove(1,sx,sy,sz);
+        bytes_copy(grips+seat(p)*24,point(0,sx,sy,sz),24);
+    }else if k==SPEAR {
+        let g=grip_local(local_points,drawn_blade(p));
+        let sx=game_x(g);let sy=game_y(g);let sz=game_z(g);
+        gauntlet(1,290,-380,-190,sx,sy,sz);
+        glove(1,sx,sy,sz);
+        handheld(p,k,sx,sy,sz,cast_amt);
+        bytes_copy(grips+seat(p)*24,point(0,sx,sy,sz),24);
+    }else if k==PULSE || k==REPLAY || k==GRAV_GUN || k==ARC {
+        hx=245+bob_x;hy= -180+bob_y;hz= -460-cast_amt/4;
+        gauntlet(1,290,-360,-180,hx,hy-40,hz+40);
+        glove(1,hx,hy-40,hz+40);
+        bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
+    }else if k==BOW {
+        hx=275+bob_x;hy= -170+bob_y;hz= -520;
+        gauntlet(1,290,-360,-180,hx,hy,hz);
+        glove(1,hx,hy,hz);
+        handheld(p,k,hx,hy,hz,cast_amt);
+        bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
+    }else if k==CROSSBOW {
+        hx=185+bob_x;hy= -215+bob_y;hz= -390;
+        gauntlet(1,290,-360,-180,hx,hy,hz);
+        glove(1,hx,hy,hz);
+        handheld(p,k,hx,hy,hz,cast_amt);
+        bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
+    }else if k==BOMB || k==STAFF {
+        hx=275+bob_x;hy= -220+bob_y+cast_amt/4;hz= -490-cast_amt/3;
+        gauntlet(1,290,-380,-180,hx,hy,hz);
+        glove(1,hx,hy,hz);
+        handheld(p,k,hx,hy,hz,cast_amt);
+        bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
+    }else {
+        hx=265+bob_x;hy= -255+bob_y+cast_amt/5;hz= -485-cast_amt/4;
+        gauntlet(1,285,-380,-180,hx,hy,hz);
+        glove(1,hx,hy,hz);
+        handheld(p,k,hx+30,hy-595,hz-45,cast_amt);
+        bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
+    }
+    if k==CROSSBOW || guarding(p) || parrying(p) || actor_fire_ticks(seat(p)) || cast_amt {
+        let lx= -275;let ly= -220+bob_y;let lz= -490;
+        if actor_fire_ticks(seat(p)) {
+            let t=actor_fire_ticks(seat(p));
+            lx= -250;ly= -205+t*2;lz= -510-t;
+            jewel(lx,ly+65,lz-85,82,148,0x03ff8132);
+        }else if guarding(p) || parrying(p) {
+            lx= -245;ly= -155;lz= -520;
+        }else if k==CROSSBOW {
+            if (load64(p+HELD)&ALT) && load64(p+CHARGE)<60 {
+                let ca=(load64(p+CHARGE)*12000)%360000;
+                lx=hx-142;ly=hy+6+render__cos(ca)*95/1000000;
+                lz=hz-160+render__sin(ca)*95/1000000;
+            }else {
+                lx=hx-65;ly=hy-35;lz=hz-330;
+            }
+        }
+        gauntlet(-1,-285,-380,-180,lx,ly,lz);
+        glove(-1,lx,ly,lz);
+    }
 }
 
 

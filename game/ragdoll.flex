@@ -7,7 +7,9 @@ global ragdolls=0;
 global rag_socket=0;
 global wizard_mass=0;
 fn ragdoll_init() {
-    ragdolls=game_ragdolls_with_props(max_fighters,solids,128+loot_max);
+    // Spare slots hold independent bodies after a sword kill. A reused
+    // actor seat cannot pull its previous body back into the fight.
+    ragdolls=game_ragdolls_with_props(max_fighters+corpse_max,solids,128+loot_max);
     require(game_ragdoll_limits(ragdolls,12,11000) && game_ragdoll_bind(ragdolls),"Ragdoll world");
     rag_socket=alloc(24);
     // The standing controller carries the same mass as the ten dynamic
@@ -92,7 +94,7 @@ fn host_fall_pose(id) {
     let p=actor(id);let r=ragdoll(id);
     if !game_ragdoll_attach(r,p,p+VX,p+VZ,load64(p+YAW),rag_scale(p)) || !rag_stance(r,p) {return 0;}
     if species(p)==TROLL && actor_windup(id) {rag_orc_load(r,p,actor_heavy(id),actor_windup(id));}
-    if actor_frame(id) {bytes_copy(game_ragdoll_hand(r,1),blade_at(id,0),24);}
+    if actor_frame(id) {bytes_copy(game_ragdoll_hand(r,1),blade_at(id,0),24);settle_cuts(p);}
     return 1;
 }
 fn wand_impact(p,dx,dy,dz) {

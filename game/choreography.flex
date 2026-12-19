@@ -29,11 +29,14 @@ fn strike_time(id) {
 fn striking(id) {
     let f=actor_frame(id);
     if actor_recoil(id) {return 1;}
+    if actor_form(id)==6 {return f>=4 && f<=13;}
     if actor_form(id)<=2 {return f>=3 && f<=9;}
     return f>=16 && f<=24;
 }
 fn drawn_blade(p) {
     let id=seat(p);
+    let state=display_hand(p);
+    if state {return state+T_BLADE;}
     if striking(id) && strike_phase(id)==1000 {return blade_at(id,0);}
     return idle_blades+id*blade_stride;
 }
@@ -41,9 +44,9 @@ fn low_guard(t) {grip_key(t,-233,998,-469,-76,-13,82,-27);}
 fn set_weapon_pose(p) {
     let id=seat(p);let k=ability(p);let form=actor_form(id);let f=actor_frame(id);
     let b=drawn_blade(p);
-    if b==blade_at(id,0) {return b;}
+    if b!=idle_blades+id*blade_stride {return b;}
     let time=strike_time(id);
-    if striking(id) && ((form<=2 && f>=4) || (form>=3 && f>=17)) {
+    if striking(id) && ((form<=2 && f>=4) || (form==6 && f>=5) || (form>=3 && f>=17)) {
         // The collision sweep linearly interpolates the same endpoints.
         // Apply its fraction to the whole affine transform, including the
         // grip, so both hands, the edge and its tip agree at any refresh rate.
@@ -73,7 +76,7 @@ fn set_weapon_pose(p) {
         if time<3000 {
             ready_key(1000,k);
             low_guard(load64(combo_entry+id*8));
-            grip_key(pose_weight(time,0,3),-372,855,-315,-103,-18,64,-37);
+            grip_key(pose_weight(time,0,3),-372,855,-315,-103,-18,-116,-37);
         }else if time>=10000 {
             swing_key(p,k,2,10);
             grip_key(pose_weight(time,10,4),498,1310,-225,74,63,18,24);

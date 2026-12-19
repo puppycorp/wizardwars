@@ -70,6 +70,21 @@ def match(case):
         return f"{MODES[mode]}   {size} players   {ticks} ticks   state {checksum}"
 
 
+def tracked():
+    states = set()
+    for host_hz, guest_hz in ((30, 90), (120, 60)):
+        with room(lambda port: peer(0, port, 1, 2, 14) + [str(host_hz)]) as (players, port):
+            players.append(start(peer(1, port, 1, 2, 14) + [str(guest_hz)]))
+            _, checksum = finish(players, 14)
+            states.add(checksum)
+    assert len(states) == 1, states
+    print("Tracked host and guest   opposite forearm cuts at 30/90 and 120/60 Hz   state", checksum)
+    with room(lambda port: peer(0, port, 1, 2, 14) + ["90"]) as (players, port):
+        players.append(start(peer(1, port, 1, 2, 14) + ["60", "mouse"]))
+        _, checksum = finish(players, 14)
+    print("Tracked host and mouse-guided guest   opposite forearm cuts   state", checksum)
+
+
 def graphical():
     def command(index, port):
         return [GAME, ("--host", "--join")[index], "127.0.0.1", "--port", port,
@@ -149,6 +164,7 @@ def invalid_options():
 
 if __name__ == "__main__":
     invalid_options()
+    tracked()
     headless()
     menu()
     cases = [(mode, 2, 480) for mode in range(len(MODES))]

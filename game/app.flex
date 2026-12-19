@@ -39,11 +39,13 @@ fn key_bit(code) {
     return game_move_key(code);
 }
 fn enter_menu() {
+    holster_reset();
     if humans>1 {restore_solo();}
     else {restart(seed);}
     change_mode(MENU);
 }
 fn choose_match(id,class) {
+    holster_reset();
     rules=id;build=class;restart(seed);
 }
 fn menu_action(code,click) {
@@ -124,8 +126,27 @@ fn handle_event(e) {
         return 0;
     }
     let bit=0;
+    if !vr_mode && code==25 && (down || kind==GUI_KEY_UP) {
+        if down && !market_open && living(self()) && sword(ability(self())) {guide_begin();}
+        else {guide_active=0;}
+        return 1;
+    }
+    if guide_active {
+        if kind==GUI_MOUSE_MOVE {guide_motion(gui_event_dx(e),gui_event_dy(e));return 1;}
+        if (kind==GUI_MOUSE_DOWN || kind==GUI_MOUSE_UP) && gui_event_button(e)==1 {
+            guide_button(kind==GUI_MOUSE_DOWN);return 1;
+        }
+    }
     if down || kind==GUI_KEY_UP {
         if code==43 {holding_help=down;return 1;}
+        if down && code==6 && !vr_mode && !market_open {first_person=!first_person;fp_toast=90;return 1;}
+        if down && !market_open && (code==47 || code==48 || code==49) {
+            let hz=HOLSTER_BACK;
+            if code==47 {hz=HOLSTER_LEFT;}else if code==48 {hz=HOLSTER_RIGHT;}
+            if game_input_held(input)&SPRINT {holster_stow(self(),hz);}
+            else {holster_draw(self(),hz);}
+            return 1;
+        }
         if down && code==5 && (rules==MOBA || rules==DUNGEON) {market_open=!market_open;return 1;}
         if down && code>=30 && code<=39 {
             choice=code-29;
@@ -156,16 +177,74 @@ fn handle_event(e) {
 fn advance(now) {
     if mode!=PLAY || overview {return 0;}
     let count=game_advance(clock,now);
-    if room_stage==LIVE {network_frame(now,count,0);}
-    else {while count>0 && !result {step_world();count=count-1;}}
+    if !vr_mode && (guide_active || guide_focus || hand_ready) {guide_frame(count,game_clock_alpha(clock));}
+    if room_stage==LIVE {
+        if vr_session && render_vr_backend(vr_session)==VR_OPENXR {vr_room_blade(count,game_clock_alpha(clock));}
+        network_frame(now,count,0);
+    }
+    else {
+        let span=0;
+        if vr_session && render_vr_backend(vr_session)==VR_OPENXR && humans==1 {
+            span=vr_blade_frame(count,game_clock_alpha(clock));
+        }
+        while count>0 && !result {
+            if span {vr_blade_step(span,count);}else {step_world();}
+            count=count-1;
+        }
+    }
     if result || net_error {disconnect();change_mode(LOST);}
     return 1;
 }
+fn present_vr_loop(swap) {
+    render_vr_begin_frame(vr_session);
+    let win_w=width;let win_h=height;
+    if render_vr_should_render(vr_session) {
+        camera_update();
+        store64(vr_view_origin,camera_x);
+        store64(vr_view_origin+8,camera_y);
+        store64(vr_view_origin+16,camera_z);
+        bytes_copy(vr_base_basis,view+136,72);
+        width=render_vr_eye_width(vr_session);
+        height=render_vr_eye_height(vr_session);
+        finish_size();
+        let base_yaw=load64(observed+YAW);
+        let is_xr=render_vr_backend(vr_session)==VR_OPENXR;
+        if is_xr {
+            if !vr_has_head {vr_playspace_yaw=base_yaw;}
+            base_yaw=vr_playspace_yaw;
+        }else {
+            vr_playspace_yaw=base_yaw;
+        }
+        let casters=effects();
+        let fixed=draw_shadows(casters);
+        vr_eye=0;
+        while vr_eye<2 {
+            if render_vr_eye_begin(vr_session,vr_eye) {
+                bytes_copy(vr_view_basis,vr_base_basis,72);
+                render_vr_eye_camera(vr_session,vr_eye,view,vr_eye_pos,vr_view_basis,
+                    vr_view_origin,base_yaw,focal,55,180000);
+                if is_xr && vr_eye==0 {vr_has_head=1;}
+                bytes_copy(view+136,vr_view_basis,72);
+                camera_x=load64(vr_eye_pos);camera_y=load64(vr_eye_pos+8);camera_z=load64(vr_eye_pos+16);
+                render_float(frame,camera_x,1000);render_float(frame+4,camera_y,1000);render_float(frame+8,camera_z,1000);
+                scene_lights();
+                draw_eye_color(render_vr_eye_target(vr_session,vr_eye),fixed,casters);
+                draw_hud();
+                render_vr_eye_end(vr_session,vr_eye);
+            }
+            vr_eye=vr_eye+1;
+        }
+        vr_eye= -1;
+    }
+    width=win_w;height=win_h;
+    render_vr_end_frame(vr_session,win_w,win_h);
+    require(render_finish(device,swap),"Frame presentation");
+}
 fn present(swap) {
     let preview=swap && room_stage==LIVE && !room_host && network_view(gui_monotonic_ns()/1000);
-    draw_world();draw_hud();
+    if vr_session && !overview && mode==PLAY {present_vr_loop(swap);}
+    else {draw_world();draw_hud();require(render_finish(device,swap),"Frame presentation");}
     if preview {network_restore();}
-    require(render_finish(device,swap),"Frame presentation");
 }
 fn interactive() {
     window=render_window(device);
@@ -176,7 +255,9 @@ fn interactive() {
     while running {
         let start=gui_monotonic_ns()/1000;
         while running && gui_poll(e) {handle_event(e);}
+        if vr_session && !render_vr_running(vr_session) {running=0;}
         if running {
+            vr_poll_input();
             if mode==MENU {
                 menu_tick=start/16667%36000;
                 if lobby_poll() {change_mode(PLAY);}
@@ -230,19 +311,25 @@ fn arguments(argc,argv) {
         if same(arg,"--map") {overview=1;}
         else if same(arg,"--mute") {quiet=1;}
         else if same(arg,"--blade") {start_slot=8;}
+        else if same(arg,"--crossbow") {start_slot=9;}
+        else if same(arg,"--fps") {first_person=1;}
+        else if same(arg,"--vr") {vr_mode=1;first_person=1;}
+        else if same(arg,"--vr-sbs") {vr_mode=2;first_person=1;}
+        else if same(arg,"--vr-openxr") {vr_mode=3;first_person=1;}
         else if same(arg,"--menu") {title=1;}
         else if same(arg,"--once") {single_match=1;}
         else if same(arg,"--help") {
             say("Usage: target/wizardwars [--mode duel|survival|sandbox|royale|escape|campaign|moba|boss|dungeon] [--build ember|tempest|weaver]\n");
-            say("  [--seed N] [--map] [--blade] [--mute] [--capture PNG [--ticks N | --menu]]\n");
-            say("  [--host IP | --join IP | --server IP] [--port N]  (trusted network, TCP 42420)\n");
+            say("  [--seed N] [--map] [--blade] [--crossbow] [--fps] [--vr | --vr-sbs | --vr-openxr] [--ipd N] [--mute]\n");
+            say("  [--capture PNG [--ticks N | --menu]] [--host IP | --join IP | --server IP] [--port N]\n");
             say("  --players N   Total humans including the host. Duel 2, Nexus 2-10, others 2-8.\n");
             say("  --name NAME   Optional wizard name, 1-8 letters A-Z or digits.\n");
             say("  --server IP   Dedicated headless host. Use --once for one match or --ticks N for a timed run.\n");
             return 0;
         }else if same(arg,"--capture") || same(arg,"--seed") || same(arg,"--ticks") ||
             same(arg,"--mode") || same(arg,"--build") || same(arg,"--host") || same(arg,"--join") ||
-            same(arg,"--server") || same(arg,"--players") || same(arg,"--port") || same(arg,"--name") {
+            same(arg,"--server") || same(arg,"--players") || same(arg,"--port") || same(arg,"--name") ||
+            same(arg,"--ipd") {
             i=i+1;
             require(i<argc,"Missing option value");
             let value=load64(argv+i*8);
@@ -250,6 +337,7 @@ fn arguments(argc,argv) {
             else if same(arg,"--seed") {selected_seed=number(value);has_seed=1;}
             else if same(arg,"--mode") {rules=parse_rules(value);}
             else if same(arg,"--build") {build=parse_build(value);}
+            else if same(arg,"--ipd") {vr_ipd=number(value);require(vr_ipd>=45 && vr_ipd<=85,"Invalid IPD (use 45..85 mm)");}
             else if same(arg,"--name") {require(set_name(value),"Use 1-8 letters A-Z or digits for your name");}
             else if same(arg,"--players") {requested_players=number(value);count_set=1;}
             else if same(arg,"--host") || same(arg,"--join") || same(arg,"--server") {
@@ -264,6 +352,7 @@ fn arguments(argc,argv) {
     require(capture || !title,"--menu requires --capture");
     require(!advance_ticks || capture || dedicated,"--ticks requires --capture or --server");
     require(!dedicated || !capture,"A dedicated server has no capture view");
+    require(!vr_mode || (!title && !overview && !dedicated),"VR mode requires active gameplay");
     require(!dedicated || !nickname,"A dedicated server has no player name");
     require(!single_match || dedicated,"--once requires --server");
     require(!advance_ticks || (!title && !overview),"--ticks requires a gameplay view");

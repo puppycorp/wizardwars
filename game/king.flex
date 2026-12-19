@@ -44,7 +44,7 @@ fn king_start() {
         let d=16300+(i%2)*2100;
         let p=init_fighter(i,WIZARD,1,player_build(i),render__sin(a)*d/1000000,0,
             render__cos(a)*d/1000000,-a);
-        set_angles(p,-a,angle_toward(4180,d));equip(p,start_slot);
+        set_angles(p,-a,angle_toward(4180,d));equip_start(p);
         store64(p+MANA_BOOST,1800);store64(p+BOTTLES,3);
         walk_world(p,0,0,0,6);bounds(p);i=i+1;
     }

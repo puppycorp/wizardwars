@@ -3,7 +3,6 @@ import "lane.flex";
 import "king.flex";
 import "dungeon.flex";
 
-global start_slot=1;
 global commands=0;
 fn command(i) {return commands+i*40;}
 fn write_command(c,held,pressed,yaw,pitch,n) {
@@ -11,6 +10,7 @@ fn write_command(c,held,pressed,yaw,pitch,n) {
 }
 fn clear_input() {
     game_input_clear(input);mouse_x=0;mouse_y=0;choice=0;
+    guide_active=0;guide_down=0;guide_focus=0;
 }
 fn sample_into(c) {
     write_command(c,game_input_held(input),game_input_pressed(input),
@@ -21,7 +21,7 @@ fn sample_command() {sample_into(command(local_id));}
 fn survival_init() {
     require(max_fighters==actor_roles(WIZARD,TROLL,SPIDER,ZOMBIE,CORE,TOWER,CREEP,KING),"Actor capacity mismatch");
     actor_keys(SPRINT,JUMP,FIRE,BLOCK,RELOAD);
-    arena_init();blade_init();ragdoll_init();
+    arena_init();blade_init();ragdoll_init();gore_init();
     input=game_input();commands=alloc(max_players*40);
     fighters=alloc(max_fighters*fighter_bytes);
     loot=alloc(loot_max*80);loot_bodies=alloc(loot_max*chunk_size);
@@ -50,7 +50,7 @@ fn enter_arena(i,class) {
         if rules==SANDBOX {
             make_item(bag(p,10),BUILD_TOOL);store64(bag(p,10)+LOCKED,1);store64(p+BLOCK_TYPE,WOOD);
         }
-        equip(p,start_slot);
+        equip_start(p);
     }else {
         let delay=72+random(24);
         actor_prepare_bot(i,delay,4+4*random(2));
@@ -64,6 +64,7 @@ fn reset_round() {
     bytes_fill(tethers,0,max_fighters*cord_bytes);
     bytes_fill(shots,0,shot_max*shot_bytes);
     bytes_fill(explosions,0,explosion_max*40);explosion_next=0;
+    gore_reset();
     if rules==DUNGEON {dungeon_start();return 1;}
     arena_generate(seed);
     if rules!=MOBA && rules!=RAID {stock();}
@@ -88,6 +89,9 @@ fn reset_round() {
 fn restart(value) {
     require(humans>=1 && humans<=player_limit(rules) && local_id>=0 && local_id<humans,"Invalid player seats");
     seed=value;clear_input();bytes_fill(commands,0,max_players*40);departed=0;
+    bytes_fill(hand_commands,0,max_players*hand_bytes);
+    bytes_fill(tracking,0,max_players*tracking_bytes);
+    hand_ready=0;hand_sent=0;
     tick=0;round_no=1;score_a=0;score_b=0;result=0;
     chapter=0;regent=0;lane_waves=0;market_open=0;
     mission=0;banished=0;capture_ticks=0;ring=49000;reflected=0;
@@ -97,6 +101,7 @@ fn restart(value) {
 }
 fn host_begin(id) {
     let p=actor(id);
+    if load64(p+CUT_RECOVERY) && (stunned(p)<=1 || tumbling(p)) {store64(p+CUT_RECOVERY,0);}
     countdown(p+SEA_TIME);countdown(p+HIT);countdown(p+HURT);countdown(p+CAST);
     countdown(p+DASH_CD);countdown(p+TOAST);
     countdown(p+SHIELD_FLASH);
@@ -132,18 +137,20 @@ fn construct(p,pressed) {
 }
 fn host_action(id,held,pressed,n) {
     let p=actor(id);
-    if tumbling(p) {inventory_tick(p,0);return 0;}
+    if tumbling(p) {inventory_tick(p,0,0);return 0;}
     if stunned(p) {
         release_grab(p);
-        actor_swing(seat(p),-1);store64(p+CHARGE,0);
+        cancel_blade(p);store64(p+CHARGE,0);
     }
     if (rules==MOBA || rules==DUNGEON) && n>=21 {market(p,n-20);n=0;}
     if n==11 {wheel(p,-1);}
     else if n==12 {wheel(p,1);}
     else if n {equip(p,n);}
-    inventory_tick(p,pressed);
+    inventory_tick(p,held,pressed);
     guard_input(p,held,pressed);
+    let x=game_x(p);let y=eye(p);let z=game_z(p);
     move_player(p,held,pressed);
+    if vr_blade_direct(p) {move_grip(p,game_x(p)-x,eye(p)-y,game_z(p)-z);}
     if ability(p)==BUILD_TOOL && rules==SANDBOX {construct(p,pressed);}
     else {weapon(p,held,pressed);}
     store64(p+HELD,held);
@@ -242,6 +249,7 @@ fn royale_rules() {
 // an empty seat. A duel ends immediately by forfeit, even between rounds.
 fn leave_turn(id) {
     if !player_present(id) {return 0;}
+    stop_tracking(actor(id));store64(hand_command(id),0);
     departed=departed|(1<<id);
     let p=actor(id);
     release_grab(p);store64(p+ROPE,0);bytes_fill(cord(p),0,cord_bytes);
@@ -268,8 +276,17 @@ fn step_pair() {
     let i=0;
     while i<humans {
         if player_present(i) && living(actor(i)) {
-            let c=command(i);
-            require(actor_send_input(actor_address(i),load64(c),load64(c+8),load64(c+16),
+            let c=command(i);let held=load64(c);let pressed=load64(c+8);
+            if humans>1 || load64(hand_command(i)) || load64(hand_state(i)+T_MODE)==HAND_MOUSE {
+                let keys=hand_keys(i);let p=actor(i);
+                if vr_blade_direct(p) {
+                    // Reconstruct sword gestures from the accepted poses on
+                    // every peer. Buttons cannot substitute a second swing.
+                    let mask=(FIRE|THIRD|RELOAD)^ -1;
+                    held=(held&mask)|keys;pressed=(pressed&mask)|(keys&(load64(p+HELD)^ -1));
+                }
+            }
+            require(actor_send_input(actor_address(i),held,pressed,load64(c+16),
                 load64(c+24),load64(c+32)),"Invalid or duplicate player input");
         }
         i=i+1;
@@ -283,7 +300,7 @@ fn step_pair() {
         if load64(bolt(i)) {fly(bolt(i));}
         i=i+1;
     }
-    tension_tick();world_materials();ground_tick();
+    tension_tick();world_materials();ground_tick();gore_tick();
     alive=enemies_left();
     if rules==DUEL {duel_rules();}
     else if rules==ROYALE {royale_rules();}
@@ -296,4 +313,8 @@ fn step_pair() {
     else if rules==CAMPAIGN {campaign_rules();}
     return 1;
 }
-fn step_world() {sample_command();return step_pair();}
+fn step_world() {
+    sample_command();
+    if humans==1 {next_hand_input(hand_command(0));}
+    return step_pair();
+}

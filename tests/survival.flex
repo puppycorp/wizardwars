@@ -1,36 +1,8 @@
 import "../game/app.flex";
 import "actors.flex";
-import "melee.flex";
-import "firebolt.flex";
-import "shield.flex";
-import "stun.flex";
+import "fixtures.flex";
 import "dungeon.flex";
 
-global checks=0;
-fn check(condition,label) {
-    checks=checks+1;
-    if !condition {
-        say("Failed at tick ");write_number(tick);say(" on seed ");write_number(seed);say(" - ");say(label);say("\n");
-        syscall(231,1,0,0,0,0,0);
-    }
-}
-fn steps(count) {while count>0 {step_world();count=count-1;}}
-fn run_action(keys,n,ticks) {
-    game_input_sample(input,keys);choice=n;steps(ticks);
-}
-fn tap(keys,n) {
-    game_input_sample(input,keys);game_input_sample(input,0);choice=n;step_world();
-}
-fn setup(id,class) {
-    rules=id;build=class;humans=1;local_id=0;mode=PLAY;
-    restart(235);
-}
-fn versus(class) {
-    rules=DUEL;humans=2;local_id=0;build=class;party_builds=class|(1<<2);mode=PLAY;restart(235);
-}
-fn move_to(p,x,y,z,yaw,pitch) {
-    game_place(p,x,y,z);game_walk(p,solids,0,0,0,6);bounds(p);set_angles(p,yaw,pitch);
-}
 fn arena_checks() {
     setup(SURVIVAL,0);
     let n=1;
@@ -353,7 +325,13 @@ fn wave_checks() {
     let limit=4000;
     while !result && wave==1 && limit>0 {
         let q=nearest_enemy(self(),max_fighters);
-        if q {mouse_x=angle_delta(angle_toward(game_x(q),-game_z(q)),load64(self()+YAW));}
+        if q {
+            mouse_x=angle_delta(angle_toward(game_x(q),-game_z(q)),load64(self()+YAW));
+            // Bring the diagonal across the orc's arms. Drop it to leg
+            // height when the closest target is a spider.
+            let pitch=10000;if species(q)==SPIDER {pitch= -18000;}
+            mouse_y=pitch-load64(self()+PITCH);
+        }
         step_world();limit=limit-1;
     }
     check(wave==2 && quota==15 && !spawned && load64(self()+KILLS)==10 && living(self()),"full wave with real input");
@@ -515,7 +493,267 @@ fn scene_checks() {
     check(project(cursor_x,cursor_y,cursor_z,1280,720) && game_abs(projected_x-640)<12 &&
         game_abs(projected_y-360)<9,"cursor follows actual aim");
     let state=checksum();effects();camera_update();effects();check(state==checksum(),"drawing leaves simulation untouched");
-    pose_checks();shield_pose_checks();
+}
+fn set_test_hand(h,cx,cy,cz,closed) {
+    let joints=vr_hand_joints+h*VR_HAND_JOINTS*32;
+    let i=0;
+    while i<VR_HAND_JOINTS {
+        let j=joints+i*32;
+        store64(j,cx+(i-12)*3);store64(j+8,cy);store64(j+16,cz);store64(j+24,10);
+        i=i+1;
+    }
+    store64(vr_hand_pos+h*24,cx);store64(vr_hand_pos+h*24+8,cy);store64(vr_hand_pos+h*24+16,cz);
+    let palm=joints+VR_JOINT_PALM*32;
+    store64(palm,cx);store64(palm+8,cy);store64(palm+16,cz);store64(palm+24,18);
+    let wrist=joints+VR_JOINT_WRIST*32;
+    store64(wrist,cx);store64(wrist+8,cy-80);store64(wrist+16,cz+55);store64(wrist+24,22);
+    let spread=85;if closed {spread=25;}
+    let tips=0;
+    while tips<4 {
+        let tip=joints+(10+tips*5)*32;
+        store64(tip,cx+(tips-1)*24);store64(tip+8,cy+spread);store64(tip+16,cz-20);store64(tip+24,8);
+        tips=tips+1;
+    }
+    let thumb=joints+VR_JOINT_THUMB_TIP*32;
+    store64(thumb,cx+24);store64(thumb+8,cy+spread/2);store64(thumb+16,cz-20);store64(thumb+24,9);
+}
+fn view_checks() {
+    first_person=0;fp_toast=0;vr_mode=0;
+    versus(0);build_arena();
+    camera_update();check(!first_person && !hide_body,"third person default");
+    let e=gui_event();
+    mode=MENU;event(e,GUI_KEY_DOWN,6,0);check(!first_person,"view toggle ignored in menu");
+    mode=PLAY;event(e,GUI_KEY_DOWN,6,0);check(first_person==1 && fp_toast>0,"C enters first person");
+    camera_update();
+    check(hide_body==1 && focal==1280000 && camera_x==game_x(self()) && camera_z==game_z(self()),"first person camera at eye");
+    check(project(cursor_x,cursor_y,cursor_z,1280,720) && game_abs(projected_x-640)<12 && game_abs(projected_y-360)<9,"first person reticle matches aim");
+    let b=0;
+    while b<3 {
+        setup(SURVIVAL,b);build_arena();
+        let c=1;
+        while c<=10 {
+            choice=c;step_world();camera_update();
+            let casters=effects();
+            check(game_count(scene)>casters && game_scene_ok(scene),"first person viewmodel geometry");
+            c=c+1;
+        }
+        b=b+1;
+    }
+    mouse_x=17;mouse_y= -9;game_input_sample(input,FIRE);
+    vr_poll_input();check(mouse_x==17 && mouse_y== -9 && game_input_held(input)==FIRE,"vr_poll_input no-op without session");
+    mouse_x=0;mouse_y=0;game_input_sample(input,0);
+    vr_alloc_hands();vr_clear_hands();
+    vr_set_hand_mode(0,2);vr_set_hand_mode(1,2);
+    store64(vr_hand_gest,VR_GESTURE_GRAB|VR_GESTURE_PINCH_INDEX);
+    store64(vr_hand_gest+32,VR_GESTURE_PINCH_INDEX|VR_GESTURE_PINCH_MIDDLE);
+    choice=0;
+    let gbits=vr_hand_gesture_bits();
+    check(gbits==(BLOCK|ALT|FIRE) && choice==11,"bare hand gestures map to combat actions");
+    choice=0;gbits=vr_hand_gesture_bits();
+    check(choice==0 && (gbits&FIRE)!=0,"middle pinch cycles slot once per pinch");
+    choice=1;
+    set_test_hand(0,-240,-140,-450,0);set_test_hand(1,250,-120,-440,0);
+    store64(vr_hand_basis+88,-1000000);store64(vr_hand_basis+128,1000000);
+    let m=2;
+    while m>=1 {
+        vr_set_hand_mode(0,m);vr_set_hand_mode(1,m);
+        let sidx=0;
+        while sidx<3 {
+            choice=1;
+            if sidx==1 {choice=8;}
+            else if sidx==2 {choice=7;}
+            step_world();camera_update();
+            let casters=effects();
+            check(game_count(scene)>casters && game_scene_ok(scene),"VR tracked hand viewmodel geometry");
+            sidx=sidx+1;
+        }
+        m=m-1;
+    }
+    vr_clear_hands();choice=1;
+    check(vr_hand_mode(0)==0 && vr_hand_mode(1)==0,"vr_clear_hands resets tracking mode");
+    setup(SANDBOX,0);build_arena();
+    let pot=place_loot(0,-5000,POTION);let pbody=loot_body((pot-loot)/80);
+    move_to(self(),0,0,0,0,-14000);
+    let flasks=load64(self()+BOTTLES);
+    run_action(PICK,1,1);
+    check(load64(self()+PULL_ITEM)!=0 && game_z(pbody)> -5000,"hold PICK starts telekinetic pull");
+    let casters=effects();
+    check(game_count(scene)>casters && game_scene_ok(scene),"pull beam renders cleanly");
+    run_action(0,0,1);
+    check(load64(self()+PULL_ITEM)==0 && load64(self()+BOTTLES)==flasks,"releasing PICK stops pull");
+    set_angles(self(),0,-14000);run_action(PICK,1,45);
+    check(load64(self()+BOTTLES)==flasks+1 && load64(self()+PULL_ITEM)==0 && !load64(pot),"telekinetic pull catches distant item");
+    vr_alloc_hands();vr_set_hand_mode(1,2);store64(vr_hand_gest+32,VR_GESTURE_GRAB);
+    observed=self();
+    check((vr_hand_gesture_bits()&SPRINT)!=0 && !(vr_hand_gesture_bits()&PICK),"right fist sprints when clear");
+    place_loot(0,-4200,POTION);
+    check((vr_hand_gesture_bits()&PICK)!=0,"right fist pulls aimed item");
+    put_cell(0,0,-2,ROCK);put_cell(0,1,-2,ROCK);rebuild();
+    check(!aimed_pickup(self(),8500) && (vr_hand_gesture_bits()&SPRINT)!=0,"wall blocks telekinetic pull");
+    vr_clear_hands();observed=0;
+    versus(0);build_arena();holster_reset();
+    let hp=self();
+    check(holster_slot(hp,HOLSTER_BACK)==1 && holster_slot(hp,HOLSTER_LEFT)==8 && holster_slot(hp,HOLSTER_RIGHT)==7,"default body holsters");
+    check(!holster_kind(hp,HOLSTER_BACK) && holster_kind(hp,HOLSTER_LEFT)==KATANA && holster_kind(hp,HOLSTER_RIGHT)==PULSE,"active item omitted from its holster");
+    check(holster_draw(hp,HOLSTER_LEFT) && choice==8,"draw from left hip");
+    step_world();
+    check(ability(hp)==KATANA && !holster_kind(hp,HOLSTER_LEFT) && holster_kind(hp,HOLSTER_BACK)==CAST_FLAME,"drawn blade hides left hip and stows staff on back");
+    check(holster_stow(hp,HOLSTER_RIGHT),"stow katana onto right hip");
+    check(holster_slot(hp,HOLSTER_RIGHT)==8 && holster_slot(hp,HOLSTER_LEFT)==7,"stowing swaps holster assignments");
+    step_world();
+    mode=PLAY;market_open=0;
+    event(e,GUI_KEY_DOWN,47,0);check(choice==7,"[ draws from left hip");
+    step_world();
+    game_input_sample(input,SPRINT);
+    event(e,GUI_KEY_DOWN,49,0);check(holster_slot(hp,HOLSTER_BACK)==7,"Shift+\\ stows onto back");
+    game_input_sample(input,0);
+    step_world();
+    check(vr_holster_zone(200,50,-50)==HOLSTER_BACK && vr_holster_zone(-220,-420,-180)==HOLSTER_LEFT &&
+          vr_holster_zone(220,-420,-180)==HOLSTER_RIGHT && vr_holster_zone(0,-200,-450)== -1,"VR holster zone classification");
+    holster_reset();versus(0);build_arena();
+    vr_alloc_hands();vr_set_hand_mode(0,2);vr_set_hand_mode(1,2);
+    store64(vr_hand_pos,-220);store64(vr_hand_pos+8,-420);store64(vr_hand_pos+16,-180);
+    store64(vr_hand_pos+24,250);store64(vr_hand_pos+32,-180);store64(vr_hand_pos+40,-480);
+    let hsup=vr_holster_poll(hp,1,0);
+    check(holster_hover==HOLSTER_LEFT && choice==8 && (hsup&1) && !(hsup&2),"VR holster grab edge draws and suppresses block");
+    step_world();choice=1;step_world();
+    holster_prev_grab_l=1;
+    hsup=vr_holster_poll(hp,0,0);
+    check(holster_slot(hp,HOLSTER_LEFT)==1 && (hsup&1)!=0,"VR holster release edge stows active slot into hip");
+    vr_clear_hands();holster_reset();first_person=0;camera_update();
+    check(effects()>0 && game_scene_ok(scene),"third person body holsters render within budget");
+    first_person=1;camera_update();
+    check(effects()>0 && game_scene_ok(scene),"first person holsters render within budget");
+    versus(0);build_arena();
+    event(e,GUI_KEY_DOWN,6,0);check(!first_person && fp_toast>0,"C returns to third person");
+    let state=checksum();first_person=1;camera_update();effects();first_person=0;camera_update();effects();
+    check(state==checksum(),"first person leaves simulation deterministic");
+    fp_toast=0;
+    start_slot=9;versus(0);build_arena();
+    let cb=self();
+    check(ability(cb)==CROSSBOW && load64(hand(cb)+AMMO)==6 && !load64(cb+CHARGE),"--crossbow equips 6-bolt crossbow");
+    tap(FIRE,0);
+    check(load64(hand(cb)+AMMO)==6 && !load64(bolt(0)),"unwound crossbow does not fire");
+    run_action(ALT,0,30);
+    check(load64(cb+CHARGE)==30,"ALT winds crossbow halfway");
+    run_action(0,0,5);
+    check(load64(cb+CHARGE)==30,"windlass holds ratchet when released");
+    tap(FIRE,0);
+    check(load64(hand(cb)+AMMO)==6 && !load64(bolt(0)),"half-wound crossbow does not fire");
+    run_action(ALT,0,35);
+    check(load64(cb+CHARGE)==60,"ALT locks crossbow full wound");
+    tap(FIRE,0);
+    check(load64(hand(cb)+AMMO)==5 && !load64(cb+CHARGE) && load64(bolt(0)) && load64(bolt(0)+KIND)==CROSSBOW,"wound crossbow fires bolt");
+    versus(0);build_arena();cb=self();observed=cb;
+    vr_alloc_hands();vr_set_hand_mode(0,2);vr_set_hand_mode(1,2);vr_bow_reset();
+    store64(vr_hand_pos,40);store64(vr_hand_pos+8,-190);store64(vr_hand_pos+16,-450);
+    store64(vr_hand_pos+24,180);store64(vr_hand_pos+32,-200);store64(vr_hand_pos+40,-390);
+    let st=0;
+    while st<5 {
+        let sb=vr_bow_poll(cb,ALT,1,1,0,0);
+        check(vr_bow_active && !(sb&ALT) && !vr_crank_angle,"stationary VR hand does not wind crossbow");
+        st=st+1;
+    }
+    let saw_alt=0;st=0;
+    while st<15 {
+        let ca=(st*18000)%360000;
+        store64(vr_hand_pos,35);
+        store64(vr_hand_pos+8,-194+render__cos(ca)*95/1000000);
+        store64(vr_hand_pos+16,-550+render__sin(ca)*95/1000000);
+        let b=vr_bow_poll(cb,ALT|BLOCK,1,1,0,0);
+        check(!(b&BLOCK),"VR cranking suppresses block");
+        if b&ALT {saw_alt=1;}
+        game_input_sample(input,b);step_world();
+        st=st+1;
+    }
+    check(saw_alt && vr_crank_angle>0 && load64(cb+CHARGE)>0 && load64(cb+CHARGE)<60,"VR cranking builds partial windup");
+    st=0;let held_b=0;
+    while st<6 {
+        held_b=vr_bow_poll(cb,ALT,1,1,0,0);
+        game_input_sample(input,held_b);step_world();
+        st=st+1;
+    }
+    check(!(held_b&ALT) && load64(cb+CHARGE)<60,"stopping VR crank halts windup at ratchet");
+    st=15;
+    while st<90 && load64(cb+CHARGE)<60 {
+        let ca=(st*18000)%360000;
+        store64(vr_hand_pos,35);
+        store64(vr_hand_pos+8,-194+render__cos(ca)*95/1000000);
+        store64(vr_hand_pos+16,-550+render__sin(ca)*95/1000000);
+        let b=vr_bow_poll(cb,ALT,1,1,0,0);
+        game_input_sample(input,b);step_world();
+        st=st+1;
+    }
+    check(load64(cb+CHARGE)==60,"continued VR cranking locks full crossbow tension");
+    store64(vr_hand_pos,100);store64(vr_hand_pos+8,-180);store64(vr_hand_pos+16,-640);
+    let fb=vr_bow_poll(cb,BLOCK,0,1,0,0);
+    check(vr_bow_aim_set && vr_bow_aim_z<0 && !(fb&BLOCK),"left foregrip aims wound crossbow");
+    equip(cb,1);make_item(bag(cb,9),BOW);equip(cb,9);game_input_sample(input,0);step_world();vr_bow_reset();
+    store64(vr_hand_pos,150);store64(vr_hand_pos+8,-180);store64(vr_hand_pos+16,-420);
+    store64(vr_hand_pos+24,250);store64(vr_hand_pos+32,-180);store64(vr_hand_pos+40,-450);
+    let b0=vr_bow_poll(cb,FIRE,0,1,0,0);
+    check(vr_bow_active && !vr_bow_pull_mm && !(b0&FIRE),"two-handed VR bow grab starts draw without instant arrow");
+    store64(vr_hand_pos,150);store64(vr_hand_pos+8,-170);store64(vr_hand_pos+16,-100);
+    let b1=vr_bow_poll(cb,0,0,1,0,0);
+    check(vr_bow_active && vr_bow_pull_mm>=40 && (b1&FIRE) && vr_bow_aim_set,"pulling VR hands apart draws bowstring");
+    game_input_sample(input,b1);step_world();
+    check(load64(cb+CHARGE)>0,"VR bow draw charges arrow");
+    let b2=vr_bow_poll(cb,0,0,0,0,0);
+    check(!vr_bow_active && !vr_bow_pull_mm && !(b2&FIRE),"releasing VR draw hand releases bowstring");
+    check(vr_bow_aim_set && vr_bow_hold_aim>0,"releasing VR bow preserves drawn aim on release tick");
+    game_input_sample(input,b2);step_world();
+    check(!load64(cb+CHARGE) && load64(bolt(0)) && load64(bolt(0)+KIND)==BOW,"releasing VR draw looses arrow");
+    equip(cb,1);make_item(bag(cb,9),CROSSBOW);equip(cb,9);vr_clear_hands();first_person=0;camera_update();
+    check(effects()>0 && game_scene_ok(scene),"crossbow third-person renders within budget");
+    first_person=1;camera_update();
+    check(effects()>0 && game_scene_ok(scene),"crossbow FPS renders within budget");
+    vr_alloc_hands();vr_set_hand_mode(0,2);vr_set_hand_mode(1,2);vr_crank_angle=45000;camera_update();
+    check(effects()>0 && game_scene_ok(scene),"crossbow VR hands render within budget");
+    vr_clear_hands();equip(cb,1);first_person=0;camera_update();
+    check(effects()>0 && game_scene_ok(scene),"stowed crossbow holster renders within budget");
+    setup(SURVIVAL,0);spawn_in=5000;build_arena();
+    cb=self();observed=cb;equip(cb,8);
+    vr_alloc_hands();vr_set_hand_mode(0,2);vr_set_hand_mode(1,2);vr_bow_reset();
+    store64(vr_hand_pos+24,250);store64(vr_hand_pos+32,-220);store64(vr_hand_pos+40,-420);
+    store64(vr_hand_basis+72,0);store64(vr_hand_basis+80,0);store64(vr_hand_basis+88,-1000000);
+    store64(vr_hand_basis+120,0);store64(vr_hand_basis+128,1000000);store64(vr_hand_basis+136,0);
+    let s0=vr_sword_poll(cb,0);
+    check(vr_blade_direct(cb) && !tracked_speed(cb) && !(s0&(FIRE|THIRD|BLOCK)),"stationary VR sword does not swing or block");
+    let target=add_mob(0,0,-1400,TROLL);
+    let far_mob=add_mob(3500,0,-1400,TROLL);
+    let target_hp=health(target);let far_hp=health(far_mob);
+    let sw=0;let saw_slash=0;
+    while sw<6 {
+        let ang=(45000-sw*22000+360000)%360000;
+        store64(vr_hand_pos+24,260-sw*110);store64(vr_hand_pos+32,-180);store64(vr_hand_pos+40,-520);
+        store64(vr_hand_basis+72,render__sin(ang));store64(vr_hand_basis+80,-250000);store64(vr_hand_basis+88,-render__cos(ang));
+        let sb=vr_sword_poll(cb,0);
+        if sb&FIRE {saw_slash=1;}
+        game_input_sample(input,sb);step_world();
+        sw=sw+1;
+    }
+    check(saw_slash && tracked_speed(cb)>=52 && load64(hand_state(0)+T_COUNT)>=2,"fast VR arm swing triggers slash and fills trail history");
+    check(health(target)<target_hp && health(far_mob)==far_hp,"physical VR blade sweep hits target without hitting far bystander");
+    first_person=1;camera_update();
+    check(effects()>0 && game_scene_ok(scene),"VR hand-tracked sword and trail render within budget");
+    game_input_sample(input,0);
+    let wt=0;
+    while wt<20 {vr_sword_poll(cb,0);step_world();wt=wt+1;}
+    vr_bow_reset();
+    store64(vr_hand_pos+24,180);store64(vr_hand_pos+32,-150);store64(vr_hand_pos+40,-500);
+    store64(vr_hand_basis+72,0);store64(vr_hand_basis+80,250000);store64(vr_hand_basis+88,-968000);
+    vr_sword_poll(cb,0);
+    store64(vr_hand_pos+32,-300);
+    store64(vr_hand_basis+72,0);store64(vr_hand_basis+80,-450000);store64(vr_hand_basis+88,-893000);
+    let chop=vr_sword_poll(cb,0);
+    check((chop&THIRD)!=0,"fast downward VR chop triggers heavy THIRD cut");
+    vr_bow_reset();
+    store64(vr_hand_pos+24,0);store64(vr_hand_pos+32,-140);store64(vr_hand_pos+40,-360);
+    store64(vr_hand_basis+72,-900000);store64(vr_hand_basis+80,0);store64(vr_hand_basis+88,-435000);
+    vr_sword_poll(cb,0);
+    let blk=vr_sword_poll(cb,0);
+    check((blk&BLOCK)!=0,"raising VR blade across chest activates cross-guard block");
+    start_slot=1;vr_clear_hands();holster_reset();first_person=0;observed=0;
 }
 fn sound_checks() {
     as_audio_init(24000);
@@ -541,7 +779,11 @@ fn campaign_input(p) {
     if chapter==1 {
         choice=8;keys=FIRE;
         let q=nearest_enemy(p,max_fighters);
-        if q {face_position(p,game_x(q),eye(p),game_z(q));}
+        if q {
+            face_position(p,game_x(q),eye(p),game_z(q));
+            let pitch=10000;if species(q)==SPIDER {pitch= -18000;}
+            mouse_y=pitch-load64(p+PITCH);
+        }
     }else if chapter==2 {
         if !gate_open() {
             let tx=2000;if gate_locked(-1) {tx= -2000;}
@@ -621,9 +863,8 @@ fn extra_modes() {
     check(result==1 && !living(tower(2)) && !living(nexus(2)) && load64(p+LEVEL)>1,"complete Nexus match with player inputs");
 }
 fn run_game() {
-    survival_init();actor_checks();arena_checks();movement_checks();combat_checks();shield_checks();
-    wand_checks();ragdoll_checks();rag_corner_checks();rag_prop_checks();firebolt_checks();crater_checks();debris_checks();
-    simultaneous_checks();blade_checks();orc_checks();weapon_checks();inventory_checks();
-    material_checks();interaction_checks();wave_checks();mode_checks();input_checks();extra_modes();dungeon_checks();scene_checks();sound_checks();path_checks();
+    survival_init();actor_checks();arena_checks();movement_checks();combat_checks();
+    simultaneous_checks();weapon_checks();inventory_checks();
+    material_checks();interaction_checks();wave_checks();mode_checks();input_checks();extra_modes();dungeon_checks();scene_checks();view_checks();sound_checks();path_checks();
     write_number(checks);say(" checks passed including a complete wave and 1,000 enemy paths.\n");return 0;
 }

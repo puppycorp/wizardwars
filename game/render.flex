@@ -1,5 +1,6 @@
 import "scene.flex";
 import "fallen-orc.flex";
+import "slice-mesh.flex";
 import "finish.flex";
 import "../target/shaders.flex";
 
@@ -22,10 +23,8 @@ global view=0;
 global light=0;
 global frame=0;
 global pose=0;
-global pose_bytes=1616;
+global pose_bytes=1648;
 global joint_bytes=1536;
-global walk_frames=60;
-global attack_samples=3;
 global width=1280;
 global height=720;
 global camera_x=0;
@@ -40,8 +39,64 @@ global projected_depth=0;
 global menu_tick=0;
 global emitters=0;
 global focal=1320000;
-
-// A rigged model appends one 32-joint palette per pose to the mesh.
+global first_person=0;
+global vr_mode=0;
+global vr_ipd=64;
+global vr_session=0;
+global vr_eye= -1;
+global vr_view_origin=0;
+global vr_view_basis=0;
+global vr_base_basis=0;
+global vr_eye_pos=0;
+global vr_hand_pos=0;
+global vr_hand_basis=0;
+global vr_hand_in=0;
+global vr_prev_yaw=0;
+global vr_prev_pitch=0;
+global vr_has_head=0;
+global vr_held=0;
+global vr_prev_btns=0;
+global vr_playspace_yaw=0;
+global vr_hand_mode_l=0;
+global vr_hand_mode_r=0;
+global vr_hand_joints=0;
+global vr_hand_gest=0;
+global vr_prev_gest=0;
+global HOLSTER_BACK=0;
+global HOLSTER_LEFT=1;
+global HOLSTER_RIGHT=2;
+global holster_slots=0;
+global holster_hover= -1;
+global holster_hover_hand= -1;
+global holster_prev_grab_l=0;
+global holster_prev_grab_r=0;
+global holster_toast=0;
+global holster_toast_msg=0;
+global fp_toast=0;
+global vr_bow_active=0;
+global vr_crank_angle=0;
+global vr_wind_progress=0;
+global vr_wind_last_charge=0;
+global vr_wind_prev_x=0;
+global vr_wind_prev_y=0;
+global vr_wind_prev_z=0;
+global vr_wind_has_prev=0;
+global vr_bow_pull_mm=0;
+global vr_bow_front_hand=1;
+global vr_bow_aim_set=0;
+global vr_bow_aim_x=0;
+global vr_bow_aim_y=0;
+global vr_bow_aim_z=0;
+global vr_bow_hold_aim=0;
+global vr_sword_from=0;
+global vr_sword_to=0;
+global vr_sword_sample=0;
+global vr_sword_phase=0;
+global vr_sword_mode=0;
+global vr_sword_has_prev=0;
+global vr_sword_owner=0;
+global vr_sword_kind=0;
+global vr_sword_reset=0;
 fn model_load(path,frames) {
     let data=read_asset(path);
     let count=load64(data);let size=0;
@@ -51,7 +106,10 @@ fn model_load(path,frames) {
     let handle=alloc(24+size);
     let mesh=require(render_packed_mesh(device),path);
     require(render_mesh_upload(mesh,data+16,count,0x88e4),path);
-    if size {bytes_copy(handle+24,data+16+count*36,size);}
+    if size {
+        slices_init(data+16,count);
+        bytes_copy(handle+24,data+16+count*36,size);
+    }
     release_asset(data);
     store64(handle,mesh);store64(handle+8,count);store64(handle+16,frames);
     return handle;
@@ -97,7 +155,7 @@ fn graphics_init() {
     finish_init();
 }
 fn graphics_close() {
-    finish_close();
+    finish_close();slices_close();
     render_mesh_close(skyline_mesh);render_mesh_close(arena_mesh);
     let i=0;
     while i<max_fighters {
@@ -124,6 +182,13 @@ fn project(x,y,z,w,h) {
     return 1;
 }
 fn aim_point(p) {
+    if guide_active && p==self() && display_hand(p) {
+        // Mark the bevel at the working distance, including blade curvature.
+        // The view direction stays fixed while the player draws the stroke.
+        blade_point(drawn_blade(p),blade_pt,2255,89);
+        cursor_x=game_x(blade_pt);cursor_y=game_y(blade_pt);cursor_z=game_z(blade_pt);
+        return 1;
+    }
     let x=game_x(p);let y=eye(p);let z=game_z(p);
     let dx=load64(p+AIM_X)*90/1000;let dy=load64(p+AIM_Y)*90/1000;let dz=load64(p+AIM_Z)*90/1000;
     let t=scenery_hit(x,y,z,dx,dy,dz);
@@ -186,12 +251,29 @@ fn camera_update() {
             let a=render__sin(menu_tick*300%360000)/5200;
             tx=x+1210;ty=game_y(p)+1150;tz=z-214;
             x=x-1402+a;y=game_y(p)+1371;z=z-2930;
+        }else if (first_person || vr_mode) && !tumbling(p) {
+            hide_body=1;
+            focal=1280000;
+            aim_point(p);
         }else {
             let yaw=load64(p+YAW);
             let shoulder=1540+fall;
-            let dx=render__cos(yaw)*shoulder/1000000-load64(p+AIM_X)*4370/1000000;
-            let dy=702+fall*3/2-load64(p+AIM_Y)*4370/1000000;
-            let dz=render__sin(yaw)*shoulder/1000000-load64(p+AIM_Z)*4370/1000000;
+            let back=4370;let lift=702;
+            if guide_focus && p==self() && !tumbling(p) {
+                // Ease into reach over 150 ms. Interpolate inverse depth
+                // so the view turns evenly as the camera comes forward.
+                let focus=ease_ticks(guide_focus,9000000);
+                shoulder=blend_thousand(shoulder,1640,focus);
+                back=blend_thousand(back,730,focus);lift=blend_thousand(lift,920,focus);
+                let depth=19370*2310*1000/(2310*(1000-focus)+19370*focus);
+                ahead=depth-back;
+                tx=x+load64(p+AIM_X)*ahead/1000000;
+                ty=y+load64(p+AIM_Y)*ahead/1000000-215*focus/1000;
+                tz=z+load64(p+AIM_Z)*ahead/1000000;
+            }
+            let dx=render__cos(yaw)*shoulder/1000000-load64(p+AIM_X)*back/1000000;
+            let dy=lift+fall*3/2-load64(p+AIM_Y)*back/1000000;
+            let dz=render__sin(yaw)*shoulder/1000000-load64(p+AIM_Z)*back/1000000;
             if has_king() {
                 // A slightly higher shoulder keeps the arena floor and
                 // raised hands visible when aiming up at the core.
@@ -223,18 +305,20 @@ fn camera_update() {
     if rules==DUNGEON {mood=1000+as_min(3000,(dungeon_floor-1)*375);biome=dungeon_biome;}
     render_float(frame+24,mood,1000);render_float(frame+28,biome,1);
 }
-fn draw_model(pass,handle,index,kind,x,y,z,sn,cs,flash,action) {
+fn draw_model(pass,handle,index,kind,x,y,z,sn,cs,flash,action,sev,only,mark) {
     render_float(pose,x,1000);render_float(pose+4,y,1000);render_float(pose+8,z,1000);
     render_float(pose+12,kind,1);
     render_float(pose+16,sn,1000000);render_float(pose+20,cs,1000000);
     render_float(pose+24,flash,1000);render_float(pose+28,action,1000);
     render_float(pose+32,camera_x,1000);render_float(pose+36,camera_y,1000);
     render_float(pose+40,camera_z,1000);render_float(pose+44,clock_fx,60);
+    draw_skin_mark(pose+80+joint_bytes,mark);
     let count=load64(handle+8);
     if handle==orc && action>=0 {
         require(index>=0 && index<load64(handle+16),"Orc animation index");
         bytes_copy(pose+80,handle+24+index*joint_bytes,joint_bytes);
     }
+    if sev || only {return draw_cut_model(pass,sev,only);}
     require(render_block(models,pass,"sw_block4",4,pose,pose_bytes) &&
         render_mesh_draw(load64(handle),models,pass,0,count),"Drawing a model");
 }
@@ -250,19 +334,16 @@ fn draw_actors(pass) {
     let i=0;
     while i<max_fighters {
         let p=actor(i);
-        if living(p) && !load64(p+HIDDEN) && !(p==observed && hide_body) {
+        let vm_actor=(first_person || vr_mode) && p==observed && hide_body && !pass && !tumbling(p);
+        if living(p) && !load64(p+HIDDEN) && (!(p==observed && hide_body) || vm_actor) {
             let kind=species(p);
             let sn=render__sin(load64(p+YAW));let cs=render__cos(load64(p+YAW));
             if kind==TROLL || kind==ZOMBIE {
-                let dance=load64(p+WALK)*walk_frames/360000;
+                let dance=orc_pose_frame(p,pose_phase);
                 let age=actor_windup(i);let action=age*1000/24;
                 if kind==TROLL && age {
                     let style=actor_heavy(i);
                     let impact=orc_impact_tick(style);
-                    let sample=as_min(attack_samples-1,pose_phase*attack_samples/1000);
-                    if age==impact {sample=attack_samples-1;}
-                    dance=walk_frames+(age-1)*attack_samples+sample;
-                    if style==2 {dance=dance+orc_duration(1)*attack_samples;}
                     action=as_min(age*1000/impact,as_max(0,1000-(age-impact)*90));
                 }
                 let origin=p;
@@ -270,8 +351,17 @@ fn draw_actors(pass) {
                     origin=sampled_rag(p);sn=0;cs=1000000;action= -1000;
                     orc_palette(p,origin,pose+80);
                 }
+                let sev=load64(p+SEVERED);
+                let wound=as_min(1000,(load64(p+IMPALE)&65535)*60);
+                render_float(pose+48,sev&7,1);render_float(pose+52,0,1);
+                render_float(pose+56,0,1);render_float(pose+60,0,1);
+                render_float(pose+64,0,1000);render_float(pose+68,0,1000);
+                render_float(pose+72,wound,1000);render_float(pose+76,0,1);
+                // Keep the bevel, armour and wound legible on a contact frame.
+                let flash=as_max(0,load64(p+HURT)-9)*49;
+                if sev {flash=as_max(0,load64(p+HURT)-10)*36;}
                 draw_model(pass,orc,dance,kind,game_x(origin),game_y(origin),game_z(origin),sn,cs,
-                    load64(p+HURT)*1000/16,action);
+                    flash,action,sev,0,active_mark(p));
             }else if kind==WIZARD && !tumbling(p) {
                 let k=ability(p);let handle=0;
                 if sword(k) {
@@ -282,18 +372,99 @@ fn draw_actors(pass) {
                         j=j+1;
                     }
                     render_float(pose+60,load64(b+B_SCALE),1000);
-                    draw_model(pass,blade,0,k,game_x(b),game_y(b),game_z(b),0,1000000,0,0);
+                    let bx=game_x(b);let by=game_y(b);let bz=game_z(b);
+                    if vm_actor && vr_hand_mode_r>0 {
+                        let g=grips+i*24;
+                        bx=load64(g)*2;by=load64(g+8)*2;bz=load64(g+16)*2;
+                        let bscale=470;if k==METHUSELAH {bscale=545;}
+                        render_float(pose+60,bscale,1000);
+                        let fx=load64(vr_hand_basis+72);let fy=load64(vr_hand_basis+80);let fz=load64(vr_hand_basis+88);
+                        let ux=load64(vr_hand_basis+120);let uy=load64(vr_hand_basis+128);let uz=load64(vr_hand_basis+136);
+                        if !(fx || fy || fz) {fx=0;fy=0;fz= -1000000;}
+                        if !(ux || uy || uz) {ux=0;uy=1000000;uz=0;}
+                        let byaw=vr_playspace_yaw;
+                        if !byaw && !vr_has_head && !vr_session {byaw=load64(p+YAW);}
+                        byaw=(byaw%360000+360000)%360000;
+                        let sn_p=render__sin(byaw);let cs_p=render__cos(byaw);
+                        render_float(pose+48,(cs_p*fx-sn_p*fz)/1000000,1000000);
+                        render_float(pose+52,fy,1000000);
+                        render_float(pose+56,(sn_p*fx+cs_p*fz)/1000000,1000000);
+                        render_float(pose+64,(cs_p*ux-sn_p*uz)/1000000,1000000);
+                        render_float(pose+68,uy,1000000);
+                        render_float(pose+72,(sn_p*ux+cs_p*uz)/1000000,1000000);
+                    }
+                    draw_model(pass,blade,0,k,bx,by,bz,0,1000000,0,0,0,0,0);
                 }
                 if k==REPLAY || k==ARC || k==PULSE || k==GRAV_GUN {handle=rifle;}
                 // The detailed held prop is narrower than one shadow texel.
                 if handle && !pass {
                     let g=grips+i*24;
-                    draw_model(pass,handle,0,k,load64(g)*2,load64(g+8)*2,load64(g+16)*2,sn,cs,
-                        as_min(1000,load64(p+CAST)*83),0);
+                    let rsn=sn;let rcs=cs;
+                    if vm_actor && vr_hand_mode_r>0 {
+                        let fx=load64(vr_hand_basis+72);let fz=load64(vr_hand_basis+88);
+                        if fx || fz {
+                            let hyaw=(vr_playspace_yaw+angle_toward(fx,-fz)+360000)%360000;
+                            rsn=render__sin(hyaw);rcs=render__cos(hyaw);
+                        }
+                    }
+                    draw_model(pass,handle,0,k,load64(g)*2,load64(g+8)*2,load64(g+16)*2,rsn,rcs,
+                        as_min(1000,load64(p+CAST)*83),0,0,0,0);
                 }
             }
         }
         i=i+1;
+    }
+    draw_gore_models(pass);
+}
+fn draw_gore_models(pass) {
+    if corpses {
+        let i=0;
+        while i<corpse_max {
+            let c=corpse_slot(i);let life=load64(c+64);
+            if life>0 {
+                let body=corpse_rig(i);let r=sampled_body(body);
+                let kind=load64(c+32);let dance=load64(c+48);
+                let age=load64(c+56);let fade=as_max(0,24-life)*23;
+                let x=game_x(r);let y=game_y(r);let z=game_z(r);
+                orc_body_palette(game_ragdoll_scale(body),game_ragdoll_yaw(body),r,pose+80);
+                if dance>=0 && age<=5 {
+                    // Start exactly on the last rendered attack. The physical
+                    // joints take over as the knees give way.
+                    let t=ease_ticks((age-1)*1000+pose_phase,5000);
+                    blend_corpse(c,r,t);
+                }
+                render_float(pose+48,load64(c+40)&7,1);render_float(pose+52,0,1);
+                bytes_fill(pose+56,0,24);
+                draw_model(pass,orc,0,kind,x,y-fade,z,0,1000000,0,-2000,load64(c+40),0,c+CORPSE_MARK);
+            }
+            i=i+1;
+        }
+    }
+    if severed {
+        let i=0;
+        while i<severed_max {
+            let s=severed_piece(i);let life=load64(s+120);
+            if life>0 {
+                let kind=load64(s+56);
+                if kind==TROLL || kind==ZOMBIE {
+                    let packed=load64(s+64);
+                    let part=packed&255;
+                    let dance=as_clamp(packed>>8,0,walk_frames+attack_samples*(orc_duration(1)+orc_duration(2))-1);
+                    let profile=load64(s+S_PROFILE);
+                    let y=piece_coord(s,8);
+                    if life<24 {y=y-(24-life)*18;}
+                    let yaw=piece_angle(s,0);let sn=render__sin(yaw);let cs=render__cos(yaw);
+                    let pm=piece_angle(s,8)*17453/1000000;
+                    let rm=piece_angle(s,16)*17453/1000000;
+                    render_float(pose+48,0,1);render_float(pose+52,part,1);
+                    render_float(pose+56,profile&2047,1000);render_float(pose+60,(profile>>23)&2047,1000);
+                    render_float(pose+64,pm,1000);render_float(pose+68,rm,1000);
+                    render_float(pose+72,0,1);render_float(pose+76,0,1);
+                    draw_model(pass,orc,dance,kind,piece_coord(s,0),y,piece_coord(s,16),sn,cs,0,0,profile,part,s+S_MARK);
+                }
+            }
+            i=i+1;
+        }
     }
 }
 // Six local emitters. Positive energy lights the stone with fire, negative
@@ -331,14 +502,14 @@ fn scene_lights() {
             if k==CAST_FLAME || k==BOMB {power=3470+load64(b+FIRE_POWER)*29;}
             if k==FLAME_JET {power=1540;}
             if k==STAFF {wand_light(load64(b+8),load64(b+16),load64(b+24),2210);}
-            else if k!=PULSE && k!=BOW {emit_light(load64(b+8),load64(b+16),load64(b+24),power);}
+            else if k!=PULSE && k!=BOW && k!=CROSSBOW {emit_light(load64(b+8),load64(b+16),load64(b+24),power);}
         }
         i=i+1;
     }
     i=0;
     while i<32 && emitters<6 {
         let s=spark((next_spark+31-i)%32);
-        if load64(s)>3 {
+        if load64(s)>3 && !(load64(s+32)&0x02000000) {
             let power=load64(s)*263;
             if (load64(s+32)&255)>180 {power= -power;}
             if load64(s+32)==bolt_color(STAFF) {wand_light(load64(s+8),load64(s+16),load64(s+24),power);}
@@ -422,14 +593,8 @@ fn draw_world() {
     camera_update();
     draw_view();
 }
-fn draw_view() {
-    finish_size();
-    let casters=effects();scene_lights();
-    // Interleave the packed, animated models with the SDK's two arena
-    // passes so the same pose casts and receives the world shadow.
+fn draw_shadows(casters) {
     let material=load64(renderer+8);let mesh=load64(renderer+16);let shadow=load64(renderer+24);
-    // The SDK scene mark separates the cached terrain from moving actors.
-    // A crumbling wall updates the terrain buffer, never the outer forest.
     let fixed=load64(scene+24);
     require(game_scene_ok(scene),"Dynamic geometry exceeded its limits");
     if uploaded_revision!=cached_scenery {
@@ -444,6 +609,10 @@ fn draw_view() {
         render_mesh_draw(mesh,material,2,0,casters-fixed) &&
         (rules==DUNGEON || render_mesh_draw(skyline_mesh,material,2,0,game_count(skyline))),"Arena shadows");
     draw_costumes(material,2);draw_actors(2);
+    return fixed;
+}
+fn draw_eye_color(target,fixed,casters) {
+    let material=load64(renderer+8);let mesh=load64(renderer+16);let shadow=load64(renderer+24);
     require(render_begin(device,hdr,width,height) &&
         render_block(material,0,"sw_block0",0,view,64) &&
         render_block(material,0,"sw_block1",1,light,64) &&
@@ -472,5 +641,558 @@ fn draw_view() {
             render_mesh_draw(mesh,ribbons,1,trail_start-fixed,game_count(scene)-trail_start),"Sword trails");
         render_gl(device,"glColorMask",1,1,1,1,0,0);
     }
-    finish_world();
+    finish_world_to(target);
+}
+fn draw_view() {
+    finish_size();
+    let casters=effects();scene_lights();
+    let fixed=draw_shadows(casters);
+    draw_eye_color(0,fixed,casters);
+}
+fn vr_hand_mode(h) {
+    if h==0 {return vr_hand_mode_l;}
+    return vr_hand_mode_r;
+}
+fn vr_set_hand_mode(h,m) {
+    if h==0 {vr_hand_mode_l=m;}
+    else {vr_hand_mode_r=m;}
+}
+fn vr_alloc_hands() {
+    if !vr_hand_joints {
+        vr_hand_pos=alloc(48);vr_hand_basis=alloc(144);
+        vr_hand_joints=alloc(2*VR_HAND_JOINTS*32);vr_hand_gest=alloc(64);
+        vr_hand_in=alloc(48);
+        vr_sword_from=alloc(96);vr_sword_to=alloc(96);vr_sword_sample=alloc(96);
+    }
+    bytes_fill(vr_hand_pos,0,48);bytes_fill(vr_hand_basis,0,144);
+    bytes_fill(vr_hand_joints,0,2*VR_HAND_JOINTS*32);bytes_fill(vr_hand_gest,0,64);
+    bytes_fill(vr_hand_in,0,48);
+}
+fn vr_bow_reset() {
+    vr_bow_active=0;vr_crank_angle=0;vr_wind_progress=0;vr_wind_last_charge=0;
+    vr_wind_prev_x=0;vr_wind_prev_y=0;vr_wind_prev_z=0;vr_wind_has_prev=0;
+    vr_bow_pull_mm=0;vr_bow_front_hand=1;
+    vr_bow_aim_set=0;vr_bow_aim_x=0;vr_bow_aim_y=0;vr_bow_aim_z=0;vr_bow_hold_aim=0;
+    if humans==1 && tracking && fighters {stop_tracking(self());}
+    vr_sword_mode=0;vr_sword_has_prev=0;
+}
+fn vr_clear_hands() {
+    vr_hand_mode_l=0;vr_hand_mode_r=0;vr_prev_gest=0;vr_bow_reset();
+}
+fn holster_reset() {
+    if !holster_slots {holster_slots=alloc(24);}
+    bytes_fill(holster_slots,0,24);
+    holster_hover= -1;holster_hover_hand= -1;
+    holster_prev_grab_l=0;holster_prev_grab_r=0;
+    holster_toast=0;holster_toast_msg=0;
+}
+fn holster_default(p,zone) {
+    if zone==HOLSTER_BACK {
+        if load64(bag(p,1)) {return 1;}
+        return 0;
+    }
+    if zone==HOLSTER_LEFT {
+        let n=1;
+        while n<=max_slots {
+            let k=load64(bag(p,n));
+            if sword(k) || k==SPEAR {return n;}
+            n=n+1;
+        }
+        n=1;
+        while n<=max_slots {
+            let k=load64(bag(p,n));
+            if k==BOW || k==CROSSBOW {return n;}
+            n=n+1;
+        }
+        n=2;
+        while n<=max_slots {
+            if load64(bag(p,n))==STAFF {return n;}
+            n=n+1;
+        }
+        return 0;
+    }
+    let left=holster_default(p,HOLSTER_LEFT);
+    let n=1;
+    while n<=max_slots {
+        let k=load64(bag(p,n));
+        if k==PULSE || k==REPLAY || k==ARC || k==GRAV_GUN {return n;}
+        n=n+1;
+    }
+    n=1;
+    while n<=max_slots {
+        if load64(bag(p,n))==BOMB {return n;}
+        n=n+1;
+    }
+    n=1;
+    while n<=max_slots {
+        if load64(bag(p,n))==CROSSBOW && n!=left {return n;}
+        n=n+1;
+    }
+    n=2;
+    while n<=max_slots {
+        if load64(bag(p,n))==STAFF && n!=left {return n;}
+        n=n+1;
+    }
+    return 0;
+}
+fn holster_slot(p,zone) {
+    if !p || zone<0 || zone>2 {return 0;}
+    if p==self() && holster_slots {
+        let v=load64(holster_slots+zone*8);
+        if v== -1 {return 0;}
+        if v>=1 && v<=max_slots {
+            if load64(bag(p,v)) {return v;}
+            store64(holster_slots+zone*8,-1);return 0;
+        }
+    }
+    let d=holster_default(p,zone);
+    if p==self() && holster_slots && d {
+        if load64(holster_slots)==d || load64(holster_slots+8)==d || load64(holster_slots+16)==d {return 0;}
+    }
+    if d && load64(bag(p,d)) {return d;}
+    return 0;
+}
+fn holster_kind(p,zone) {
+    let s=holster_slot(p,zone);
+    if !s || s==load64(p+ACTIVE) {return 0;}
+    return load64(bag(p,s));
+}
+fn holster_materialize(p) {
+    if !holster_slots {holster_slots=gui__zero(alloc(24),24);}
+    let z=0;
+    while z<3 {
+        if !load64(holster_slots+z*8) {
+            let d=holster_slot(p,z);
+            if !d {d= -1;}
+            store64(holster_slots+z*8,d);
+        }
+        z=z+1;
+    }
+}
+fn holster_zone_of_slot(p,slot) {
+    let z=0;
+    while z<3 {
+        if holster_slot(p,z)==slot {return z;}
+        z=z+1;
+    }
+    return -1;
+}
+fn holster_other_slot(p,exclude_slot) {
+    let z=0;
+    while z<3 {
+        let s=holster_slot(p,z);
+        if s && s!=exclude_slot {return s;}
+        z=z+1;
+    }
+    let n=1;
+    while n<=max_slots {
+        if n!=exclude_slot && load64(bag(p,n)) {return n;}
+        n=n+1;
+    }
+    return exclude_slot;
+}
+fn holster_stow_msg(zone) {
+    if zone==HOLSTER_BACK {return "Stowed on back";}
+    if zone==HOLSTER_LEFT {return "Stowed on left hip";}
+    return "Stowed on right hip";
+}
+fn holster_draw_msg(zone) {
+    if zone==HOLSTER_BACK {return "Drew from back";}
+    if zone==HOLSTER_LEFT {return "Drew from left hip";}
+    return "Drew from right hip";
+}
+fn holster_stow(p,zone) {
+    if !p || zone<0 || zone>2 {return 0;}
+    let cur=load64(p+ACTIVE);
+    if cur<1 || cur>max_slots || !load64(bag(p,cur)) {return 0;}
+    holster_materialize(p);
+    let old_z=holster_zone_of_slot(p,cur);
+    let prev=load64(holster_slots+zone*8);
+    if old_z>=0 && old_z!=zone {store64(holster_slots+old_z*8,prev);}
+    store64(holster_slots+zone*8,cur);
+    let next=holster_other_slot(p,cur);
+    if next && next!=cur {choice=next;}
+    sounds=sounds|512;holster_toast=75;holster_toast_msg=holster_stow_msg(zone);
+    return 1;
+}
+fn holster_draw(p,zone) {
+    if !p || zone<0 || zone>2 {return 0;}
+    let s=holster_slot(p,zone);let cur=load64(p+ACTIVE);
+    if !s || !load64(bag(p,s)) || s==cur {return holster_stow(p,zone);}
+    if holster_zone_of_slot(p,cur)<0 {
+        let ez=0;
+        while ez<3 {
+            if !holster_slot(p,ez) {
+                holster_materialize(p);
+                store64(holster_slots+ez*8,cur);
+                ez=3;
+            }
+            ez=ez+1;
+        }
+    }
+    choice=s;sounds=sounds|512;holster_toast=75;holster_toast_msg=holster_draw_msg(zone);
+    return 1;
+}
+fn vr_holster_zone(hx,hy,hz) {
+    if (hz> -150 && hy> -80 && game_abs(hx)>80) || (hz>40 && hy> -220) {return HOLSTER_BACK;}
+    if hx< -165 && hy< -260 && hy> -820 && hz> -380 && hz<180 {return HOLSTER_LEFT;}
+    if hx>165 && hy< -260 && hy> -820 && hz> -380 && hz<180 {return HOLSTER_RIGHT;}
+    return -1;
+}
+fn vr_holster_poll(p,grab_l,grab_r) {
+    if !p {p=self();}
+    if !p || !living(p) || stunned(p) || tumbling(p) {
+        holster_hover= -1;holster_hover_hand= -1;
+        holster_prev_grab_l=grab_l;holster_prev_grab_r=grab_r;
+        return 0;
+    }
+    let zl= -1;let zr= -1;
+    if vr_hand_mode_l>0 {zl=vr_holster_zone(load64(vr_hand_pos),load64(vr_hand_pos+8),load64(vr_hand_pos+16));}
+    if vr_hand_mode_r>0 {zr=vr_holster_zone(load64(vr_hand_pos+24),load64(vr_hand_pos+32),load64(vr_hand_pos+40));}
+    holster_hover= -1;holster_hover_hand= -1;
+    if zr>=0 {holster_hover=zr;holster_hover_hand=1;}
+    else if zl>=0 {holster_hover=zl;holster_hover_hand=0;}
+    if zl>=0 {
+        if grab_l && !holster_prev_grab_l {
+            let s=holster_slot(p,zl);
+            if s && s!=load64(p+ACTIVE) {holster_draw(p,zl);}
+            else {holster_stow(p,zl);}
+        }else if !grab_l && holster_prev_grab_l {
+            if holster_slot(p,zl)!=load64(p+ACTIVE) {holster_stow(p,zl);}
+        }
+    }
+    if zr>=0 {
+        if grab_r && !holster_prev_grab_r {
+            let s=holster_slot(p,zr);
+            if s && s!=load64(p+ACTIVE) {holster_draw(p,zr);}
+            else {holster_stow(p,zr);}
+        }else if !grab_r && holster_prev_grab_r {
+            if holster_slot(p,zr)!=load64(p+ACTIVE) {holster_stow(p,zr);}
+        }
+    }
+    holster_prev_grab_l=grab_l;holster_prev_grab_r=grab_r;
+    let sup=0;
+    if zl>=0 {sup=sup|1;}
+    if zr>=0 {sup=sup|2;}
+    return sup;
+}
+fn vr_can_pull(p) {
+    if !p {p=self();}
+    if !p || !living(p) || stunned(p) || tumbling(p) {return 0;}
+    return load64(p+PULL_ITEM) || aimed_pickup(p,8500) || closest_pickup(p);
+}
+fn vr_hand_gesture_bits() {
+    let bits=0;
+    if vr_hand_mode_l==2 {
+        let fl=load64(vr_hand_gest);
+        if fl&VR_GESTURE_PINCH_INDEX {bits=bits|ALT;}
+        if fl&VR_GESTURE_GRAB {bits=bits|BLOCK;}
+        if fl&VR_GESTURE_PINCH_MIDDLE {bits=bits|JUMP;}
+        if fl&VR_GESTURE_PINCH_RING {bits=bits|DASH;}
+    }
+    if vr_hand_mode_r==2 {
+        let fr=load64(vr_hand_gest+32);
+        if fr&VR_GESTURE_PINCH_INDEX {bits=bits|FIRE;}
+        if (fr&VR_GESTURE_PINCH_MIDDLE) && !(vr_prev_gest&VR_GESTURE_PINCH_MIDDLE) {choice=11;}
+        if fr&VR_GESTURE_PINCH_RING {bits=bits|ELIXIR;}
+        if (fr&VR_GESTURE_GRAB) && !(fr&VR_GESTURE_PINCH_INDEX) {
+            if vr_can_pull(observed) {bits=bits|PICK;}
+            else {bits=bits|SPRINT;}
+        }
+        vr_prev_gest=fr;
+    }else {
+        vr_prev_gest=0;
+    }
+    return bits;
+}
+fn vr_bow_poll(p,next_vr,trig_l,grab_l,trig_r,grab_r) {
+    if !p {p=self();}
+    if !p || !living(p) || stunned(p) || tumbling(p) || !vr_hand_mode_l || !vr_hand_mode_r {
+        vr_bow_active=0;vr_wind_has_prev=0;vr_bow_pull_mm=0;vr_bow_aim_set=0;vr_bow_hold_aim=0;
+        vr_wind_progress=0;vr_wind_last_charge=0;
+        return next_vr;
+    }
+    let k=ability(p);
+    if k!=CROSSBOW && k!=BOW {
+        vr_bow_active=0;vr_wind_has_prev=0;vr_bow_pull_mm=0;vr_bow_aim_set=0;vr_bow_hold_aim=0;
+        vr_wind_progress=0;vr_wind_last_charge=0;
+        return next_vr;
+    }
+    let lx=load64(vr_hand_pos);let ly=load64(vr_hand_pos+8);let lz=load64(vr_hand_pos+16);
+    let rx=load64(vr_hand_pos+24);let ry=load64(vr_hand_pos+32);let rz=load64(vr_hand_pos+40);
+    let dx=lx-rx;let dy=ly-ry;let dz=lz-rz;
+    let dist=render_root(dx*dx+dy*dy+dz*dz);
+    vr_bow_aim_set=0;
+    if k==CROSSBOW {
+        next_vr=next_vr&(ALT^ -1);vr_bow_pull_mm=0;vr_bow_hold_aim=0;
+        let s=hand(p);let ammo=load64(s+AMMO);let charge=load64(p+CHARGE);
+        if charge<vr_wind_last_charge {vr_wind_progress=charge*1000/60;}
+        if vr_wind_progress<charge*1000/60 {vr_wind_progress=charge*1000/60;}
+        vr_wind_last_charge=charge;
+        let left_hold=grab_l || trig_l;
+        if left_hold && dist<=460 && charge<60 && ammo>0 {
+            next_vr=next_vr&(BLOCK^ -1);vr_bow_active=1;
+            if vr_wind_has_prev {
+                let mdx=dx-vr_wind_prev_x;let mdy=dy-vr_wind_prev_y;let mdz=dz-vr_wind_prev_z;
+                let motion=render_root(mdx*mdx+mdy*mdy+mdz*mdz);
+                if motion>=4 {
+                    let step=as_min(motion,48);
+                    vr_crank_angle=(vr_crank_angle+step*750)%360000;
+                    let cap=as_min(1000,(charge+2)*1000/60+18);
+                    vr_wind_progress=as_min(cap,vr_wind_progress+step*2);
+                }
+            }
+            vr_wind_prev_x=dx;vr_wind_prev_y=dy;vr_wind_prev_z=dz;vr_wind_has_prev=1;
+            if charge*1000/60<vr_wind_progress {next_vr=next_vr|ALT;}
+        }else if left_hold && dist<=460 && !ammo {
+            next_vr=next_vr&(BLOCK^ -1);vr_bow_active=1;
+            if vr_wind_has_prev && (dz-vr_wind_prev_z)>25 {next_vr=next_vr|RELOAD;}
+            vr_wind_prev_x=dx;vr_wind_prev_y=dy;vr_wind_prev_z=dz;vr_wind_has_prev=1;
+        }else if left_hold && dist>=140 && dist<=680 && lz<rz-70 {
+            next_vr=next_vr&(BLOCK^ -1);vr_bow_active=0;vr_wind_has_prev=0;
+            vr_bow_aim_set=1;vr_bow_aim_x=dx;vr_bow_aim_y=dy;vr_bow_aim_z=dz;
+        }else {
+            vr_bow_active=0;vr_wind_has_prev=0;
+        }
+        return next_vr;
+    }
+    next_vr=next_vr&(FIRE^ -1);vr_wind_progress=0;vr_wind_last_charge=0;vr_wind_has_prev=0;
+    if !vr_bow_active {
+        if lz<rz-60 {vr_bow_front_hand=0;}else {vr_bow_front_hand=1;}
+    }
+    let fx=rx;let fy=ry;let fz=rz;let bx=lx;let by=ly;let bz=lz;
+    let rear_hold=grab_l || trig_l;
+    if !vr_bow_front_hand {
+        fx=lx;fy=ly;fz=lz;bx=rx;by=ry;bz=rz;rear_hold=grab_r || trig_r;
+    }
+    let ax=fx-bx;let ay=fy-by;let az=fz-bz;
+    let sep=render_root(ax*ax+ay*ay+az*az);
+    if !vr_bow_active && rear_hold && sep<=360 {vr_bow_active=1;}
+    if vr_bow_active {
+        if rear_hold && sep<=850 {
+            if !vr_bow_front_hand {next_vr=next_vr&((SPRINT|PICK)^ -1);}
+            else {next_vr=next_vr&(BLOCK^ -1);}
+            vr_bow_pull_mm=as_clamp(sep-150,0,420);
+            if vr_bow_pull_mm>=40 {
+                next_vr=next_vr|FIRE;
+                vr_bow_aim_set=1;vr_bow_aim_x=ax;vr_bow_aim_y=ay;vr_bow_aim_z=az;
+                vr_bow_hold_aim=4;
+            }
+        }else {
+            vr_bow_active=0;vr_bow_pull_mm=0;
+        }
+    }
+    if !vr_bow_aim_set && vr_bow_hold_aim>0 {
+        if vr_bow_aim_x || vr_bow_aim_y || vr_bow_aim_z {vr_bow_aim_set=1;}
+        vr_bow_hold_aim=vr_bow_hold_aim-1;
+    }
+    return next_vr;
+}
+fn vr_sword_poll(p,next_vr) {
+    return vr_sword_pose(p,next_vr,vr_hand_pos+24,vr_hand_basis+72);
+}
+fn vr_wrist_yaw(p) {
+    let yaw=vr_playspace_yaw;
+    if !yaw && !vr_has_head && !vr_session {yaw=load64(p+YAW);}
+    return (yaw%360000+360000)%360000;
+}
+fn vr_sword_pose(p,next_vr,rp,rb) {
+    if !p {p=self();}
+    return next_vr|track_sword(p,rp,rb,vr_hand_mode_r,vr_wrist_yaw(p));
+}
+// OpenXR presents at the headset rate. Sample the interval between two
+// tracked poses at each 60 Hz simulation boundary. Fast displays therefore
+// do not dilute a swing, and a catch-up frame cannot repeat a single jump.
+fn vr_blade_frame(count,phase) {
+    let p=self();let k=ability(p);
+    if !vr_hand_mode_r || !living(p) || stunned(p) || tumbling(p) || !(sword(k) || k==SPEAR) ||
+       !valid_hand_pose(vr_hand_pos+24,vr_hand_basis+72) {
+        if humans==1 {stop_tracking(p);}
+        vr_sword_mode=0;vr_sword_has_prev=0;return 0;
+    }
+    let span=count*1000000+phase-vr_sword_phase;
+    vr_sword_phase=phase;
+    // Two polls can share a timestamp. Leave a live stroke and its last
+    // timed sample intact until the clock advances.
+    if !span && vr_sword_mode==vr_hand_mode_r && vr_sword_has_prev &&
+       vr_sword_owner==actor_address(seat(p)) && vr_sword_kind==k {return 0;}
+    bytes_copy(vr_sword_from,vr_sword_to,96);
+    bytes_copy(vr_sword_to,vr_hand_pos+24,24);bytes_copy(vr_sword_to+24,vr_hand_basis+72,72);
+    if vr_sword_mode!=vr_hand_mode_r || vr_sword_owner!=actor_address(seat(p)) || vr_sword_kind!=k ||
+       !vr_sword_has_prev || span<=0 || count>=8 {
+        // Never bridge a tracking loss, weapon change or clock reset.
+        vr_sword_mode=vr_hand_mode_r;vr_sword_has_prev=1;
+        vr_sword_owner=actor_address(seat(p));vr_sword_kind=k;
+        bytes_copy(vr_sword_from,vr_sword_to,96);vr_sword_reset=1;
+        if humans==1 {
+            stop_tracking(p);
+            let v=vr_sample_wrist(0,1);
+            if v {vr_sword_pose(p,0,v,v+24);}
+        }
+        return 0;
+    }
+    return span;
+}
+fn vr_sample_wrist(span,remaining) {
+    let t=1000000;
+    if span {t=t-((remaining-1)*1000000+vr_sword_phase)*1000000/span;}
+    let v=vr_sword_sample;let i=0;
+    while i<96 {
+        let start=load64(vr_sword_from+i);
+        store64(v+i,start+(load64(vr_sword_to+i)-start)*t/1000000);
+        i=i+8;
+    }
+    // Preserve blade length and roll through the interpolation.
+    let axis=v+24;let side=v+48;let edge=v+72;
+    if !fixed3_normalize(axis) {return 0;}
+    fixed3_cross(side,axis,edge);
+    if !fixed3_normalize(side) {return 0;}
+    fixed3_cross(edge,side,axis);return v;
+}
+fn vr_blade_step(span,remaining) {
+    let p=self();let v=vr_sample_wrist(span,remaining);let keys=0;
+    if v {keys=vr_sword_pose(p,0,v,v+24);}else {stop_tracking(p);}
+    sample_command();
+    let c=command(local_id);
+    store64(c,load64(c)|keys);store64(c+8,load64(c+8)|(keys&(load64(p+HELD)^ -1)));
+    step_pair();
+}
+// Network input may be queued ahead of the confirmed match. Preserve the
+// samples without running attacks or changing fighter state on the client.
+fn vr_room_blade(count,phase) {
+    if hand_sent<hand_ready {vr_sword_has_prev=0;}
+    hand_ready=0;hand_sent=0;
+    count=as_clamp(count,0,8);
+    let span=vr_blade_frame(count,phase);
+    if !vr_sword_mode {return 0;}
+    while hand_ready<count {
+        let out=hand_outbox+hand_ready*hand_bytes;
+        let v=vr_sample_wrist(span,count-hand_ready);
+        store64(out,0);
+        if v && encode_hand(out,v,v+24,vr_sword_mode,vr_wrist_yaw(self()),vr_sword_reset) {
+            vr_sword_reset=0;
+        }else {vr_sword_reset=1;}
+        hand_ready=hand_ready+1;
+    }
+}
+fn vr_init() {
+    if !vr_mode {return 0;}
+    vr_view_origin=alloc(24);vr_view_basis=alloc(72);vr_base_basis=alloc(72);
+    vr_eye_pos=alloc(24);
+    vr_alloc_hands();vr_clear_hands();holster_reset();vr_bow_reset();
+    vr_has_head=0;vr_held=0;vr_prev_btns=0;vr_playspace_yaw=0;
+    let req_mode=VR_AUTO;let ew=0;let eh=0;
+    if vr_mode==2 {req_mode=VR_SBS;ew=width/2;eh=height;}
+    if vr_mode==3 {req_mode=VR_OPENXR;}
+    vr_session=render_vr_open(device,req_mode,"Wizard Wars",ew,eh);
+    if !vr_session {
+        if vr_mode==3 {require(0,gui_error);}
+        return 0;
+    }
+    render_vr_set_ipd(vr_session,vr_ipd);
+    render_vr_set_focus(vr_session,5000);
+    first_person=1;
+    return 1;
+}
+fn vr_close() {
+    if vr_session {render_vr_close(vr_session);vr_session=0;}
+    vr_clear_hands();holster_reset();vr_bow_reset();
+    vr_has_head=0;vr_held=0;vr_prev_btns=0;vr_playspace_yaw=0;
+}
+fn vr_poll_input() {
+    if !vr_session || render_vr_backend(vr_session)!=VR_OPENXR || overview {return 0;}
+    let held=game_input_held(input)&(vr_held^ -1);
+    if !render_vr_should_render(vr_session) {
+        // The SDK keeps the previous locations when the runtime suspends
+        // rendering. Reacquire from rest when the headset wakes up.
+        vr_clear_hands();vr_held=0;vr_prev_btns=0;game_input_sample(input,held);
+        return 0;
+    }
+    let next_vr=0;let ctrl_grab_l=0;let ctrl_grab_r=0;let ctrl_trig_l=0;let ctrl_trig_r=0;
+    if render_vr_hand_input(vr_session,0,vr_hand_in) && load64(vr_hand_in) {
+        let sx=load64(vr_hand_in+24);let sy=load64(vr_hand_in+32);
+        if sy>300 {next_vr=next_vr|1;}else if sy< -300 {next_vr=next_vr|2;}
+        if sx>300 {next_vr=next_vr|8;}else if sx< -300 {next_vr=next_vr|4;}
+        if load64(vr_hand_in+16)>500 {ctrl_grab_l=1;}
+        if load64(vr_hand_in+8)>500 {ctrl_trig_l=1;next_vr=next_vr|ALT;}
+        let btns=load64(vr_hand_in+40);
+        if btns&1 {next_vr=next_vr|JUMP;}
+        if btns&2 {next_vr=next_vr|DASH;}
+    }
+    if render_vr_hand_input(vr_session,1,vr_hand_in) && load64(vr_hand_in) {
+        let sx=load64(vr_hand_in+24);
+        if sx>300 || sx< -300 {vr_playspace_yaw=(vr_playspace_yaw+sx*4+360000)%360000;}
+        if load64(vr_hand_in+8)>500 {ctrl_trig_r=1;next_vr=next_vr|FIRE;}
+        if load64(vr_hand_in+16)>500 {ctrl_grab_r=1;}
+        let btns=load64(vr_hand_in+40);
+        if btns&1 {next_vr=next_vr|ELIXIR;}
+        if (btns&2) && !(vr_prev_btns&2) {choice=11;}
+        vr_prev_btns=btns;
+    }else {
+        vr_prev_btns=0;
+    }
+    let h_idx=0;
+    while h_idx<2 {
+        let pm=render_vr_hand_pose(vr_session,h_idx,vr_hand_pos+h_idx*24,vr_hand_basis+h_idx*72);
+        // The SDK prefers a controller's aim pose when both sources are
+        // present. Do not mix it with gestures or a previous palm sample.
+        let gestures=vr_hand_gest+h_idx*32;
+        bytes_fill(gestures,0,32);
+        if pm==2 {
+            let joints=vr_hand_joints+h_idx*VR_HAND_JOINTS*32;
+            if render_vr_hand_joints(vr_session,h_idx,joints) && load64(joints+24) &&
+               valid_hand_pose(vr_hand_pos+h_idx*24,vr_hand_basis+h_idx*72) {
+                render_vr_hand_gesture(vr_session,h_idx,gestures);
+            }else {pm=0;}
+        }
+        vr_set_hand_mode(h_idx,pm);
+        h_idx=h_idx+1;
+    }
+    let bare_grab_l=(vr_hand_mode_l==2) && (load64(vr_hand_gest)&VR_GESTURE_GRAB);
+    let bare_grab_r=(vr_hand_mode_r==2) && (load64(vr_hand_gest+32)&VR_GESTURE_GRAB) &&
+        !(load64(vr_hand_gest+32)&VR_GESTURE_PINCH_INDEX);
+    let sup=vr_holster_poll(observed,ctrl_grab_l || bare_grab_l,ctrl_grab_r || bare_grab_r);
+    if ctrl_grab_l && !(sup&1) {next_vr=next_vr|BLOCK;}
+    if ctrl_grab_r && !(sup&2) {
+        if vr_can_pull(observed) {next_vr=next_vr|PICK;}
+        else {next_vr=next_vr|SPRINT;}
+    }
+    let bare_trig_l=(vr_hand_mode_l==2) && (load64(vr_hand_gest)&VR_GESTURE_PINCH_INDEX);
+    let bare_trig_r=(vr_hand_mode_r==2) && (load64(vr_hand_gest+32)&VR_GESTURE_PINCH_INDEX);
+    let gbits=vr_hand_gesture_bits();
+    if sup&1 {gbits=gbits&(BLOCK^ -1);}
+    if sup&2 {gbits=gbits&((SPRINT|PICK)^ -1);}
+    next_vr=next_vr|gbits;
+    next_vr=vr_bow_poll(observed,next_vr,
+        (ctrl_trig_l || bare_trig_l) && !(sup&1),(ctrl_grab_l || bare_grab_l) && !(sup&1),
+        (ctrl_trig_r || bare_trig_r) && !(sup&2),(ctrl_grab_r || bare_grab_r) && !(sup&2));
+    // Both solo and network play derive sword attacks on the fixed clock.
+    let tracked=vr_hand_mode_r && observed && (sword(ability(observed)) || ability(observed)==SPEAR);
+    if tracked {
+        next_vr=next_vr&((FIRE|THIRD|RELOAD)^ -1);
+    }
+    vr_held=next_vr;
+    game_input_sample(input,held|next_vr);
+    if vr_bow_aim_set && observed && (vr_bow_aim_x || vr_bow_aim_y || vr_bow_aim_z) {
+        let fx=vr_bow_aim_x;let fy=vr_bow_aim_y;let fz=vr_bow_aim_z;
+        let h=as_max(1,render_root(fx*fx+fz*fz));
+        let hy=(vr_playspace_yaw+angle_toward(fx,-fz)+360000)%360000;
+        let hp=angle_toward(fy,h);
+        mouse_x=mouse_x+angle_delta(hy,load64(observed+YAW));
+        mouse_y=mouse_y+(hp-load64(observed+PITCH));
+    }else if !tracked && vr_hand_mode_r>0 && observed && (load64(vr_hand_basis+72) || load64(vr_hand_basis+80) || load64(vr_hand_basis+88)) {
+        let fx=load64(vr_hand_basis+72);let fy=load64(vr_hand_basis+80);let fz=load64(vr_hand_basis+88);
+        let h=as_max(1,render_root(fx*fx+fz*fz));
+        let hy=(vr_playspace_yaw+angle_toward(fx,-fz)+360000)%360000;
+        let hp=angle_toward(fy,h);
+        mouse_x=mouse_x+angle_delta(hy,load64(observed+YAW));
+        mouse_y=mouse_y+(hp-load64(observed+PITCH));
+    }else if vr_has_head && observed && (load64(vr_view_basis) || load64(vr_view_basis+16)) {
+        let fx=load64(vr_view_basis);let fy=load64(vr_view_basis+8);let fz=load64(vr_view_basis+16);
+        let h=as_max(1,render_root(fx*fx+fz*fz));
+        let hy=angle_toward(fx,-fz);let hp=angle_toward(fy,h);
+        mouse_x=mouse_x+angle_delta(hy,load64(observed+YAW));
+        mouse_y=mouse_y+(hp-load64(observed+PITCH));
+    }
+    return 1;
 }

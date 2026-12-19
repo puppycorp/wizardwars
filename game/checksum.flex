@@ -44,11 +44,40 @@ fn mix_fighter(h,id) {
     if species(p)==TROLL || species(p)==KING {h=mix_word(h,actor_heavy(id));}
     h=mix_record(h,p+CHANNEL,CHARGE+8-CHANNEL);h=mix_word(h,actor_strike(id));
     h=mix_word(h,actor_fire_ticks(id));
+    if vr_blade_direct(p) {
+        // The next confirmed gesture depends on the last wrist, tip and
+        // cooldown. Exclude the local actor address and display history.
+        h=mix_record(h,hand_state(id)+T_KIND,T_COUNT-T_KIND);
+    }
     if actor_frame(id) {
         h=mix_word(h,actor_recoil(id));h=mix_word(h,actor_rollback(id));
         h=mix_word(h,actor_hits_a(id));h=mix_word(h,actor_hits_b(id));
-        // Only the most recent centreline can affect next tick's sweep.
-        h=mix_record(h,blade_at(id,0)+B_ROOT,72);
+        // The next sweep uses the previous edge orientation and any
+        // unfinished strokes. As with projectiles, hash resolved seats.
+        h=mix_record(h,blade_at(id,0),blade_stride);
+        let target=0;
+        while target<max_fighters {
+            let track=cut_track(id,target);
+            if load64(track) {
+                h=mix_word(h,target);h=mix_word(h,load64(track));
+                h=mix_word(h,actor_resolve(load64(track+C_TARGET)));
+                h=mix_record(h,track+C_POINT,C_LAST-C_POINT);
+                if load64(track+C_END) {h=mix_word(h,load64(track+C_END));}
+            }
+            if tick && load64(track+C_LAST)==tick && actor_resolve(load64(track+C_TARGET))==target {
+                let r=rig_sample(target,tick);
+                h=mix_word(h,target);h=mix_word(h,load64(r));
+                // HIT_JOINT is only a skin attachment for a cosmetic mark.
+                let i=0;
+                while i<load64(r) {
+                    let link=r+8+i*hit_link_bytes;let clip=link+HIT_CLIP;
+                    h=mix_record(h,link,HIT_JOINT);
+                    if game_x(clip) || game_y(clip) || game_z(clip) {h=mix_record(h,clip,24);}
+                    i=i+1;
+                }
+            }
+            target=target+1;
+        }
     }
     h=mix_record(h,p+DASH_CD,MESSAGE-DASH_CD);
     h=mix_word(h,actor_immunity(id));h=mix_record(h,p+BOTTLES,BLOCK_TYPE+8-BOTTLES);

@@ -130,7 +130,7 @@ def bake(name, inputs, write):
 
 
 if __name__ == "__main__":
-    from orc import bake_orc
+    from orc import bake_orc, bake_hit_rig
     from landscape import bake_horizon
     from surfaces import bake_oak, bake_slate
 
@@ -141,6 +141,8 @@ if __name__ == "__main__":
     bake("oak.rgba", surfaces, bake_oak)
     orc = Path("assets/orkki.glb")
     bake("orkki.mesh", [orc, Path("tools/orc.py")], lambda dest: bake_orc(Model(orc), dest, VERTEX))
+    mesh = OUT / "orkki.mesh"
+    bake("orc-joints.flex", [mesh, Path("tools/orc.py")], lambda dest: bake_hit_rig(mesh, dest, VERTEX))
     for name in ("ak47", "katana"):
         source = Path("assets", name + ".glb")
         bake(name + ".mesh", [source], lambda dest: bake_model(source, dest))

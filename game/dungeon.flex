@@ -506,6 +506,7 @@ fn dungeon_build_floor(floor) {
     bytes_fill(grid+32,0,10201*7*8);piece_count=0;
     bytes_fill(rubble,0,128*chunk_size);rubble_next=0;
     bytes_fill(sparks,0,32*40);next_spark=0;
+    gore_reset();
     dungeon_biome=dungeon_biome_for(floor);
     dungeon_boss=dungeon_boss_for(floor);
     dungeon_layout=dungeon_layout_for(floor);
@@ -779,7 +780,7 @@ fn dungeon_start() {
         let sx=load64(pos);let sz=load64(pos+8);
         let p=init_fighter(i,WIZARD,1,player_build(i),sx,ground_y(sx,sz),sz,load64(pos+16));
         store64(p+LEVEL,1);store64(p+GOLD,25);store64(p+BOTTLES,2);
-        equip(p,start_slot);
+        equip_start(p);
         walk_world(p,0,0,0,6);bounds(p);
         i=i+1;
     }
@@ -795,7 +796,7 @@ fn dungeon_restore_player(i,saved,x,z,yaw,pitch,hp_val,was_alive,is_descent) {
     store64(p+KILLS,load64(saved+KILLS));store64(p+BOTTLES,load64(saved+BOTTLES));
     let active=load64(saved+ACTIVE);
     if active>=1 && active<=max_slots && load64(bag(p,active)) {equip(p,active);}
-    else {equip(p,start_slot);}
+    else {equip_start(p);}
     let n=1;
     while n<=max_slots {
         let slot=bag(p,n);store64(slot+LOADING,0);store64(slot+WAIT,0);

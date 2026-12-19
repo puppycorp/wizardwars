@@ -46,9 +46,11 @@ fn fall_joint(out,count,m,scale,x,y,z,origin) {
     while i<count {bytes_copy(out+i*48,out,48);i=i+1;}
 }
 fn orc_palette(p,r,out) {
+    return orc_body_palette(rag_scale(p),game_ragdoll_yaw(ragdoll(seat(p))),r,out);
+}
+fn orc_body_palette(size,yaw,r,out) {
     if !fall_matrices {fall_matrices=alloc(72);fall_vectors=alloc(120);}
-    let scale=641*rag_scale(p)/1166;
-    let yaw=game_ragdoll_yaw(ragdoll(seat(p)));
+    let scale=641*size/1166;
     game_ragdoll_frame(rag_basis,yaw,r,game_ragdoll_chest(r));
     fall_joint(out,32,rag_basis,scale,31,662,23,r);
     let s= -1;
@@ -74,4 +76,33 @@ fn orc_palette(p,r,out) {
     game_ragdoll_offset(neck,r,rag_basis+24,1086*scale/1000);
     game_ragdoll_frame(rag_basis,yaw,game_ragdoll_chest(r),game_ragdoll_head(r));
     fall_joint(out+4*48,4,rag_basis,scale,31,1748,23,neck);
+}
+
+// Express the last animation palette in the world-oriented physics frame.
+// Both the shadow and colour pass use the same sub-tick transition.
+fn blend_corpse(c,r,t) {
+    let src=orc+24+load64(c+48)*joint_bytes;let dst=pose+80;
+    let yaw=load64(c+24);let sn=render__sin(yaw);let cs=render__cos(yaw);
+    let i=0;
+    while i<joint_bytes {
+        let j=0;
+        while j<16 {
+            let x=render_load_f32(src+i+j,100000);
+            let y=render_load_f32(src+i+j+16,100000);
+            let z=render_load_f32(src+i+j+32,100000);
+            if load64(c+32)==ZOMBIE {x=x*76/100;y=y*83/100;z=z*76/100;}
+            let dx=(x*cs-z*sn)/1000000;let dz=(x*sn+z*cs)/1000000;
+            if j==12 {
+                dx=dx+(game_x(c)-game_x(r))*100;
+                y=y+(game_y(c)-game_y(r))*100;
+                dz=dz+(game_z(c)-game_z(r))*100;
+            }
+            let d=dst+i+j;
+            render_float(d,blend_thousand(dx,render_load_f32(d,100000),t),100000);
+            render_float(d+16,blend_thousand(y,render_load_f32(d+16,100000),t),100000);
+            render_float(d+32,blend_thousand(dz,render_load_f32(d+32,100000),t),100000);
+            j=j+4;
+        }
+        i=i+48;
+    }
 }
