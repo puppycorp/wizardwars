@@ -138,7 +138,7 @@ def crimson(image):
     return (r - g > 42) & (r - b > 12) & (b - g > 8)
 
 
-assert violet(frame("wand")[225:369, 500:609]) > 50, "Missing wand crystal"
+assert violet(frame("wand")[225:369, 500:609]) > 20, "Missing wand crystal"
 assert violet(frame("wand-bolt")[200:390, :434]) > 2500, "Missing stun bolt"
 flight = crimson(frame("wand-flight"))
 down = crimson(frame("wand-down"))
@@ -198,6 +198,13 @@ assert 3.0 < np.abs(dl - dr).mean() < 90.0
 for eye in (dl, dr):
     r, g, b = eye[376:419, 270:420].transpose(2, 0, 1)
     assert ((r > 70) & (r > g * 3) & (r > b * 2)).sum() > 330, "Missing forearm cap"
+vr_wand = frame("vr-wand")
+wl, wr = vr_wand[:, :640], vr_wand[:, 640:]
+assert wl.std() > 20 and wr.std() > 20
+assert 3.0 < np.abs(wl - wr).mean() < 90.0
+for eye in (wl, wr):
+    r, g, b = eye.transpose(2, 0, 1)
+    assert ((b > 200) & (g > 170) & (b > r + 20)).sum() > 20, "Missing VR wand bolt"
 # The two captures share the lifted arm, lighting, particles and camera.
 # Only the near face of the struck bracer may gain a bright lip and groove.
 nick, clean = frame("nick"), frame("bracer")

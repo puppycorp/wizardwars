@@ -53,7 +53,7 @@ message input(held: i32, pressed: i32, yaw: i32, pitch: i32, slot: i32)
 fn actor_valid_input(held: i32, pressed: i32, yaw: i32, pitch: i32, slot: i32) -> bool {
     if held < 0 or held >= 1048576 or pressed < 0 or pressed >= 1048576 { return false }
     if yaw < -360000 or yaw > 360000 or pitch < -180000 or pitch > 180000 { return false }
-    return (slot >= 0 and slot <= 12) or ((state.lane or state.dungeon) and slot >= 21 and slot <= 30)
+    return (slot >= 0 and slot <= 13) or ((state.lane or state.dungeon) and slot >= 21 and slot <= 30)
 }
 fn actor_send_input(address: i32, held: i32, pressed: i32, yaw: i32, pitch: i32, slot: i32) -> bool {
     if not actor_accepts(address) { return false }

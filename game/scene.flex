@@ -311,9 +311,18 @@ fn draw_tether(p) {
     let tx=load64(p+ANCHOR_X);let ty=load64(p+ANCHOR_Y);let tz=load64(p+ANCHOR_Z);
     let color=0x03ffcf69;
     if id {
+        if ability(p)==STAFF {
+            let g=grips+seat(p)*24;
+            x=load64(g)*2;y=load64(g+8)*2;z=load64(g+16)*2;
+            if !x && !y && !z {
+                x=game_x(p)+load64(p+AIM_X)*360/1000000;
+                y=eye(p)-210+load64(p+AIM_Y)*360/1000000;
+                z=game_z(p)+load64(p+AIM_Z)*360/1000000;
+            }
+            color=0x0352ffb8;
+        }else {color=0x03ef86ff;}
         if id>0 {let v=chunk(id-1);tx=game_x(v);ty=game_y(v)+129;tz=game_z(v);}
         else {let v=pickup(-id-1);tx=load64(v+48);ty=load64(v+64)+433;tz=load64(v+56);}
-        color=0x03ef86ff;
     }
     let sag=as_max(0,load64(p+LENGTH)-render_root(dist2(tx-x,tz-z)+(ty-y)*(ty-y)))/3+92;
     if id {sag=30;}
@@ -385,7 +394,7 @@ fn draw_loot(d,i) {
         thread(-280,20,190,0,20,-40,6,0x08d3b88c);
         thread(280,20,190,0,20,-40,6,0x08d3b88c);
         band(-48,8,-35,24,34,34,brass);
-    }else if k==STAFF {wand(-135,-179,0,319,438,0,0);}
+    }else if k==STAFF {wand_stick(-55,-73,0,130,180,0,0,0);}
     else if k==KATANA || k==METHUSELAH || k==SPEAR {
         rod(-235,-309,0,265,282,0,31,24,6,brass);
         rod(-92,-142,0,373,428,0,63,5,5,0x09b0e8ff);thread(-195,-60,0,31,-237,0,24,brass);
@@ -439,7 +448,7 @@ fn projectiles() {
     while i<shot_max {
         let b=bolt(i);
         if load64(b) && (load64(b+KIND)==BOW || load64(b+KIND)==CROSSBOW) {flying_arrow(b);}
-        else if load64(b) && load64(b+KIND)==STAFF {stun_bolt(b);}
+        else if load64(b) && (load64(b+KIND)==STAFF || load64(b+KIND)==WAND_BOLT || load64(b+KIND)==LEVITATE) {stun_bolt(b);}
         else if load64(b) {
             let x=load64(b+8);let y=load64(b+16);let z=load64(b+24);
             let k=load64(b+KIND);let c=0x03000000|bolt_color(k);
@@ -448,19 +457,29 @@ fn projectiles() {
             if k==FLAME_JET {r=138;}
             if k==PULSE || k==REPLAY {r=32;}
             let dx=load64(b+32);let dy=load64(b+40);let dz=load64(b+48);
-            rod(x,y,z,x-dx*2,y-dy*2,z-dz*2,r,3,7,c);
-            if k==CAST_FLAME {fire_core(x,y,z,r);}
-            else {jewel(x,y,z,r+6,r+7,0x03fff2a1);}
-            if k==CAST_FLAME || k==FLAME_JET {
-                fire_sprite(x,y-r,z,r*2,r*4,i*67,1);
-            }
-            let j=0;
-            while j<7 && r>=74 {
-                let a=(j*128000+clock_fx*6900)%360000;
-                let tx=x-dx*j/3+render__sin(a)*r/840000;
-                let ty=y-dy*j/3+render__cos(a)*r/840000;
-                let tz=z-dz*j/3+render__cos(a)*r/910000;
-                jewel(tx,ty,tz,r/(2+j),r/(2+j),c);j=j+1;
+            if k==PULSE || k==ARC || k==REPLAY {
+                let d=as_max(1,render_root(dist2(dx,dz)+dy*dy));
+                let len=1350;let ro=38;
+                if k==ARC {len=1050;ro=48;}
+                let tx=x-dx*len/d;let ty=y-dy*len/d;let tz=z-dz*len/d;
+                rod(x,y,z,tx,ty,tz,ro,ro*2/3,6,c);
+                rod(x,y,z,tx,ty,tz,ro*45/100,ro*3/10,5,0x03ffffff);
+                jewel(x,y,z,ro+6,ro+6,0x03fff6d6);
+            }else {
+                rod(x,y,z,x-dx*2,y-dy*2,z-dz*2,r,3,7,c);
+                if k==CAST_FLAME {fire_core(x,y,z,r);}
+                else {jewel(x,y,z,r+6,r+7,0x03fff2a1);}
+                if k==CAST_FLAME || k==FLAME_JET {
+                    fire_sprite(x,y-r,z,r*2,r*4,i*67,1);
+                }
+                let j=0;
+                while j<7 && r>=74 {
+                    let a=(j*128000+clock_fx*6900)%360000;
+                    let tx=x-dx*j/3+render__sin(a)*r/840000;
+                    let ty=y-dy*j/3+render__cos(a)*r/840000;
+                    let tz=z-dz*j/3+render__cos(a)*r/910000;
+                    jewel(tx,ty,tz,r/(2+j),r/(2+j),c);j=j+1;
+                }
             }
         }
         i=i+1;
@@ -561,15 +580,18 @@ fn trail_curve(v,age,newest,oldest,t,phase) {
     return b+t*(64*(c-a)+t*(8*(2*a-5*b+4*c-d)+t*(3*b-a-3*c+d)))/1024;
 }
 fn blade_trail(p) {
-    let id=seat(p);let f=actor_frame(id);
-    if !sword(ability(p)) || actor_recoil(id)>1 {return 0;}
+    let id=seat(p);let f=actor_frame(id);let k=ability(p);
+    let state=display_hand(p);
+    if k==STAFF {
+        if !state || (load64(state+T_SPEED)<24 && !load64(p+WAND_FLICK)) {return 0;}
+    }else if !sword(k) || actor_recoil(id)>1 {return 0;}
     if p==observed && hide_body && !first_person && !vr_mode {return 0;}
     let tag=0;
-    if ability(p)==METHUSELAH {tag=0x55000000;}
-    let state=display_hand(p);
+    if k==METHUSELAH {tag=0x55000000;}
+    else if k==STAFF && load64(p+WAND_FLICK)>=4 && load64(p+WAND_FLICK_POWER)>=2 {tag=0x55000000;}
     if state {
         let count=load64(state+T_COUNT);
-        if count<2 || (load64(state+T_SPEED)<30 && !f) {return 0;}
+        if count<2 || (k!=STAFF && load64(state+T_SPEED)<30 && !f) {return 0;}
         let history=state+T_HISTORY;let age=count-2;
         let px=0;let py=0;let pz=0;
         while age>=0 {
@@ -866,6 +888,67 @@ fn magic_fx(p) {
                 thread(x,-t,z,x/2,-t-247,z/2,15,0x035afcff);
             }
             i=i+1;
+        }
+    }
+    let flick=load64(p+WAND_FLICK);
+    if ability(p)==STAFF && flick {
+        let cx=game_x(p)+load64(p+AIM_X)*700/1000000;
+        let cy=eye(p)-160+load64(p+AIM_Y)*700/1000000;
+        let cz=game_z(p)+load64(p+AIM_Z)*700/1000000;
+        let yaw=load64(p+YAW);let pitch=load64(p+PITCH);
+        if display_hand(p) {
+            let b=drawn_blade(p);
+            cx=game_x(b+B_TIP);cy=game_y(b+B_TIP);cz=game_z(b+B_TIP);
+            let ax=game_x(b+B_AXIS);let ay=game_y(b+B_AXIS);let az=game_z(b+B_AXIS);
+            let ah=as_max(1,render_root(dist2(ax,az)));
+            yaw=angle_toward(ax,-az);pitch=angle_toward(ay,ah);
+        }
+        let outer=0x0372d8ff;let inner=0x03bd72ff;
+        if flick>=4 && load64(p+WAND_FLICK_POWER)>=2 {outer=0x03ffe36b;inner=0x03bd72ff;}
+        let r=135+flick*18;
+        basis(cx,cy,cz,yaw,-pitch);
+        halo(0,0,0,r,r,16,0,outer);
+        let a=0;
+        while a<4 {
+            let th=(flick*32000+a*90000)%360000;
+            let nx=(flick*32000+a*90000+55000)%360000;
+            rod(render__cos(th)*(r+22)/1000000,render__sin(th)*(r+22)/1000000,0,
+                render__cos(nx)*(r+22)/1000000,render__sin(nx)*(r+22)/1000000,0,10,4,5,inner);
+            a=a+1;
+        }
+    }
+    if load64(p+LEV_TARGET) {
+        let tid=actor_resolve(load64(p+LEV_TARGET));
+        if tid>=0 {
+            let tq=actor(tid);
+            if living(tq) && load64(tq+LEVITATING)>0 {
+                let g=grips+seat(p)*24;
+                let gx=load64(g)*2;let gy=load64(g+8)*2;let gz=load64(g+16)*2;
+                if !gx && !gy && !gz {
+                    gx=game_x(p)+load64(p+AIM_X)*360/1000000;
+                    gy=eye(p)-210+load64(p+AIM_Y)*360/1000000;
+                    gz=game_z(p)+load64(p+AIM_Z)*360/1000000;
+                }
+                basis(0,0,0,0,0);
+                thread(gx,gy,gz,game_x(tq),game_y(tq)+load64(tq+32)/2,game_z(tq),12,0x0352ffb8);
+            }
+        }
+    }
+    if load64(p+LEVITATING)>0 {
+        let ang=(clock_fx*5400)%360000;
+        let hr=as_max(420,load64(p+24)+190);
+        basis(game_x(p),game_y(p)+60,game_z(p),ang,90000);
+        halo(0,0,0,hr,hr,22,0,0x0352ffb8);
+        basis(game_x(p),game_y(p)+load64(p+32)/2,game_z(p),(360000-ang)%360000,90000);
+        halo(0,0,0,hr+90,hr+90,16,0,0x03ffe078);
+        basis(game_x(p),game_y(p),game_z(p),0,0);
+        let mi=0;
+        while mi<6 {
+            let ma=(clock_fx*6200+mi*60000)%360000;
+            let my=(clock_fx*28+mi*290)%as_max(600,load64(p+32));
+            let mc=0x0352ffb8;if mi%2 {mc=0x03ffe078;}
+            jewel(render__cos(ma)*(hr+30)/1000000,my,render__sin(ma)*(hr+30)/1000000,26,38,mc);
+            mi=mi+1;
         }
     }
 }

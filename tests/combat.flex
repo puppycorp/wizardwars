@@ -5,6 +5,7 @@ import "cutting.flex";
 import "firebolt.flex";
 import "shield.flex";
 import "stun.flex";
+import "wand-duel.flex";
 
 fn sword_gore_checks() {
     setup(SURVIVAL,0);spawn_in=5000;build_arena();
@@ -67,7 +68,7 @@ fn run_game() {
     frame=alloc(224);view=game_view();build_arena();
     sword_gore_checks();
     write_number(checks);say(" sword checks passed.\n");
-    shield_checks();wand_checks();ragdoll_checks();rag_corner_checks();rag_prop_checks();
+    shield_checks();wand_checks();wand_duel_checks();ragdoll_checks();rag_corner_checks();rag_prop_checks();
     firebolt_checks();crater_checks();debris_checks();blade_checks();orc_checks();
     pose_checks();shield_pose_checks();
     write_number(checks);say(" combat checks passed.\n");return 0;

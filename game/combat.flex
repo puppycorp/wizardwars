@@ -16,6 +16,13 @@ global BOUNCES=88;
 global DISARM=24;
 global wand_cost=1100;
 global wand_life=68;
+global wand_bolt_cost=450;
+global wand_bolt_speed=1100;
+global wand_bolt_life=52;
+global levitate_cost=600;
+global levitate_speed=700;
+global levitate_life=68;
+global levitate_duration=150;
 global FLAME_JET=25;
 global reflected=0;
 global shield_ticks=18;
@@ -32,8 +39,11 @@ fn bolt_owner(b) {return source_actor(load64(b+SOURCE));}
 fn bolt_color(k) {
     if k==CAST_FLAME || k==FLAME_JET {return 0xff7629;}
     if k==ARC {return 0x4efffa;}
+    if k==PULSE {return 0xff2e3b;}
     if k==DISARM {return 0xf96cff;}
     if k==STAFF {return 0xbb83ff;}
+    if k==WAND_BOLT {return 0x72d8ff;}
+    if k==LEVITATE {return 0x52ffb8;}
     if k==REPLAY {return 0x8cbeff;}
     if k==CROSSBOW {return 0xffd27a;}
     return 0xffdc77;
@@ -68,6 +78,7 @@ fn host_hit(id,attacker,killed) {
         }
     }
     if killed {
+        store64(p+LEVITATING,0);store64(p+LEV_OWNER,0);store64(p+LEV_TARGET,0);store64(p+LEV_DIST,0);store64(p+FLUNG,0);
         if rules==MOBA {lane_death(p,source);}
         if rules==DUNGEON {dungeon_death(p,source);}
         if !(source && sword(ability(source)) && (rag_brute(p) || species(p)==SPIDER)) {
@@ -84,9 +95,13 @@ fn facing(p,dx,dz) {
 }
 fn guard_input(p,held,pressed) {
     let k=ability(p);
+    if k==STAFF && (pressed&ALT) && !load64(p+WAND_FLICK_CD) && !stunned(p) && !tumbling(p) {
+        store64(p+WAND_FLICK,9);store64(p+WAND_FLICK_CD,22);
+        store64(p+WAND_FLICK_POWER,2);store64(p+CAST,9);
+    }
     let can=k==STAFF || k==KATANA;
-    let active=(held&BLOCK) || (can && held&ALT);
-    let edge=(pressed&BLOCK) || (can && pressed&ALT);
+    let active=(held&BLOCK) || (can && (held&ALT) && !(k==STAFF && load64(p+WAND_FLICK)));
+    let edge=(pressed&BLOCK) || (k==KATANA && (pressed&ALT));
     actor_on_guard(seat(p),edge,active,k==WARD && (held&ALT),k==WARD && (held&FIRE));
 }
 fn guard_hit(p,dx,dz,force,reflectable,redirect) {
@@ -144,7 +159,8 @@ fn launch(p,k,speed,amount,mass,life,dx,dy,dz) {
     store64(b+MASS,mass);store64(b+BOUNCES,0);store64(b+FIRE_POWER,0);
     store64(p+CAST,12);
     if p==self() || range2(p,self())<625000000 {
-        if k==STAFF {sounds=sounds|16384;}
+        if k==STAFF || k==WAND_BOLT {sounds=sounds|16384;}
+        else if k==LEVITATE {sounds=sounds|16384|512;}
         else if k==CAST_FLAME || k==DISARM {sounds=sounds|256;}
         else {sounds=sounds|1;}
     }
@@ -249,6 +265,96 @@ fn catch_ward(b,p,t,radius) {
     burst(game_x(p)+(u*cs+f*sn)/1000000,ward_height(p)+h,game_z(p)+(u*sn-f*cs)/1000000,color);
     return 1;
 }
+fn wand_contact(p,x,y,z,dx,dy,dz,r) {
+    let tracked=vr_blade_direct(p);
+    let count=1;let best=1000001;let rad=620+r;
+    let gx=0;let gy=0;let gz=0;let ax=0;let ay=0;let az=0;
+    if tracked {
+        let wb=tracked_blade(p);
+        gx=game_x(wb);gy=game_y(wb);gz=game_z(wb);
+        ax=game_x(wb+B_AXIS);ay=game_y(wb+B_AXIS);az=game_z(wb+B_AXIS);
+        count=3;rad=400+r;
+    }else {
+        if !facing(p,-dx,-dz) {return 1000001;}
+        let speed=render_root(dist2(dx,dz)+dy*dy);
+        if (game_x(p)-x)*dx+(game_z(p)-z)*dz< -200*speed {return 1000001;}
+        gx=game_x(p)+load64(p+AIM_X)*700/1000000;
+        gy=eye(p)-160+load64(p+AIM_Y)*700/1000000;
+        gz=game_z(p)+load64(p+AIM_Z)*700/1000000;
+    }
+    let j=0;
+    while j<count {
+        let dist=j*220;if j==2 {dist=420;}
+        let cx=gx+ax*dist/1000000;let cy=gy+ay*dist/1000000;let cz=gz+az*dist/1000000;
+        let hit=1000001;
+        if game_abs(x-cx)<=rad+game_abs(dx) && game_abs(y-cy)<=rad+game_abs(dy) && game_abs(z-cz)<=rad+game_abs(dz) {
+            let ox=x-cx;let oy=y-cy;let oz=z-cz;
+            let c=ox*ox+oy*oy+oz*oz-rad*rad;
+            if c<=0 {hit=0;}
+            else {
+                let a=dx*dx+dy*dy+dz*dz;
+                let b=ox*dx+oy*dy+oz*dz;
+                if a && b<0 {
+                    let disc=b*b-a*c;
+                    if disc>=0 {
+                        let num= -b-render_root(disc);
+                        if num>=0 && num<=a {hit=num*1000000/a;}
+                    }
+                }
+            }
+        }
+        best=as_min(best,hit);
+        j=j+1;
+    }
+    if !tracked || best>1000000 {return best;}
+    let mx=gx+ax*210/1000000;let my=gy+ay*210/1000000;let mz=gz+az*210/1000000;
+    if dx*(mx-x)+dy*(my-y)+dz*(mz-z)>0 || (best==0 && (game_x(p)-x)*dx+(game_z(p)-z)*dz>=0) {return best;}
+    return 1000001;
+}
+fn catch_wand(b,p,t,radius) {
+    let x=load64(b+8)+load64(b+32)*t/1000000;
+    let y=load64(b+16)+load64(b+40)*t/1000000;
+    let z=load64(b+24)+load64(b+48)*t/1000000;
+    let dx=load64(b+32);let dy=load64(b+40);let dz=load64(b+48);
+    let mass=load64(b+MASS);
+    let speed=render_root(dist2(dx,dz)+dy*dy);
+    let can_reflect=load64(p+WAND_FLICK)>=4 && load64(p+WAND_FLICK_POWER)>=2 && load64(b+BOUNCES)<5;
+    if can_reflect {
+        let ox=load64(p+AIM_X);let oy=load64(p+AIM_Y);let oz=load64(p+AIM_Z);
+        if vr_blade_direct(p) {
+            let wb=tracked_blade(p);
+            let ax=game_x(wb+B_AXIS);let ay=game_y(wb+B_AXIS);let az=game_z(wb+B_AXIS);
+            if -(ax*dx+ay*dy+az*dz)>speed*350000 {ox=ax;oy=ay;oz=az;}
+        }
+        let rx=ox*speed/1000000;let ry=oy*speed/1000000;let rz=oz*speed/1000000;
+        let cost=as_max(200,shield_impulse(mass,dx-rx,dy-ry,dz-rz)/6);
+        if spend(p,cost) {
+            store64(b+SOURCE,actor_address(seat(p)));
+            store64(b+BOUNCES,load64(b+BOUNCES)+1);
+            game_vector(b+8,x,y,z);game_vector(b+32,rx,ry,rz);
+            store64(b,as_max(load64(b),40));
+            reflected=reflected+1;
+            store64(p+WAND_FLICK,0);store64(p+WAND_FLICK_POWER,0);store64(p+CAST,10);
+            store64(p+WAND_FLICK_CD,as_min(load64(p+WAND_FLICK_CD),5));
+            burst(x,y,z,0x01fff29d);
+            if p==self() || range2(p,self())<324000000 {sounds=sounds|32|16384;}
+            notice(p,"Wand reflected");
+            return 1;
+        }
+    }
+    let block_cost=as_max(150,shield_impulse(mass,dx,dy,dz)/6);
+    if spend(p,block_cost) {
+        store64(b,0);
+        store64(p+WAND_FLICK,0);store64(p+WAND_FLICK_POWER,0);store64(p+CAST,8);
+        burst(x,y,z,0x0192eaff);
+        if p==self() || range2(p,self())<225000000 {sounds=sounds|128;}
+        notice(p,"Wand blocked");
+        return 1;
+    }
+    store64(p+WAND_FLICK,0);store64(p+WAND_FLICK_POWER,0);
+    notice(p,"Out of mana");
+    return 0;
+}
 fn apply_hit(b,q,owner) {
     let k=load64(b+KIND);
     let dx=load64(b+32);let dy=load64(b+40);let dz=load64(b+48);
@@ -256,6 +362,45 @@ fn apply_hit(b,q,owner) {
     if guarding(q)==2 && guard_bolt(b,q,0,0,0) {return 1;}
     let damaged=hurt_player(q,owner,load64(b+DAMAGE));
     if k==STAFF && damaged && living(q) {wand_impact(q,dx,dy,dz);}
+    if k==LEVITATE && damaged && living(q) {
+        let sp=species(q);
+        if sp!=CORE && sp!=TOWER && sp!=KING && !tumbling(q) {
+            let m=wizard_mass;
+            if sp==TROLL {m=110;}
+            else if sp==ZOMBIE {m=68;}
+            else if sp==SPIDER {m=36;}
+            else if sp!=WIZARD {m=45;}
+            let cvx=load64(q+VX);let cvy=load64(q+40);let cvz=load64(q+VZ);
+            let dvx=cvx*70/100;let dvz=cvz*70/100;
+            let cap_cost=levitate_cost_for(m,cvx,cvy,cvz,dvx,115,dvz,10);
+            if spend(owner,cap_cost) {
+                let qaddr=actor_address(seat(q));
+                let oaddr=actor_address(seat(owner));
+                let prev_id=actor_resolve(load64(owner+LEV_TARGET));
+                if prev_id>=0 {
+                    let prev=actor(prev_id);
+                    if prev!=q && load64(prev+LEV_OWNER)==oaddr {
+                        store64(prev+LEVITATING,0);store64(prev+LEV_OWNER,0);store64(prev+LEV_DIST,0);
+                        store64(prev+FLUNG,90);
+                    }
+                }
+                let old_cid=actor_resolve(load64(q+LEV_OWNER));
+                if old_cid>=0 {
+                    let old_c=actor(old_cid);
+                    if old_c!=owner && load64(old_c+LEV_TARGET)==qaddr {store64(old_c+LEV_TARGET,0);}
+                }
+                let ldist=as_clamp(render_root(range2(owner,q)),2400,12000);
+                release_grab(owner);
+                store64(q+LEV_OWNER,oaddr);store64(owner+LEV_TARGET,qaddr);
+                store64(q+LEVITATING,levitate_duration);
+                store64(q+LEV_DIST,ldist);store64(q+FLUNG,0);
+                store64(q+VX,dvx);store64(q+40,115);store64(q+VZ,dvz);
+                release_grab(q);store64(q+ROPE,0);
+                if q==self() || range2(q,self())<625000000 {sounds=sounds|512|32;}
+                notice(q,"Levitated");
+            }else {notice(owner,"Need more mana");}
+        }
+    }
     if k==DISARM {discard(q);}
     if k==ARC {
         store64(q+ARC_HEAT,load64(q+ARC_HEAT)+26);
@@ -277,13 +422,17 @@ fn fly(b) {
     let t=scenery_radius(x,y,z,dx,dy,dz,radius);let c=last_cell;
     let target=0;let cover=t;let scan=1;
     while scan {
-        let i=0;let first=cover;let panel=0;
+        let i=0;let first=cover;let panel=0;let panel_kind=0;
         while i<max_fighters {
             let p=actor(i);
             if living(p) && hostile(p,owner) {
+                if ability(p)==STAFF && load64(p+WAND_FLICK)>0 {
+                    let at=wand_contact(p,x,y,z,dx,dy,dz,radius);
+                    if at<first {first=at;panel=p;panel_kind=2;}
+                }
                 if guarding(p)==1 || (parrying(p) && load64(b+BOUNCES)<5) {
                     let at=ward_contact(p,x,y,z,dx,dy,dz,radius);
-                    if at<first {first=at;panel=p;}
+                    if at<first {first=at;panel=p;panel_kind=1;}
                 }
                 let at=contact_radius(x,y,z,dx,dy,dz,p+BOX,radius);
                 if at<t {t=at;target=p;c=0;}
@@ -292,10 +441,49 @@ fn fly(b) {
         }
         scan=0;
         if panel && first<=t {
-            if catch_ward(b,panel,first,radius) {return 0;}
-            // A broken ward is now inactive. Trace the same tick through
-            // it, without turning a missed body into a free damage hit.
+            if panel_kind==2 {
+                if catch_wand(b,panel,first,radius) {return 0;}
+            }else if catch_ward(b,panel,first,radius) {return 0;}
+            // A broken ward or exhausted flick is now inactive. Trace the same tick
+            // through it, without turning a missed body into a free damage hit.
             scan=1;
+        }
+    }
+    let hit_obj=0;
+    if k==LEVITATE {
+        let a=dx*dx+dy*dy+dz*dz;
+        let li=0;
+        while li<128+loot_max {
+            let body=0;let obj_id=0;
+            if li<128 {
+                let ch=chunk(li);
+                if load64(ch+64) && !load64(grab_owner(li+1)) {body=ch;obj_id=li+1;}
+            }else {
+                let oi=li-128;
+                if load64(pickup(oi)) && !load64(grab_owner(-oi-1)) {body=loot_body(oi);obj_id= -oi-1;}
+            }
+            if body {
+                let rad=load64(body+24)+220;
+                let cx=game_x(body);let cy=game_y(body)+load64(body+32)/2;let cz=game_z(body);
+                if game_abs(x-cx)<=rad+game_abs(dx) && game_abs(y-cy)<=rad+game_abs(dy) && game_abs(z-cz)<=rad+game_abs(dz) {
+                    let ox=x-cx;let oy=y-cy;let oz=z-cz;
+                    let cc=ox*ox+oy*oy+oz*oz-rad*rad;
+                    let hit=1000001;
+                    if cc<=0 {hit=0;}
+                    else {
+                        let bb=ox*dx+oy*dy+oz*dz;
+                        if a && bb<0 {
+                            let disc=bb*bb-a*cc;
+                            if disc>=0 {
+                                let num= -bb-render_root(disc);
+                                if num>=0 && num<=a {hit=num*1000000/a;}
+                            }
+                        }
+                    }
+                    if hit<t {t=hit;target=0;c=0;hit_obj=obj_id;}
+                }
+            }
+            li=li+1;
         }
     }
     if t<=1000000 || load64(b)==1 {
@@ -304,6 +492,61 @@ fn fly(b) {
         x=x+dx*back/1000000;y=y+dy*back/1000000;z=z+dz*back/1000000;
         if target && apply_hit(b,target,owner) {burst(x,y,z,0x016ceeff);store64(b,0);return 0;}
         if c {strike_cell(c,load64(b+DAMAGE)*2,k==CAST_FLAME || k==FLAME_JET,dx,dz);}
+        if k==LEVITATE && !target {
+            if !hit_obj {
+                let best_d2=1800*1800;let li=0;
+                while li<128+loot_max {
+                    let body=0;let obj_id=0;
+                    if li<128 {
+                        let ch=chunk(li);
+                        if load64(ch+64) && !load64(grab_owner(li+1)) {body=ch;obj_id=li+1;}
+                    }else {
+                        let oi=li-128;
+                        if load64(pickup(oi)) && !load64(grab_owner(-oi-1)) {body=loot_body(oi);obj_id= -oi-1;}
+                    }
+                    if body {
+                        let ldy=game_y(body)-y;
+                        let d2=dist2(game_x(body)-x,game_z(body)-z)+ldy*ldy;
+                        if d2<best_d2 {best_d2=d2;hit_obj=obj_id;}
+                    }
+                    li=li+1;
+                }
+            }
+            if !hit_obj && c && load8(c) && load8(c)!=WATER {
+                let rprice=spell_cost(owner,material_mass(load8(c))*240);
+                if spend(owner,rprice) {
+                    pulled_cell=c;
+                    affect_cell(c,400,0);rebuild();
+                    hit_obj=pulled_chunk;pulled_cell=0;pulled_chunk=0;
+                }else {notice(owner,"Need more mana");}
+            }
+            if hit_obj {
+                let body=object_body(hit_obj);
+                let m=grab_mass(hit_obj)*12;
+                let bvx=load64(body+72);let bvy=load64(body+40);let bvz=load64(body+80);
+                let ocost=levitate_cost_for(m,bvx,bvy,bvz,bvx/2,75,bvz/2,14);
+                if spend(owner,ocost) {
+                    store64(body+88,-3);store64(body+72,bvx/2);store64(body+40,75);store64(body+80,bvz/2);
+                    store64(body+IMPACT_TIME,0);
+                    if living(owner) && ability(owner)==STAFF && !stunned(owner) && !tumbling(owner) && !guarding(owner) {
+                        let prev_id=actor_resolve(load64(owner+LEV_TARGET));
+                        if prev_id>=0 {
+                            let prev=actor(prev_id);
+                            if load64(prev+LEV_OWNER)==actor_address(seat(owner)) {
+                                store64(prev+LEVITATING,0);store64(prev+LEV_OWNER,0);store64(prev+LEV_DIST,0);
+                                store64(prev+FLUNG,90);
+                            }
+                        }
+                        store64(owner+LEV_TARGET,0);
+                        release_grab(owner);
+                        store64(owner+GRAB,hit_obj);store64(grab_owner(hit_obj),seat(owner)+1);
+                        let odist=as_clamp(render_root(dist2(game_x(body)-game_x(owner),game_z(body)-game_z(owner))),2400,10000);
+                        store64(owner+LEV_DIST,odist);
+                    }
+                    if hit_obj<0 {sync_loot(-hit_obj-1);}
+                }else {notice(owner,"Need more mana");}
+            }
+        }
         if k==CAST_FLAME {fire_explosion(owner,x,y,z,load64(b+FIRE_POWER),target);}
         if k==BOMB {
             area(owner,x,y,z,4200,85,1,target);
@@ -326,7 +569,7 @@ fn host_strike(id,strike) {
     if strike==2 {area(p,game_x(p),eye(p),game_z(p),7700,164,1,0);}
     else {sweep_blade(p);}
 }
-fn weapon(p,held,pressed) {
+fn weapon(p,held,pressed,spell_btn) {
     let s=hand(p);let k=load64(s);
     if k==CAST_FLAME {return fire_weapon(p,s,held,pressed);}
     if sword(k) || k==SPEAR {
@@ -358,16 +601,66 @@ fn weapon(p,held,pressed) {
         advance_blade(p,start);
         return 0;
     }
-    if k==GRAV_GUN || k==GRAVITY {gravity_tick(p,held,pressed);return 0;}
+    if k==GRAVITY {gravity_tick(p,held,pressed);return 0;}
+    if k==STAFF && load64(p+GRAB) {
+        let gbody=object_body(load64(p+GRAB));
+        if spell_btn || guarding(p) {
+            let spd=render_root(dist2(load64(gbody+72),load64(gbody+80))+load64(gbody+40)*load64(gbody+40));
+            if spd>=80 {
+                store64(gbody+88,6);
+                store64(gbody+THROWN_BY,actor_address(seat(p)));
+                store64(gbody+IMPACT_TIME,40);
+            }
+            release_grab(p);store64(p+LEV_DIST,0);
+            if spell_btn {notice(p,"Released");return 0;}
+        }else {gravity_tick(p,FIRE,0);}
+    }
+    if k==STAFF && spell_btn && load64(p+LEV_TARGET) {
+        let tid=actor_resolve(load64(p+LEV_TARGET));
+        if tid>=0 {
+            let tq=actor(tid);
+            if load64(tq+LEV_OWNER)==actor_address(seat(p)) {
+                store64(tq+LEVITATING,0);store64(tq+LEV_OWNER,0);store64(tq+LEV_DIST,0);
+                store64(tq+FLUNG,90);
+            }
+        }
+        store64(p+LEV_TARGET,0);
+        notice(p,"Released");
+        return 0;
+    }
     if load64(s+WAIT) || load64(s+LOADING) || guarding(p) {return 0;}
-    let primary=(held|pressed)&FIRE;let alt=(held|pressed)&ALT;let third=(held|pressed)&THIRD;
+    let primary=(held|pressed)&FIRE;let alt=(held|pressed)&ALT;let third=(held|pressed)&THIRD;let reload=(held|pressed)&RELOAD;
     if k==BLINK && pressed&FIRE {
         if blink(p) {store64(s+WAIT,80);sounds=sounds|4;}
     }else if k==FROST && (primary || alt) {
         if change_state(p,alt) {store64(s+WAIT,20);sounds=sounds|4;}
-    }else if k==STAFF && (primary || third) {
-        let effect=STAFF;if third {effect=DISARM;}
-        if spend(p,wand_cost) {cast(p,effect,610,15,2,wand_life);store64(s+WAIT,70);}
+    }else if k==STAFF && (primary || third || reload || spell_btn) {
+        let effect=WAND_BOLT;let cost=wand_bolt_cost;let speed=wand_bolt_speed;let life=wand_bolt_life;let wait=14;let dmg=15;
+        if spell_btn {
+            effect=LEVITATE;cost=levitate_cost;speed=levitate_speed;life=levitate_life;wait=55;dmg=5;
+        }else if !primary {
+            effect=STAFF;if reload {effect=DISARM;}
+            cost=wand_cost;speed=610;life=wand_life;wait=70;
+        }
+        if spend(p,cost) {
+            let shot=0;
+            if vr_blade_direct(p) {
+                let b=tracked_blade(p);
+                shot=launch(p,effect,speed,dmg,2,life,game_x(b+B_AXIS),game_y(b+B_AXIS),game_z(b+B_AXIS));
+                if shot {
+                    let ex=game_x(p);let ey=eye(p);let ez=game_z(p);
+                    let tx=game_x(b+B_TIP);let ty=game_y(b+B_TIP);let tz=game_z(b+B_TIP);
+                    let clear=scenery_hit(ex,ey,ez,tx-ex,ty-ey,tz-ez);
+                    if clear>1000000 {game_vector(shot+8,tx,ty,tz);}
+                    else {
+                        let back=as_max(0,clear-50000);
+                        game_vector(shot+8,ex+(tx-ex)*back/1000000,ey+(ty-ey)*back/1000000,ez+(tz-ez)*back/1000000);
+                    }
+                }
+            }else {shot=cast(p,effect,speed,dmg,2,life);}
+            if shot {store64(s+WAIT,wait);}
+            else {set_mana(p,mana(p)+cost);}
+        }
     }else if k==BOW {
         if primary && load64(s+AMMO) {store64(p+CHARGE,as_min(60,load64(p+CHARGE)+1));}
         else if load64(p+CHARGE) {

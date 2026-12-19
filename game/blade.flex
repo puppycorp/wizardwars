@@ -120,6 +120,9 @@ fn blade_geometry(k,b) {
     if k==SPEAR {
         store64(b+B_SCALE,1000);
         blade_point(b,b+B_ROOT,1250,0);blade_point(b,b+B_MID,2020,0);blade_point(b,b+B_TIP,2500,0);
+    }else if k==STAFF {
+        store64(b+B_SCALE,1000);
+        blade_point(b,b+B_ROOT,-50,0);blade_point(b,b+B_MID,110,0);blade_point(b,b+B_TIP,220,0);
     }else {
         let scale=470;if k==METHUSELAH {scale=545;}
         store64(b+B_SCALE,scale);

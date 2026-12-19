@@ -127,13 +127,13 @@ fn handle_event(e) {
     }
     let bit=0;
     if !vr_mode && code==25 && (down || kind==GUI_KEY_UP) {
-        if down && !market_open && living(self()) && sword(ability(self())) {guide_begin();}
+        if down && !market_open && living(self()) && (sword(ability(self())) || ability(self())==STAFF) {guide_begin();}
         else {guide_active=0;}
         return 1;
     }
     if guide_active {
         if kind==GUI_MOUSE_MOVE {guide_motion(gui_event_dx(e),gui_event_dy(e));return 1;}
-        if (kind==GUI_MOUSE_DOWN || kind==GUI_MOUSE_UP) && gui_event_button(e)==1 {
+        if sword(ability(self())) && (kind==GUI_MOUSE_DOWN || kind==GUI_MOUSE_UP) && gui_event_button(e)==1 {
             guide_button(kind==GUI_MOUSE_DOWN);return 1;
         }
     }
@@ -148,6 +148,7 @@ fn handle_event(e) {
             return 1;
         }
         if down && code==5 && (rules==MOBA || rules==DUNGEON) {market_open=!market_open;return 1;}
+        if down && !market_open && code==23 && ability(self())==STAFF {choice=13;return 1;}
         if down && code>=30 && code<=39 {
             choice=code-29;
             if market_open {choice=choice+20;}
@@ -311,6 +312,7 @@ fn arguments(argc,argv) {
         if same(arg,"--map") {overview=1;}
         else if same(arg,"--mute") {quiet=1;}
         else if same(arg,"--blade") {start_slot=8;}
+        else if same(arg,"--wand") {start_slot=6;}
         else if same(arg,"--crossbow") {start_slot=9;}
         else if same(arg,"--fps") {first_person=1;}
         else if same(arg,"--vr") {vr_mode=1;first_person=1;}
@@ -320,7 +322,7 @@ fn arguments(argc,argv) {
         else if same(arg,"--once") {single_match=1;}
         else if same(arg,"--help") {
             say("Usage: target/wizardwars [--mode duel|survival|sandbox|royale|escape|campaign|moba|boss|dungeon] [--build ember|tempest|weaver]\n");
-            say("  [--seed N] [--map] [--blade] [--crossbow] [--fps] [--vr | --vr-sbs | --vr-openxr] [--ipd N] [--mute]\n");
+            say("  [--seed N] [--map] [--blade] [--wand] [--crossbow] [--fps] [--vr | --vr-sbs | --vr-openxr] [--ipd N] [--mute]\n");
             say("  [--capture PNG [--ticks N | --menu]] [--host IP | --join IP | --server IP] [--port N]\n");
             say("  --players N   Total humans including the host. Duel 2, Nexus 2-10, others 2-8.\n");
             say("  --name NAME   Optional wizard name, 1-8 letters A-Z or digits.\n");

@@ -122,7 +122,7 @@ fn track_sword(p,rp,rb,mode,yaw) {
     let id=seat(p);
     if !player_present(id) {return 0;}
     let state=hand_state(id);let k=ability(p);
-    if !mode || !living(p) || stunned(p) || tumbling(p) || !(sword(k) || k==SPEAR) {
+    if !mode || !living(p) || stunned(p) || tumbling(p) || !(sword(k) || k==SPEAR || k==STAFF) {
         stop_tracking(p);return 0;
     }
     let hx=game_x(rp);let hy=game_y(rp);let hz=game_z(rp);
@@ -130,7 +130,7 @@ fn track_sword(p,rp,rb,mode,yaw) {
     let ux=game_x(rb+48);let uy=game_y(rb+48);let uz=game_z(rb+48);
     if !(fx || fy || fz) || !(ux || uy || uz) {stop_tracking(p);return 0;}
     let length=1540;
-    if k==METHUSELAH {length=1791;}else if k==SPEAR {length=2500;}
+    if k==METHUSELAH {length=1791;}else if k==SPEAR {length=2500;}else if k==STAFF {length=220;}
     let tx=hx+fx*length/1000000;let ty=hy+fy*length/1000000;let tz=hz+fz*length/1000000;
     let wrist=state+T_HAND;let tip=state+T_TIP;
     let dhx=hx-game_x(wrist);let dhy=hy-game_y(wrist);let dhz=hz-game_z(wrist);
@@ -155,6 +155,14 @@ fn track_sword(p,rp,rb,mode,yaw) {
     let along_h=(dhx*fx+dhy*fy+dhz*fz)/1000000;
     if !first && mode!=HAND_MOUSE && sword(k) && along_h<= -20 {pull_blade(p,b+B_AXIS);}
     countdown(state+T_COOL);
+    if k==STAFF {
+        if !first && !load64(p+WAND_FLICK_CD) && speed>=32 {
+            let power=1;if speed>=40 {power=2;}
+            store64(p+WAND_FLICK,9);store64(p+WAND_FLICK_CD,22);
+            store64(p+WAND_FLICK_POWER,power);store64(p+CAST,8);
+        }
+        return 0;
+    }
     if mode==HAND_MOUSE {
         if !first && !load64(state+T_COOL) && sword(k) && speed>=52 {
             store64(state+T_COOL,10);return FIRE;

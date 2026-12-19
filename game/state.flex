@@ -74,7 +74,6 @@ global KATANA=11;
 global REPLAY=12;
 global ARC=13;
 global METHUSELAH=14;
-global GRAV_GUN=15;
 global SPEAR=16;
 global BOW=17;
 global BOMB=18;
@@ -85,6 +84,8 @@ global HELM=22;
 global POTION=23;
 global BUILD_TOOL=26;
 global CROSSBOW=27;
+global WAND_BOLT=28;
+global LEVITATE=29;
 global WOOD=1;
 global ROCK=2;
 global ICE=3;
@@ -148,6 +149,9 @@ global MESSAGE=424;
 global SHIELD_PAID=432;
 global BOTTLES=440;
 global CLASS=448;
+global LEVITATING=456;
+global LEV_OWNER=464;
+global LEV_TARGET=472;
 global CAST=480;
 global BOX=488;
 global BAG=544;
@@ -164,7 +168,12 @@ global winner=0;
 global capture_ticks=0;
 global AI_TARGET=1024;
 global CUT_RECOVERY=1032;
+global WAND_FLICK=1040;
+global WAND_FLICK_CD=1048;
+global WAND_FLICK_POWER=1056;
 global BLOCK_TYPE=1064;
+global LEV_DIST=1072;
+global FLUNG=1080;
 global SEA_TIME=1112;
 global SEA_X=1120;
 global SEA_Y=1128;
@@ -277,7 +286,6 @@ fn name_of(k) {
     if k==REPLAY {return "Replay";}
     if k==ARC {return "Arc";}
     if k==METHUSELAH {return "Methuselah";}
-    if k==GRAV_GUN {return "Gravity gun";}
     if k==SPEAR {return "Spear";}
     if k==BOW {return "Bow";}
     if k==CROSSBOW {return "Crossbow";}

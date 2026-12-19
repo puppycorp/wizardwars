@@ -166,7 +166,7 @@ fn rune(x,y,k,c) {
         triangle(x-6,y+1,x+1,y+8,x-9,y+1,c);
         if k==STAFF {gem(x+6,y-7,7,8,c);gem(x+6,y-7,3,4,ivory);}
         else {triangle(x-6,y+3,x+12,y-13,x+5,y-2,c);}
-    }else if k==PULSE || k==ARC || k==REPLAY || k==GRAV_GUN {
+    }else if k==PULSE || k==ARC || k==REPLAY {
         rect(x-12,y-6,17,9,c);rect(x+5,y-5,9,4,c);
         triangle(x-12,y+11,x-9,y+2,x-3,y+2,c);
         rect(x,y+1,4,6,c);rect(x-9,y-9,7,3,c);
@@ -224,9 +224,9 @@ fn hint(k) {
     if k==FLIGHT {return "Fly  /  Descend";}
     if k==FROST {return "Freeze  /  Melt";}
     if k==VEIL {return "Hold to vanish";}
-    if k==GRAVITY || k==GRAV_GUN {return "Grab  /  Throw  /  Lift";}
+    if k==GRAVITY {return "Grab  /  Throw  /  Lift";}
     if k==LASSO {return "Reel  /  Slack  /  Bind";}
-    if k==STAFF {return "Stun  /  Block  /  Disarm";}
+    if k==STAFF {if vr_mode {return "Bolt / Flick / Levitate / Stun";} return "Bolt / Flick / Stun / Disarm / Levitate";}
     if k==KATANA {if vr_mode {return "Swing  /  Thrust  /  Chop  /  Parry";} return "Slash  /  Block  /  Heavy  /  Thrust";}
     if k==PULSE {return "Rapid fire  /  Grenade";}
     if k==REPLAY {return "Mark  /  Replay";}
@@ -257,8 +257,8 @@ fn skill_help(p) {
             label(right+3,y+10,digits(capacity(k),1),13,0,0,muted);
         }
     }else if k==STAFF {
-        let tint=cyan;if mana(p)<wand_cost {tint=red;}
-        right=label(right+14,y+10,digits(wand_cost/100,1),14,0,0,tint);
+        let tint=cyan;if mana(p)<wand_bolt_cost {tint=red;}
+        right=label(right+14,y+10,"4.5",14,0,0,tint);
         label(right+6,y+10,"MANA",11,0,1,tint);
     }else if k==CAST_FLAME && actor_fire_ticks(seat(p)) {
         let cost=fire_cost(actor_fire_ticks(seat(p)));
@@ -275,18 +275,28 @@ fn skill_help(p) {
     let action=hint(k);
     if k==CAST_FLAME && actor_fire_ticks(seat(p)) {action="Release to cast  /  Q cancels";}
     if guide_active {
-        action="Move to aim  /  Drag LMB to cut";
-        if guide_down {action="Release LMB to reset the edge";}
+        if ability(p)==STAFF {
+            action="Move to aim  /  LMB bolt  /  Flick to reflect";
+        }else {
+            action="Move to aim  /  Drag LMB to cut";
+            if guide_down {action="Release LMB to reset the edge";}
+        }
     }
     label(27,y+37,action,13,0,0,ivory);
     let binding="LMB   /   RMB";
-    if k==LASSO || k==GRAVITY || k==GRAV_GUN || k==KATANA || k==STAFF || k==BUILD_TOOL {
+    if k==LASSO || k==GRAVITY || k==KATANA || k==BUILD_TOOL {
         binding="LMB   /   RMB   /   MMB";
     }
     if k==BLINK || k==VEIL || k==ARC || k==BOMB || k==SPEAR || k==BOW {binding="LMB";}
-    if sword(k) && !vr_mode {
+    if (sword(k) || k==STAFF) && !vr_mode {
         binding="LMB / RMB / MMB / R    Hold V to aim";
-        if guide_active {binding="Release V to return to combos";}
+        if k==STAFF {binding="LMB / RMB / MMB / R / T    Hold V";}
+        if guide_active {
+            if k==STAFF {binding="Release V to return to view aim";}
+            else {binding="Release V to return to combos";}
+        }
+    }else if k==STAFF && vr_mode {
+        binding="Trig / Flick / R-Stick U-D";
     }
     label(27,y+60,binding,11,0,1,muted);
     gradient(sw/2+350,y-18,sw/2-350,100,0x86100e1d,0xd90d0b1c);
@@ -540,6 +550,9 @@ fn actor_bars(p,priority) {
             if tumbling(q) {
                 center(x,y-8,"STUN",11,0,1,0xffe6cfff);
                 rect(x-w/2,y+5,w*tumbling(q)/wand_duration(),3,0xffbc87ff);
+            }else if load64(q+LEVITATING) {
+                center(x,y-8,"LEVITATE",11,0,1,0xff7affc8);
+                rect(x-w/2,y+5,w*load64(q+LEVITATING)/levitate_duration,3,0xff48f2a8);
             }else if stunned(q) {center(x,y-8,"STUN",11,0,1,gold);}
             else if humans>1 && player_present(i) && !far {
                 let name="";
@@ -800,6 +813,8 @@ fn controls() {
     }else {
         if sword(ability(self())) && !vr_mode {
             center(x,y+128,"Hold V to aim the edge. Drag LMB through the arm. Release LMB to reposition.",15,0,0,gold);
+        }else if ability(self())==STAFF {
+            center(x,y+128,"LMB bolt, RMB flick block/reflect, MMB stun, R disarm, T levitate. Hold V to aim wand.",15,0,0,gold);
         }else {
             center(x,y+128,"Parry with Q. The gold centre returns along your aim. Blue wings deflect for less mana.",15,0,0,gold);
         }

@@ -561,7 +561,7 @@ fn dungeon_gear_for(floor,idx) {
     if r==3 {return BOMB;}
     if r==4 {return BOW;}
     if r==5 {return SPEAR;}
-    return GRAV_GUN;
+    return CROSSBOW;
 }
 fn dungeon_place_loot(floor) {
     bytes_fill(loot,0,loot_max*80);bytes_fill(loot_bodies,0,loot_max*chunk_size);

@@ -102,8 +102,36 @@ fn restart(value) {
 fn host_begin(id) {
     let p=actor(id);
     if load64(p+CUT_RECOVERY) && (stunned(p)<=1 || tumbling(p)) {store64(p+CUT_RECOVERY,0);}
+    if tumbling(p) {
+        if load64(p+LEV_OWNER) {
+            let cid=actor_resolve(load64(p+LEV_OWNER));
+            if cid>=0 && load64(actor(cid)+LEV_TARGET)==actor_address(seat(p)) {
+                store64(actor(cid)+LEV_TARGET,0);
+            }
+            store64(p+LEV_OWNER,0);
+        }
+        store64(p+LEVITATING,0);store64(p+LEV_DIST,0);store64(p+FLUNG,0);
+    }else {
+        countdown(p+LEVITATING);
+        if !load64(p+LEVITATING) && load64(p+LEV_OWNER) {
+            let cid=actor_resolve(load64(p+LEV_OWNER));
+            if cid>=0 && load64(actor(cid)+LEV_TARGET)==actor_address(seat(p)) {
+                store64(actor(cid)+LEV_TARGET,0);
+            }
+            store64(p+LEV_OWNER,0);store64(p+LEV_DIST,0);store64(p+FLUNG,90);
+        }
+    }
+    if load64(p+LEV_TARGET) {
+        let tid=actor_resolve(load64(p+LEV_TARGET));
+        if tid<0 || !living(actor(tid)) || !load64(actor(tid)+LEVITATING) ||
+            load64(actor(tid)+LEV_OWNER)!=actor_address(seat(p)) {
+            store64(p+LEV_TARGET,0);
+        }
+    }
     countdown(p+SEA_TIME);countdown(p+HIT);countdown(p+HURT);countdown(p+CAST);
-    countdown(p+DASH_CD);countdown(p+TOAST);
+    countdown(p+WAND_FLICK);countdown(p+WAND_FLICK_CD);
+    if !load64(p+WAND_FLICK) {store64(p+WAND_FLICK_POWER,0);}
+    countdown(p+DASH_CD);countdown(p+TOAST);countdown(p+FLUNG);
     countdown(p+SHIELD_FLASH);
     countdown(p+MANA_BOOST);
     if tick%6==0 {countdown(p+ARC_HEAT);}
@@ -141,10 +169,13 @@ fn host_action(id,held,pressed,n) {
     if stunned(p) {
         release_grab(p);
         cancel_blade(p);store64(p+CHARGE,0);
+        store64(p+WAND_FLICK,0);store64(p+WAND_FLICK_POWER,0);
     }
     if (rules==MOBA || rules==DUNGEON) && n>=21 {market(p,n-20);n=0;}
+    let spell_btn=0;
     if n==11 {wheel(p,-1);}
     else if n==12 {wheel(p,1);}
+    else if n==13 {spell_btn=1;}
     else if n {equip(p,n);}
     inventory_tick(p,held,pressed);
     guard_input(p,held,pressed);
@@ -152,7 +183,7 @@ fn host_action(id,held,pressed,n) {
     move_player(p,held,pressed);
     if vr_blade_direct(p) {move_grip(p,game_x(p)-x,eye(p)-y,game_z(p)-z);}
     if ability(p)==BUILD_TOOL && rules==SANDBOX {construct(p,pressed);}
-    else {weapon(p,held,pressed);}
+    else {weapon(p,held,pressed,spell_btn);}
     store64(p+HELD,held);
 }
 fn steer(p,held,dx,dy) {
@@ -279,7 +310,7 @@ fn step_pair() {
             let c=command(i);let held=load64(c);let pressed=load64(c+8);
             if humans>1 || load64(hand_command(i)) || load64(hand_state(i)+T_MODE)==HAND_MOUSE {
                 let keys=hand_keys(i);let p=actor(i);
-                if vr_blade_direct(p) {
+                if vr_blade_direct(p) && ability(p)!=STAFF {
                     // Reconstruct sword gestures from the accepted poses on
                     // every peer. Buttons cannot substitute a second swing.
                     let mask=(FIRE|THIRD|RELOAD)^ -1;

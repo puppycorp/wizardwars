@@ -20,11 +20,11 @@ fn actor_checks() {
     check(!actor_on_damage(b,a,20,tick) && health(q)==66,"actor immunity");
     actor_begin(1,0);
     check(actor_on_damage(b,a,1,tick) && health(q)==65,"immunity expires on the next turn");
-    check(actor_valid_input(1048575,1048575,-360000,180000,12) &&
+    check(actor_valid_input(1048575,1048575,-360000,180000,13) &&
         !actor_valid_input(1048576,0,0,0,1) && !actor_valid_input(0,-1,0,0,0) &&
         !actor_valid_input(0,0,360001,0,0) && !actor_valid_input(0,0,0,-180001,0),
         "command bounds");
-    check(!actor_send_input(a,0,0,0,0,21) && !actor_send_input(a,0,0,0,0,13),"no invalid slots");
+    check(!actor_send_input(a,0,0,0,0,21) && !actor_send_input(a,0,0,0,0,14),"no invalid slots");
     check(actor_send_input(a,0,0,11700,-6300,2) && !actor_send_input(a,FIRE,FIRE,0,0,1),
         "one command in each mailbox");
     check(ability(p)==CAST_FLAME && !load64(p+YAW) && !load64(bolt(0)),"mail delivery is deferred");

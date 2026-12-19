@@ -56,6 +56,7 @@ global vr_prev_pitch=0;
 global vr_has_head=0;
 global vr_held=0;
 global vr_prev_btns=0;
+global vr_prev_stick_r=0;
 global vr_playspace_yaw=0;
 global vr_hand_mode_l=0;
 global vr_hand_mode_r=0;
@@ -183,6 +184,22 @@ fn project(x,y,z,w,h) {
 }
 fn aim_point(p) {
     if guide_active && p==self() && display_hand(p) {
+        if ability(p)==STAFF {
+            let b=drawn_blade(p);
+            let x=game_x(b+B_TIP);let y=game_y(b+B_TIP);let z=game_z(b+B_TIP);
+            let dx=game_x(b+B_AXIS)*90/1000;let dy=game_y(b+B_AXIS)*90/1000;let dz=game_z(b+B_AXIS)*90/1000;
+            let t=scenery_hit(x,y,z,dx,dy,dz);
+            let i=0;
+            while i<max_fighters {
+                let q=actor(i);
+                if living(q) && hostile(p,q) && !load64(q+HIDDEN) {
+                    t=as_min(t,contact(x,y,z,dx,dy,dz,q+BOX));
+                }
+                i=i+1;
+            }
+            cursor_x=x+dx*t/1000000;cursor_y=y+dy*t/1000000;cursor_z=z+dz*t/1000000;
+            return 1;
+        }
         // Mark the bevel at the working distance, including blade curvature.
         // The view direction stays fixed while the player draws the stroke.
         blade_point(drawn_blade(p),blade_pt,2255,89);
@@ -395,7 +412,7 @@ fn draw_actors(pass) {
                     }
                     draw_model(pass,blade,0,k,bx,by,bz,0,1000000,0,0,0,0,0);
                 }
-                if k==REPLAY || k==ARC || k==PULSE || k==GRAV_GUN {handle=rifle;}
+                if k==REPLAY || k==ARC || k==PULSE {handle=rifle;}
                 // The detailed held prop is narrower than one shadow texel.
                 if handle && !pass {
                     let g=grips+i*24;
@@ -502,7 +519,12 @@ fn scene_lights() {
             if k==CAST_FLAME || k==BOMB {power=3470+load64(b+FIRE_POWER)*29;}
             if k==FLAME_JET {power=1540;}
             if k==STAFF {wand_light(load64(b+8),load64(b+16),load64(b+24),2210);}
-            else if k!=PULSE && k!=BOW && k!=CROSSBOW {emit_light(load64(b+8),load64(b+16),load64(b+24),power);}
+            else if k==WAND_BOLT {emit_color(load64(b+8),load64(b+16),load64(b+24),2100,48,74,100);}
+            else if k==LEVITATE {emit_color(load64(b+8),load64(b+16),load64(b+24),2150,35,100,68);}
+            else if k==PULSE {emit_color(load64(b+8),load64(b+16),load64(b+24),2350,100,24,28);}
+            else if k==ARC {emit_color(load64(b+8),load64(b+16),load64(b+24),2100,32,96,100);}
+            else if k==REPLAY {emit_color(load64(b+8),load64(b+16),load64(b+24),2100,52,74,100);}
+            else if k!=BOW && k!=CROSSBOW {emit_light(load64(b+8),load64(b+16),load64(b+24),power);}
         }
         i=i+1;
     }
@@ -521,7 +543,9 @@ fn scene_lights() {
     while i<max_fighters && emitters<6 {
         let p=actor(i);
         if living(p) && !load64(p+HIDDEN) {
-            if tumbling(p) {
+            if load64(p+LEVITATING)>0 {
+                emit_color(game_x(p),game_y(p)+600,game_z(p),1650,35,100,68);
+            }else if tumbling(p) {
                 let v=game_ragdoll_chest(sampled_rag(p));
                 wand_light(game_x(v),game_y(v)+212,game_z(v),620+42*tumbling(p));
             }else if guarding(p) || parrying(p) {
@@ -677,7 +701,7 @@ fn vr_bow_reset() {
     vr_sword_mode=0;vr_sword_has_prev=0;
 }
 fn vr_clear_hands() {
-    vr_hand_mode_l=0;vr_hand_mode_r=0;vr_prev_gest=0;vr_bow_reset();
+    vr_hand_mode_l=0;vr_hand_mode_r=0;vr_prev_gest=0;vr_prev_stick_r=0;vr_bow_reset();
 }
 fn holster_reset() {
     if !holster_slots {holster_slots=alloc(24);}
@@ -715,7 +739,7 @@ fn holster_default(p,zone) {
     let n=1;
     while n<=max_slots {
         let k=load64(bag(p,n));
-        if k==PULSE || k==REPLAY || k==ARC || k==GRAV_GUN {return n;}
+        if k==PULSE || k==REPLAY || k==ARC {return n;}
         n=n+1;
     }
     n=1;
@@ -889,12 +913,15 @@ fn vr_hand_gesture_bits() {
         if fl&VR_GESTURE_GRAB {bits=bits|BLOCK;}
         if fl&VR_GESTURE_PINCH_MIDDLE {bits=bits|JUMP;}
         if fl&VR_GESTURE_PINCH_RING {bits=bits|DASH;}
+        if observed && ability(observed)==STAFF && (fl&VR_GESTURE_PINCH_LITTLE) {bits=bits|THIRD;}
     }
     if vr_hand_mode_r==2 {
         let fr=load64(vr_hand_gest+32);
         if fr&VR_GESTURE_PINCH_INDEX {bits=bits|FIRE;}
         if (fr&VR_GESTURE_PINCH_MIDDLE) && !(vr_prev_gest&VR_GESTURE_PINCH_MIDDLE) {choice=11;}
         if fr&VR_GESTURE_PINCH_RING {bits=bits|ELIXIR;}
+        if observed && ability(observed)==STAFF && (fr&VR_GESTURE_PINCH_LITTLE) &&
+           !(vr_prev_gest&VR_GESTURE_PINCH_LITTLE) {choice=13;}
         if (fr&VR_GESTURE_GRAB) && !(fr&VR_GESTURE_PINCH_INDEX) {
             if vr_can_pull(observed) {bits=bits|PICK;}
             else {bits=bits|SPRINT;}
@@ -1005,7 +1032,7 @@ fn vr_sword_pose(p,next_vr,rp,rb) {
 // do not dilute a swing, and a catch-up frame cannot repeat a single jump.
 fn vr_blade_frame(count,phase) {
     let p=self();let k=ability(p);
-    if !vr_hand_mode_r || !living(p) || stunned(p) || tumbling(p) || !(sword(k) || k==SPEAR) ||
+    if !vr_hand_mode_r || !living(p) || stunned(p) || tumbling(p) || !(sword(k) || k==SPEAR || k==STAFF) ||
        !valid_hand_pose(vr_hand_pos+24,vr_hand_basis+72) {
         if humans==1 {stop_tracking(p);}
         vr_sword_mode=0;vr_sword_has_prev=0;return 0;
@@ -1097,7 +1124,7 @@ fn vr_init() {
 fn vr_close() {
     if vr_session {render_vr_close(vr_session);vr_session=0;}
     vr_clear_hands();holster_reset();vr_bow_reset();
-    vr_has_head=0;vr_held=0;vr_prev_btns=0;vr_playspace_yaw=0;
+    vr_has_head=0;vr_held=0;vr_prev_btns=0;vr_prev_stick_r=0;vr_playspace_yaw=0;
 }
 fn vr_poll_input() {
     if !vr_session || render_vr_backend(vr_session)!=VR_OPENXR || overview {return 0;}
@@ -1105,7 +1132,7 @@ fn vr_poll_input() {
     if !render_vr_should_render(vr_session) {
         // The SDK keeps the previous locations when the runtime suspends
         // rendering. Reacquire from rest when the headset wakes up.
-        vr_clear_hands();vr_held=0;vr_prev_btns=0;game_input_sample(input,held);
+        vr_clear_hands();vr_held=0;vr_prev_btns=0;vr_prev_stick_r=0;game_input_sample(input,held);
         return 0;
     }
     let next_vr=0;let ctrl_grab_l=0;let ctrl_grab_r=0;let ctrl_trig_l=0;let ctrl_trig_r=0;
@@ -1120,8 +1147,15 @@ fn vr_poll_input() {
         if btns&2 {next_vr=next_vr|DASH;}
     }
     if render_vr_hand_input(vr_session,1,vr_hand_in) && load64(vr_hand_in) {
-        let sx=load64(vr_hand_in+24);
+        let sx=load64(vr_hand_in+24);let sy=load64(vr_hand_in+32);
         if sx>300 || sx< -300 {vr_playspace_yaw=(vr_playspace_yaw+sx*4+360000)%360000;}
+        let sdir=0;
+        if sy>500 {sdir=1;}else if sy< -500 {sdir=2;}
+        if observed && ability(observed)==STAFF {
+            if (sdir&1) && !(vr_prev_stick_r&1) {choice=13;}
+            if (sdir&2) && !(vr_prev_stick_r&2) {next_vr=next_vr|THIRD;}
+        }
+        vr_prev_stick_r=sdir;
         if load64(vr_hand_in+8)>500 {ctrl_trig_r=1;next_vr=next_vr|FIRE;}
         if load64(vr_hand_in+16)>500 {ctrl_grab_r=1;}
         let btns=load64(vr_hand_in+40);
@@ -1129,7 +1163,7 @@ fn vr_poll_input() {
         if (btns&2) && !(vr_prev_btns&2) {choice=11;}
         vr_prev_btns=btns;
     }else {
-        vr_prev_btns=0;
+        vr_prev_btns=0;vr_prev_stick_r=0;
     }
     let h_idx=0;
     while h_idx<2 {
@@ -1167,8 +1201,10 @@ fn vr_poll_input() {
         (ctrl_trig_l || bare_trig_l) && !(sup&1),(ctrl_grab_l || bare_grab_l) && !(sup&1),
         (ctrl_trig_r || bare_trig_r) && !(sup&2),(ctrl_grab_r || bare_grab_r) && !(sup&2));
     // Both solo and network play derive sword attacks on the fixed clock.
-    let tracked=vr_hand_mode_r && observed && (sword(ability(observed)) || ability(observed)==SPEAR);
-    if tracked {
+    // The wand still uses trigger/pinch for fast shooting while keeping head look free.
+    let tracked_melee=vr_hand_mode_r && observed && (sword(ability(observed)) || ability(observed)==SPEAR);
+    let tracked_wand=vr_hand_mode_r && observed && ability(observed)==STAFF;
+    if tracked_melee {
         next_vr=next_vr&((FIRE|THIRD|RELOAD)^ -1);
     }
     vr_held=next_vr;
@@ -1180,7 +1216,7 @@ fn vr_poll_input() {
         let hp=angle_toward(fy,h);
         mouse_x=mouse_x+angle_delta(hy,load64(observed+YAW));
         mouse_y=mouse_y+(hp-load64(observed+PITCH));
-    }else if !tracked && vr_hand_mode_r>0 && observed && (load64(vr_hand_basis+72) || load64(vr_hand_basis+80) || load64(vr_hand_basis+88)) {
+    }else if !(tracked_melee || tracked_wand) && vr_hand_mode_r>0 && observed && (load64(vr_hand_basis+72) || load64(vr_hand_basis+80) || load64(vr_hand_basis+88)) {
         let fx=load64(vr_hand_basis+72);let fy=load64(vr_hand_basis+80);let fz=load64(vr_hand_basis+88);
         let h=as_max(1,render_root(fx*fx+fz*fz));
         let hy=(vr_playspace_yaw+angle_toward(fx,-fz)+360000)%360000;

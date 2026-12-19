@@ -17,7 +17,8 @@ global guide_edge_y=0;
 global guide_roll=0;
 fn guide_begin() {
     guide_active=1;guide_down=0;guide_ready=0;guide_phase=0;
-    guide_x=900;guide_y= -400;
+    if ability(self())==STAFF {guide_x=260;guide_y= -180;}
+    else {guide_x=900;guide_y= -400;}
     guide_goal_x=guide_x;guide_goal_y=guide_y;
     guide_last_x=guide_x;guide_last_y=guide_y;
     guide_edge_x=0;guide_edge_y=0;guide_roll=0;
@@ -62,7 +63,7 @@ fn guide_frame(count,phase) {
     let span=count*1000000+phase-guide_phase;
     guide_phase=phase;
     let p=self();
-    if !guide_active || !living(p) || stunned(p) || tumbling(p) || !sword(ability(p)) {
+    if !guide_active || !living(p) || stunned(p) || tumbling(p) || !(sword(ability(p)) || ability(p)==STAFF) {
         guide_focus=as_max(0,guide_focus-as_max(0,span));
         guide_active=0;return 0;
     }
@@ -86,6 +87,7 @@ fn guide_frame(count,phase) {
         }
         guide_x=guide_x+dx*280/as_max(280,length);guide_y=guide_y+dy*280/as_max(280,length);
         let reset= !guide_ready || !guide_down || !(guide_edge_x || guide_edge_y) || count==8;
+        if ability(p)==STAFF {reset= !guide_ready || count==8;}
         guide_ready=guide_sample(hand_outbox+hand_ready*hand_bytes,guide_x,guide_y,reset);
         hand_ready=hand_ready+1;
     }

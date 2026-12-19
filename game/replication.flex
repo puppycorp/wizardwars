@@ -5,7 +5,7 @@ import "io.flex";
 // carries the accepted turn for each occupied seat as well as its final pose.
 // Replaying those turns reproduces even transient projectile and fracture
 // state without ever importing the host's pointers or trusting client poses.
-global protocol=0x575A575300000010;
+global protocol=0x575A575300000012;
 global authority=0;
 global replica=0;
 global net_ids=0;
@@ -268,7 +268,7 @@ fn apply_snapshot(p,n,initial,now) {
 // is the starting point for the trail after every server correction.
 fn predict_grip(data) {
     let p=self();let k=ability(p);let v=load64(data);
-    if !v || stunned(p) || tumbling(p) || !(sword(k) || k==SPEAR) || !decode_hand(data,hand_pose) {
+    if !v || stunned(p) || tumbling(p) || !(sword(k) || k==SPEAR || k==STAFF) || !decode_hand(data,hand_pose) {
         store64(local_grip,0);return 0;
     }
     let mode=(v>>55)&3;let yaw=(v>>36)&524287;let b=local_grip+T_BLADE;

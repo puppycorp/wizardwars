@@ -140,7 +140,7 @@ fn emit_actors() {
                     }
                     emit_model(!vm_actor,blade,0,k,bx,by,bz,0,1000000,0,0,0,0,0);
                 }
-                if k==REPLAY || k==ARC || k==PULSE || k==GRAV_GUN {handle=rifle;}
+                if k==REPLAY || k==ARC || k==PULSE {handle=rifle;}
                 if handle {
                     let g=grips+i*24;
                     let rsn=sn;let rcs=cs;
@@ -237,7 +237,7 @@ fn run_game() {
         spawn_in=5000;
         let q=add_mob(0,0,-1600,TROLL);
         while tick<27 {step_world();}
-        game_input_sample(input,FIRE);step_world();game_input_sample(input,0);
+        game_input_sample(input,THIRD);step_world();game_input_sample(input,0);
         while tick<44 {step_world();}
         require(tumbling(q) && game_y(q)>800 && !actor_windup(seat(q)),"Missing ragdoll palette");
     }else if skinned {

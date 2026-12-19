@@ -117,6 +117,67 @@ fn wave_routes() {
     route=first;destination=goal;
 }
 fn chase(p,index) {
+    if load64(p+LEVITATING) {
+        let sp=species(p);let m=45;
+        if sp==TROLL {m=110;}
+        else if sp==ZOMBIE {m=68;}
+        else if sp==SPIDER {m=36;}
+        let cid=actor_resolve(load64(p+LEV_OWNER));let caster=0;
+        if cid>=0 {caster=actor(cid);}
+        let cvx=load64(p+VX);let cvz=load64(p+VZ);
+        let des_vx=0;let des_vz=0;let des_vy=0;let pdist=0;
+        if caster {
+            let ax=load64(caster+AIM_X);let ay=load64(caster+AIM_Y);let az=load64(caster+AIM_Z);
+            if vr_blade_direct(caster) {
+                let b=tracked_blade(caster);
+                ax=game_x(b+B_AXIS);ay=game_y(b+B_AXIS);az=game_z(b+B_AXIS);
+            }
+            let ldist=load64(p+LEV_DIST);if ldist<2400 {ldist=4400;}
+            let tx=as_clamp(game_x(caster)+ax*ldist/1000000,-49000,49000);
+            let tz=as_clamp(game_z(caster)+az*ldist/1000000,-49000,49000);
+            let bob=render__sin((tick*6000+index*47000)%360000)/8000;
+            let ty=as_clamp(eye(caster)+ay*ldist/1000000+800+bob,ground_y(tx,tz)+400,10500);
+            let pdx=tx-game_x(p);let pdy=ty-game_y(p);let pdz=tz-game_z(p);
+            pdist=render_root(dist2(pdx,pdz)+pdy*pdy);
+            let tvx=as_clamp(pdx/8,-320,320);let tvz=as_clamp(pdz/8,-320,320);
+            let tvy=as_clamp(pdy/10,-160,160);
+            des_vx=cvx+as_clamp(tvx-cvx,-60,60);
+            des_vz=cvz+as_clamp(tvz-cvz,-60,60);
+            des_vy=load64(p+40)+as_clamp(tvy-load64(p+40),-50,50);
+        }
+        let upkeep=levitate_cost_for(m,cvx,load64(p+40),cvz,des_vx,des_vy,des_vz,24);
+        if !caster || !living(caster) || stunned(caster) || tumbling(caster) || guarding(caster) || pdist>16500 || !spend(caster,upkeep) {
+            store64(p+LEVITATING,0);store64(p+LEV_OWNER,0);store64(p+LEV_DIST,0);store64(p+FLUNG,90);
+            if caster && load64(caster+LEV_TARGET)==actor_address(seat(p)) {
+                store64(caster+LEV_TARGET,0);
+                if living(caster) && !stunned(caster) && !tumbling(caster) && !guarding(caster) && pdist<=16500 {
+                    notice(caster,"Out of mana");
+                }
+            }
+        }else {
+            store64(caster+CHANNEL,LEVITATE);
+            let ox=game_x(p);let oz=game_z(p);
+            store64(p+40,des_vy+6);
+            walk_world(p,des_vx,des_vz,0,6);bounds(p);
+            let sax=game_x(p)-ox;if game_abs(sax)<game_abs(des_vx)/2 {des_vx=sax;}
+            let saz=game_z(p)-oz;if game_abs(saz)<game_abs(des_vz)/2 {des_vz=saz;}
+            store64(p+VX,des_vx);store64(p+VZ,des_vz);
+            actor_bite(index,0);return 0;
+        }
+    }
+    if load64(p+FLUNG) {
+        let fvx=as_clamp(load64(p+VX),-490,490);let fvz=as_clamp(load64(p+VZ),-490,490);
+        let ox=game_x(p);let oz=game_z(p);
+        walk_world(p,fvx,fvz,0,6);bounds(p);
+        let sax=game_x(p)-ox;if game_abs(sax)<game_abs(fvx)/2 {fvx=sax;}
+        let saz=game_z(p)-oz;if game_abs(saz)<game_abs(fvz)/2 {fvz=saz;}
+        if game_grounded(p) && load64(p+40)<=0 {
+            store64(p+FLUNG,0);store64(p+VX,0);store64(p+VZ,0);
+        }else {
+            store64(p+VX,fvx*98/100);store64(p+VZ,fvz*98/100);
+        }
+        actor_bite(index,0);return 0;
+    }
     if load64(p+DESCENDING) {
         walk_world(p,0,0,0,6);bounds(p);
         if game_grounded(p) {store64(p+DESCENDING,0);}

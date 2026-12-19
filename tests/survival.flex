@@ -120,10 +120,10 @@ fn combat_checks() {
     tap(FIRE,1);steps(8);run_action(FIRE,8,15);
     check(health(q)==100 && !load64(p+KILLS),"cover blocks both attacks");
     restart(25);move_to(q,0,0,5300,180000,0);
-    equip(q,7);tap(THIRD,6);steps(6);
+    equip(q,7);tap(RELOAD,6);steps(6);
     check(ability(q)==CAST_FLAME && !load64(bag(q,7)),"staff disarms the active item");
     restart(25);move_to(q,0,0,5300,180000,0);
-    tap(FIRE,6);steps(7);check(stunned(q)>0,"staff stun");
+    tap(THIRD,6);steps(7);check(stunned(q)>0,"staff stun");
     write_command(command(1),1|FIRE,FIRE,0,0,0);steps(10);
     check(game_z(q)<3300 && game_y(q)>1000 && mana(q)==10000 && !actor_fire_ticks(1),
         "wand launches the target while suppressing actions");
@@ -451,6 +451,11 @@ fn input_checks() {
     store64(e+24,menu_left()+52);event(e,GUI_MOUSE_DOWN,0,1);check(mode==PLAY,"click play");
     event(e,GUI_KEY_DOWN,39,0);event(e,GUI_MOUSE_DOWN,0,2);step_world();
     check(ability(self())==BUILD_TOOL && load64(self()+BLOCK_TYPE)==ROCK,"slot ten and middle mouse");
+    choice=0;event(e,GUI_KEY_DOWN,23,0);
+    check(choice==0,"T key does not trigger levitation outside wand");
+    equip(self(),6);choice=0;event(e,GUI_KEY_DOWN,23,0);
+    check(choice==13,"T key triggers levitation on wand");
+    choice=0;
     event(e,GUI_KEY_DOWN,GUI_KEY_ESCAPE,0);event(e,GUI_KEY_DOWN,GUI_KEY_ESCAPE,0);
     check(!running,"escape to exit");
 }

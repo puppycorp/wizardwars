@@ -6,7 +6,7 @@ fn wand_duel() {
 }
 fn wand_checks() {
     wand_duel();let p=self();let q=actor(1);
-    tap(FIRE,6);
+    tap(THIRD,6);
     check(ability(p)==STAFF && mana(p)==8900 && load64(hand(p)+WAIT)==70 &&
         load64(bolt(0)+KIND)==STAFF && !stunned(q),"wand fires for eleven mana");
     write_command(command(1),FIRE,FIRE,0,0,1);steps(4);
@@ -47,34 +47,34 @@ fn wand_checks() {
     check(!stunned(q) && !tumbling(q) && !ragdoll_live(1) && game_z(q)>z && game_y(q)>100 && ability(q)==ARC &&
         load64(q+BOX+32)==game_y(q)+1800,"normal movement, equipment and hit volume return on time");
 
-    wand_duel();set_mana(p,1050);tap(FIRE,6);
+    wand_duel();set_mana(p,1050);tap(THIRD,6);
     check(!load64(bolt(0)) && !load64(hand(p)+WAIT),"no free wand shot without mana");
-    wand_duel();write_command(command(1),ALT,0,0,0,6);tap(FIRE,6);steps(8);
+    wand_duel();write_command(command(1),ALT,0,0,0,6);tap(THIRD,6);steps(8);
     check(!tumbling(q) && !reflected && health(q)==100 && mana(q)<9500 &&
         game_z(q)==5241 && load64(q+VZ)<0 && game_grounded(q),
         "held wand guard absorbs the stun but yields to the bolt");
-    wand_duel();tap(FIRE,6);steps(4);
+    wand_duel();tap(THIRD,6);steps(4);
     write_command(command(1),ALT,ALT,0,0,6);steps(1);
     check(reflected==1 && bolt_owner(bolt(0))==q && !tumbling(q),"wand parry transfers ownership");
     write_command(command(1),0,0,0,0,0);steps(12);
     check(tumbling(p) && game_z(p)>9900 && load64(p+VZ)>0 && health(p)==85 && health(q)==100,
         "return bolt launches the original caster along the reflected direction");
-    wand_duel();actor_protect(1,30);tap(FIRE,6);steps(12);
+    wand_duel();actor_protect(1,30);tap(THIRD,6);steps(12);
     check(health(q)==100 && game_z(q)==5300 && !stunned(q),"immunity rejects damage and impulse together");
-    wand_duel();set_health(q,10);tap(FIRE,6);steps(5);
+    wand_duel();set_health(q,10);tap(THIRD,6);steps(5);
     check(!living(q) && !tumbling(q) && load64(p+KILLS)==1,"lethal hit preserves normal knockout");
-    wand_duel();tap(THIRD,6);steps(7);
+    wand_duel();tap(RELOAD,6);steps(7);
     check(!tumbling(q) && !stunned(q) && game_z(q)==5300,"disarm never launches");
     stun(q,16);steps(8);
     check(!tumbling(q) && game_z(q)==5300,"ordinary stagger stays on the ground");
-    wand_duel();put_cell(0,1,7,ROCK);put_cell(0,0,7,ROCK);rebuild();tap(FIRE,6);steps(12);
+    wand_duel();put_cell(0,1,7,ROCK);put_cell(0,0,7,ROCK);rebuild();tap(THIRD,6);steps(12);
     check(!tumbling(q) && health(q)==100,"cover stops stun bolts");
 }
 fn ragdoll_checks() {
     wand_duel();let p=self();let q=actor(1);let r=ragdoll(1);
     let i=0;
     while i<4 {put_cell(0,i,3,ROCK);i=i+1;}
-    rebuild();tap(FIRE,6);steps(5);
+    rebuild();tap(THIRD,6);steps(5);
     let closest=5300;i=0;
     while i<wand_duration() {
         step_world();closest=as_min(closest,game_z(q));
@@ -83,15 +83,15 @@ fn ragdoll_checks() {
     }
     check(closest==3820 && game_z(q)>closest && game_grounded(q),"wall contact and rebound");
     wand_duel();game_solid(solids,-2000,2020,-8000,2000,3000,6000);
-    tap(FIRE,6);steps(5);i=0;
+    tap(THIRD,6);steps(5);i=0;
     while i<45 {
         step_world();check(game_y(q)<=220 && game_y(game_ragdoll_head(r))<2020,"low ceiling stops the rise");
         i=i+1;
     }
-    wand_duel();carve_ground(0,0,-300,90);rebuild();tap(FIRE,6);steps(51);
+    wand_duel();carve_ground(0,0,-300,90);rebuild();tap(THIRD,6);steps(51);
     check(game_grounded(q) && game_y(q)<0 && game_y(q)==footing(game_x(q),game_z(q),load64(q+24)),
         "landing follows excavated terrain");
-    wand_duel();write_command(command(1),THIRD,THIRD,0,0,8);tap(FIRE,6);steps(5);
+    wand_duel();write_command(command(1),THIRD,THIRD,0,0,8);tap(THIRD,6);steps(5);
     check(tumbling(q) && !actor_frame(1) && !actor_form(1) && !actor_combo(1),"knockdown breaks a sword windup");
     write_command(command(1),0,0,0,0,0);steps(13);
     let head_z=game_z(game_ragdoll_head(r));let x=game_x(q);let address=actor_address(1);
@@ -110,7 +110,7 @@ fn ragdoll_checks() {
         "knockdown releases the tether, held object and bow");
     set_health(q,0);
     check(!ragdoll_live(1) && !ragdoll_step(1,0) && !tumbling(q),"knockout releases the falling body");
-    let m=training_orc();steps(orc_impact_tick(1)-8);tap(FIRE,6);steps(1);
+    let m=training_orc();steps(orc_impact_tick(1)-8);tap(THIRD,6);steps(1);
     let body=ragdoll(seat(m));
     check(tumbling(m)==wand_duration() && game_y(game_ragdoll_hand(body,1))>game_y(game_ragdoll_head(body)) &&
         game_y(game_ragdoll_hand(body,-1))>game_y(game_ragdoll_head(body)),"ragdoll inherits both raised fists");
@@ -121,7 +121,7 @@ fn ragdoll_checks() {
     check(game_grounded(m) && game_z(m)> -6300 && game_z(m)< -4500,"heavy orc has a shorter throw");
     let z=game_z(m);steps(5);check(game_z(m)>z,"orc resumes pursuit");
     setup(SURVIVAL,0);spawn_in=5000;m=add_mob(0,0,-2900,SPIDER);set_angles(p,0,-23500);
-    tap(FIRE,6);steps(10);
+    tap(THIRD,6);steps(10);
     check(tumbling(m) && game_y(m)>300 && game_z(m)< -3700,"low aimed wand hit launches a spider");
     setup(MOBA,0);let fort=tower(2);let hp=health(fort);
     let b=cast(p,STAFF,610,15,2,wand_life);

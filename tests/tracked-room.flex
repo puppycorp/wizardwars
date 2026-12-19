@@ -42,8 +42,104 @@ fn room_stroke(id,flat,reset) {
     require(health(q)==hp && load64(q+SEVERED)==sev && vr_blade_direct(actor(id)) &&
         !vr_blade_direct(actor(1-id)),"Client reproduced the exact cut on the correct arm");
 }
+fn queue_wand_pose(x,y,z,reset) {
+    game_vector(hand_pose,x,y,z);game_vector(hand_pose+24,0,0,-1000000);
+    game_vector(hand_pose+72,1000000,0,0);
+    require(encode_hand(hand_outbox,hand_pose,hand_pose+24,1,0,reset),"Encoding wand wrist");
+    hand_sent=0;hand_ready=1;
+}
+fn room_place(p,x,y,z,yaw) {
+    game_place(p,x,y,z);game_walk(p,solids,0,0,0,6);bounds(p);set_angles(p,yaw,0);
+}
+fn room_wand_setup() {
+    room_place(actor(0),0,0,-4000,180000);equip(actor(0),6);
+    room_place(actor(1),0,0,0,0);equip(actor(1),6);
+}
+fn room_wand_duel() {
+    // Guest VR wand shoots WAND_BOLT from tip; host and guest agree on hit.
+    baseline(DUEL,2,1);room_wand_setup();
+    let turns=alloc(6*264);let t=0;
+    while t<6 {
+        queue_wand_pose(0,-160,-400,!t);
+        let fire=0;if t==1 {fire=FIRE;}
+        write_command(decoded,fire,fire,0,0,6);
+        require(queue_control(decoded) && game_client_sent(replica) && control_bytes==72 &&
+            accept_control(1,control,control_bytes),"Tracked guest wand shot");
+        authority_turn(3,0);
+        let n=snapshot_for(1,publish_turn());
+        require(n==224,"Only the tracked wand player adds a hand sample");
+        bytes_copy(turns+t*264,frame_buffer,n);
+        t=t+1;
+    }
+    let hp=health(actor(0));
+    require(hp==85 && health(actor(1))==100,"Networked VR wand shot deals 15 damage");
+    restart(183);room_wand_setup();t=0;
+    while t<6 {
+        require(apply_snapshot(turns+t*264,224,0,17*t),"Client disagreed on wand shot turn");
+        t=t+1;
+    }
+    require(health(actor(0))==hp && vr_blade_direct(actor(1)) && !vr_blade_direct(actor(0)),
+        "Client reproduced networked VR wand shot");
+
+    // Guest VR timed wand flick reflects host's WAND_BOLT back at host.
+    baseline(DUEL,2,1);room_wand_setup();
+    t=0;
+    while t<5 {
+        let wx=0;if t>=2 {wx=50;}
+        queue_wand_pose(wx,-160,-400,!t);
+        write_command(decoded,0,0,0,0,6);
+        require(queue_control(decoded) && game_client_sent(replica) && control_bytes==72 &&
+            accept_control(1,control,control_bytes),"Tracked guest wand flick");
+        let hfire=0;if !t {hfire=FIRE;}
+        game_input_sample(input,hfire);choice=6*(!t);
+        authority_turn(3,0);
+        let n=snapshot_for(1,publish_turn());
+        require(n==224,"Tracked wand flick snapshot size");
+        bytes_copy(turns+t*264,frame_buffer,n);
+        t=t+1;
+    }
+    game_input_sample(input,0);choice=0;
+    require(reflected==1 && load64(bolt(0)+BOUNCES)==1 && bolt_owner(bolt(0))==actor(1) &&
+        health(actor(1))==100,"Networked VR wand flick reflects host bolt");
+    restart(183);room_wand_setup();t=0;
+    while t<5 {
+        require(apply_snapshot(turns+t*264,224,0,17*t),"Client disagreed on wand flick turn");
+        t=t+1;
+    }
+    require(reflected==1 && load64(bolt(0)+BOUNCES)==1 && bolt_owner(bolt(0))==actor(1) &&
+        health(actor(1))==100,"Client reproduced networked VR wand flick reflection");
+
+    // Guest casts Levitation (choice=13) over network; authority and replica agree on hover height.
+    baseline(DUEL,2,1);room_wand_setup();
+    let lturns=alloc(52*264);let lsz=alloc(52*8);t=0;
+    while t<50 {
+        if t<2 {
+            queue_wand_pose(0,-160,-400,!t);
+            let lslot=0;if t==1 {lslot=13;}
+            write_command(decoded,0,0,0,0,lslot);
+            require(queue_control(decoded) && game_client_sent(replica) && control_bytes==72 &&
+                accept_control(1,control,control_bytes),"Tracked guest levitation");
+        }
+        authority_turn(3,0);
+        let n=snapshot_for(1,publish_turn());
+        require(n==200 || n==224,"Tracked levitation snapshot size");
+        store64(lsz+t*8,n);
+        bytes_copy(lturns+t*264,frame_buffer,n);
+        t=t+1;
+    }
+    require(load64(actor(0)+LEVITATING)>0 && game_y(actor(0))>1500,
+        "Networked guest levitation lifts host wizard");
+    restart(183);room_wand_setup();t=0;
+    while t<50 {
+        require(apply_snapshot(lturns+t*264,load64(lsz+t*8),0,17*t),"Client disagreed on levitation turn");
+        t=t+1;
+    }
+    require(load64(actor(0)+LEVITATING)>0 && game_y(actor(0))>1500,
+        "Client reproduced networked guest levitation");
+}
 fn tracked_room_checks() {
     room_stroke(1,0,0);room_stroke(0,0,0);room_stroke(1,1,0);room_stroke(1,0,6);
+    room_wand_duel();
     // Queue the complete local sweep before any command is acknowledged.
     // The guest can see the edge immediately while jumping forward. Only
     // the host may resolve the crossing or credit damage.

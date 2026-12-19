@@ -221,7 +221,7 @@ fn crossbow_model(p,x,y,z,charge,crank_deg) {
 }
 fn handheld(p,k,x,y,z,cast_amt) {
     if k==STAFF {return cast_wand(p,x,y,z);}
-    if k==KATANA || k==METHUSELAH || k==PULSE || k==ARC || k==REPLAY || k==GRAV_GUN {return 0;}
+    if k==KATANA || k==METHUSELAH || k==PULSE || k==ARC || k==REPLAY {return 0;}
     if k==SPEAR {
         if p==observed && vr_hand_mode_r>0 {
             rod(x,y,z+620,x,y,z-1650,24,24,7,leather);
@@ -413,14 +413,19 @@ fn arms(p,walk,cast_amt) {
         if s<0 {hand_y=elbow-243;hand_z=reach-68;hand_x= -343;}
         if s>0 {
             hand_y=shoulder_y-271+cast_amt/4;hand_z= -273-cast_amt/3;
-            if k==PULSE || k==REPLAY || k==GRAV_GUN || k==ARC {
+            if k==PULSE || k==REPLAY || k==ARC {
                 hand_x=265;hand_y=shoulder_y-88;hand_z= -354;
             }
             if k==STAFF {
-                let t=wand_flick(p);let wrist=wand_ray(p,602,185,158);
-                hand_x=blend_thousand(379,game_x(wrist),t);
-                hand_y=blend_thousand(shoulder_y-246,game_y(wrist),t);
-                hand_z=blend_thousand(-334,game_z(wrist),t);
+                if display_hand(p) {
+                    let g=grip_local(local_points,drawn_blade(p));
+                    hand_x=game_x(g);hand_y=game_y(g);hand_z=game_z(g);
+                }else {
+                    let t=wand_flick(p);let wrist=wand_ray(p,602,185,158);
+                    hand_x=blend_thousand(379,game_x(wrist),t);
+                    hand_y=blend_thousand(shoulder_y-246,game_y(wrist),t);
+                    hand_z=blend_thousand(-334,game_z(wrist),t);
+                }
             }
             if k==BOW {
                 hand_x=blend_thousand(294,411,raised);
@@ -477,7 +482,7 @@ fn arms(p,walk,cast_amt) {
             hand_z= -473-t;
         }else if guarding(p) || parrying(p) || cast_amt {
             hand_x= -334;hand_y=shoulder_y+26;hand_z= -592+ward_flex(p)*143/1000;
-        }else if k==PULSE || k==REPLAY || k==GRAV_GUN || k==ARC {
+        }else if k==PULSE || k==REPLAY || k==ARC {
             hand_x=113;hand_y=shoulder_y-136;hand_z= -652;
         }
         let ex=s*342;let ez=(hand_z+119)/2;
@@ -517,6 +522,10 @@ fn legs(p,walk,bend) {
         let stride=walk*s;let lift=as_max(0,render__cos(load64(p+WALK))*s/6400);
         if !walk {lift=0;}
         if !game_grounded(p) {lift=125+s*65;stride=s*153;}
+        if load64(p+LEVITATING)>0 {
+            lift=160+render__sin((clock_fx*9000+s*90000)%360000)/16000;
+            stride=render__cos((clock_fx*7500+s*90000)%360000)/9000;
+        }
         if s>0 {stride=stride-lead_step;lift=lift+boot_lift;}
         else {stride=stride+lead_step/4;}
         let hip=899-bend;let knee=461-bend/2+lift/2;
@@ -602,7 +611,7 @@ fn draw_stowed_gear(p,k,s) {
     }else if k==SPEAR {
         rod(0,-540*s/1000,0,0,260*s/1000,0,20*s/1000,20*s/1000,6,leather);
         jewel(0,340*s/1000,0,42*s/1000,120*s/1000,light_trim);
-    }else if k==PULSE || k==REPLAY || k==ARC || k==GRAV_GUN {
+    }else if k==PULSE || k==REPLAY || k==ARC {
         rod(0,-240*s/1000,-15*s/1000,0,220*s/1000,15*s/1000,34*s/1000,30*s/1000,6,leather);
         band(0,220*s/1000,15*s/1000,50*s/1000,30*s/1000,30*s/1000,brass);
         jewel(0,40*s/1000,-42*s/1000,26*s/1000,46*s/1000,magic);
@@ -619,10 +628,13 @@ fn draw_stowed_gear(p,k,s) {
     }else if k==BOMB {
         jewel(0,0,0,68*s/1000,88*s/1000,0x09d06731);
         band(0,-18*s/1000,0,36*s/1000,72*s/1000,72*s/1000,brass);
+    }else if k==STAFF {
+        let flash=0;
+        wand_stick(0,0,0,0,220*s/1000,0,flash,0);
     }else {
         let col=magic;
         if k==CAST_FLAME {col=0x03ff952c;}
-        else if k==STAFF || k==GRAVITY {col=0x03bd72ff;}
+        else if k==GRAVITY {col=0x03bd72ff;}
         rod(0,-560*s/1000,0,0,320*s/1000,0,20*s/1000,24*s/1000,6,0x2556341e);
         band(0,-40*s/1000,0,40*s/1000,26*s/1000,26*s/1000,brass);
         band(0,290*s/1000,0,35*s/1000,34*s/1000,34*s/1000,brass);
@@ -829,8 +841,32 @@ fn wizard_vr_hands(p) {
             hpitch=angle_toward(fy,hh);
         }
         basis(wx,wy,wz,hyaw,-hpitch);
-        if sword(k) || k==PULSE || k==REPLAY || k==GRAV_GUN || k==ARC {return 1;}
-        if k==SPEAR || k==BOW || k==CROSSBOW || k==BOMB || k==STAFF {handheld(p,k,0,0,0,cast_amt);}
+        if sword(k) || k==PULSE || k==REPLAY || k==ARC {return 1;}
+        if k==STAFF {
+            if display_hand(p) {
+                let sbx=base_x;let sby=base_y;let sbz=base_z;
+                let sys=yaw_sin;let syc=yaw_cos;let sts=tilt_sin;let stc=tilt_cos;
+                let srs=roll_sin;let src=roll_cos;
+                let wb=drawn_blade(p);
+                let flash=as_clamp((load64(p+CAST)-7)*200,0,1000);
+                let deflect=0;
+                if load64(p+WAND_FLICK)>0 {
+                    deflect=as_clamp(load64(p+WAND_FLICK)*110,0,1000);
+                    if load64(p+WAND_FLICK)>=4 && load64(p+WAND_FLICK_POWER)>=2 {deflect=1000;}
+                }
+                basis(0,0,0,0,0);
+                wand_stick(game_x(wb),game_y(wb),game_z(wb),
+                    game_x(wb+B_TIP)-game_x(wb),game_y(wb+B_TIP)-game_y(wb),game_z(wb+B_TIP)-game_z(wb),
+                    flash,deflect);
+                base_x=sbx;base_y=sby;base_z=sbz;
+                yaw_sin=sys;yaw_cos=syc;tilt_sin=sts;tilt_cos=stc;
+                roll_sin=srs;roll_cos=src;
+            }else {
+                let flash=as_clamp((load64(p+CAST)-7)*200,0,1000);
+                let deflect=0;if load64(p+WAND_FLICK)>0 {deflect=as_clamp(load64(p+WAND_FLICK)*110,0,1000);}
+                wand_stick(0,0,0,0,0,-220,flash,deflect);
+            }
+        }else if k==SPEAR || k==BOW || k==CROSSBOW || k==BOMB {handheld(p,k,0,0,0,cast_amt);}
         else {handheld(p,k,-45,-460,20,cast_amt);}
         if k==CROSSBOW && load64(p+CHARGE)<60 && load64(hand(p)+AMMO)>0 {
             band(-108,6,-160,22,58,58,0x03ffd25a);
@@ -868,7 +904,7 @@ fn wizard_viewmodel(p) {
         glove(1,sx,sy,sz);
         handheld(p,k,sx,sy,sz,cast_amt);
         bytes_copy(grips+seat(p)*24,point(0,sx,sy,sz),24);
-    }else if k==PULSE || k==REPLAY || k==GRAV_GUN || k==ARC {
+    }else if k==PULSE || k==REPLAY || k==ARC {
         hx=245+bob_x;hy= -180+bob_y;hz= -460-cast_amt/4;
         gauntlet(1,290,-360,-180,hx,hy-40,hz+40);
         glove(1,hx,hy-40,hz+40);
@@ -885,7 +921,38 @@ fn wizard_viewmodel(p) {
         glove(1,hx,hy,hz);
         handheld(p,k,hx,hy,hz,cast_amt);
         bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
-    }else if k==BOMB || k==STAFF {
+    }else if k==STAFF {
+        let flick=load64(p+WAND_FLICK);
+        let flash=as_clamp((load64(p+CAST)-7)*200,0,1000);
+        let deflect=0;
+        if flick>0 {
+            deflect=as_clamp(flick*110,0,1000);
+            if flick>=4 && load64(p+WAND_FLICK_POWER)>=2 {deflect=1000;}
+        }
+        if display_hand(p) {
+            let b=drawn_blade(p);
+            let g=grip_local(local_points,b);
+            let sx=game_x(g);let sy=game_y(g);let sz=game_z(g);
+            gauntlet(1,290,-380,-180,sx,sy,sz);
+            glove(1,sx,sy,sz);
+            let tip=grip_local(local_points,b+B_TIP);
+            wand_stick(sx,sy,sz,game_x(tip)-sx,game_y(tip)-sy,game_z(tip)-sz,flash,deflect);
+            bytes_copy(grips+seat(p)*24,point(0,sx,sy,sz),24);
+        }else {
+            hx=240+bob_x;hy= -210+bob_y+cast_amt/6;hz= -420-cast_amt/5;
+            if flick>0 {
+                let swp=render__sin(flick*40000);
+                hx=hx-swp*85/1000000;hy=hy+swp*45/1000000;
+            }
+            gauntlet(1,290,-380,-180,hx,hy,hz);
+            glove(1,hx,hy,hz);
+            let wdx= -55;let wdy=115;let wdz= -179;
+            if flick>0 {wdx=wdx-render__sin(flick*40000)*110/1000000;wdy=wdy+40;}
+            let wlen=as_max(1,render_root(dist2(wdx,wdz)+wdy*wdy));
+            wand_stick(hx,hy,hz,wdx*220/wlen,wdy*220/wlen,wdz*220/wlen,flash,deflect);
+            bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
+        }
+    }else if k==BOMB {
         hx=275+bob_x;hy= -220+bob_y+cast_amt/4;hz= -490-cast_amt/3;
         gauntlet(1,290,-380,-180,hx,hy,hz);
         glove(1,hx,hy,hz);

@@ -18,11 +18,15 @@ Select **1** and tap the left mouse button for a quick Firebolt. Hold it to grow
 
 ## Magic wand
 
-Select **6** and **left-click** to fire a violet stun bolt. It costs 11 mana and deals 15 damage before armour. A surviving target goes limp, flies back along the shot and gets up after about 0.77 seconds. The violet bar shows how long the stun has left. The wand can fire again after about 1.17 seconds.
+Select **6** (or launch with `--wand`) to wield a 27 cm rowan wand. **Left-click** (or VR trigger / index pinch) fires a fast cyan-white arcane bolt from the wand tip along its pointing axis at 1100 mm/tick. It costs **4.5 mana**, deals **15 damage** before armour, and can fire again every ~0.23 seconds (14 ticks). Narrow bolts can be dodged by sidestepping, dashing (**F**) or crouching (**Ctrl**) under eye-level shots.
 
-On level ground a wizard travels about 5.7 metres. Walls stop the throw, and heavy orcs travel less far. A falling opponent can knock loose weapons and rubble aside. Stone moves less than wood, and objects held by a gravity gun stay in its grip. Hit an orc during its windup to interrupt the attack. Aim low for a follow-up on a fallen opponent.
+**Right-click** (or flick your wrist briskly in VR) opens a timed wand flick window. A fast flick in the early window reflects incoming projectiles — including rapid `Pulse`, `Arc`, and `Replay` laser bolts — back along your aim or wand axis (up to 5 bounces) and cuts the flick cooldown so skilled timing can chain-deflect consecutive volleys. A softer or late flick blocks and destroys the bolt instead. Holding **RMB** after the flick transitions into a guard. You can also **hold V** on desktop to guide the wand tip independently of the camera, or block and reflect bolts with the **Shield** (slot **2** / **Q**).
 
-**Right-click** to block. Time a parry and catch a stun bolt in the centre to knock down the caster. **Middle-click** to disarm instead. A stun leaves the target's gear in their inventory.
+**Middle-click** fires a violet stun bolt (11 mana, ~1.17 s cooldown). A surviving target goes limp, flies back along the shot and gets up after about 0.77 seconds. On level ground a wizard travels about 5.7 metres. Walls stop the throw, and heavy orcs travel less far. A falling opponent can knock loose weapons and rubble aside. Stone moves less than wood, and objects held by a gravity gun stay in its grip. Hit an orc during its windup to interrupt the attack. Aim low for a follow-up on a fallen opponent.
+
+**Press R** to disarm instead (11 mana). A stun leaves the target's gear in their inventory.
+
+**Press T** (or push the **Right Thumbstick Up** on VR controllers, or **right pinky pinch** on bare hands) to cast **Levitation** (6 mana upfront, 5 damage, ~0.92 s cooldown). It sends an emerald-gold spiral bolt that lifts a wizard or monster off the ground for 2.5 seconds, catches loose rubble/pickups directly in mid-air or nearby, or rips a wood/ice/stone block right off cover — all using the same unified telekinesis system as Gravity (slot **5**). Pulls steer toward your aim or VR wand tip so you can swing them around, and pressing **T** (or **Right Thumbstick Up** / **right pinky pinch**) again releases early and flings them along their current swing momentum (fast blocks and rubble deal impact damage). Capturing and holding a target drains additional force-based mana scaled by mass, gravity, and an extra penalty when fighting its current direction of motion. While channeling, the caster is visibly linked, slowed (cannot sprint), and drops the hold if they raise a shield, get stunned, toppled, killed, exceed 16.5 m range, or run out of mana. Non-stunned levitated targets can still aim and fire back, so pair it with a mid-air stun bolt (**MMB**, or **Right Thumbstick Down** / **left pinky pinch** in VR) to launch the target flying. Levitation bolts can be blocked or reflected with a wand flick or shield.
 
 ## Close combat
 
@@ -132,7 +136,7 @@ Firebolt reaches full charge in 1.5 seconds. Direct damage rises from 35 to 85 b
 
 Aim at exposed paving to blast out an uneven crater. A full charge can dig 90 cm deep. You can walk down the scorched steps, fight in the hollow and climb back out. Grenades also chip the ground. Only newly broken paving throws up fresh stones. The ground resets with the arena.
 
-When using Gravity, wait for the object to reach you before throwing it past a nearby opponent. Cover can stop the pull. Changing the direction of a moving object costs more mana than pushing it along its current path.
+When using Gravity, wait for the object to reach you before throwing it past a nearby opponent, or whip it sideways and release left click to fling it with its current momentum (fast releases deal impact damage too). Cover can stop the pull. Changing the direction of a moving object costs more mana than pushing it along its current path.
 
 For a persistent lasso link, aim at a loose object while reeling, then point at another loose object or a wall and press middle mouse. A destroyed or collected anchor breaks the link.
 
@@ -142,13 +146,12 @@ Most modes have two mirrored supply rows behind the starting duel positions. A n
 
 | Item | Primary | Secondary | Third |
 | --- | --- | --- | --- |
-| Wand | Stun and knock back | Block or parry | Disarm |
+| Wand | Fast arcane bolt (`--wand`) | Flick block/reflect (hold to guard) | Stun bolt (`R` disarm, `T` levitate) |
 | Pulse | Hold for rapid fire | Explosive orb | |
 | Replay | Fire and record a position | Fire at the recorded position | |
 | Arc | Repeated hits build charge until detonation | | |
 | Katana | Alternating cuts | Block or parry | Overhead cut (`R` to thrust) |
 | Methuselah | Wide cut | Sea of flames, 30-second cooldown | Thrust (`R` / MMB) |
-| Gravity gun | Grab | Throw | Reverse gravity |
 | Bow | Hold to draw and release to cast | | |
 | Crossbow | Fire wound bolt (`--crossbow`) | Hold to wind the crank to full tension | |
 | Spear / Grenade | Thrust / throw | | |
@@ -197,6 +200,7 @@ These examples use the packaged launcher. Substitute `./run.sh` in a source chec
 # Play in first-person view, or stereo VR (auto OpenXR with side-by-side fallback)
 ./play --mode dungeon --fps
 ./play --mode survival --crossbow
+./play --mode duel --wand
 ./play --mode dungeon --vr --ipd 64
 ./play --mode survival --vr-sbs
 ./play --mode duel --vr-openxr

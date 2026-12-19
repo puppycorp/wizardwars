@@ -64,7 +64,7 @@ fn scripted_input(t) {
     if t==6 && !local_id {game_input_sample(input,0);}
     if t==41 && local_id {game_input_sample(input,BLOCK);}
     if t==44 && local_id {game_input_sample(input,0);}
-    if rules==DUEL && t==68 && local_id {choice=6;game_input_sample(input,FIRE);}
+    if rules==DUEL && t==68 && local_id {choice=6;game_input_sample(input,THIRD);}
     if rules==DUEL && t==69 && local_id {game_input_sample(input,0);}
     if t==135 {choice=7;game_input_sample(input,FIRE);}
     if t==141 {game_input_sample(input,0);}

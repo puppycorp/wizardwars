@@ -80,7 +80,15 @@ fn mix_fighter(h,id) {
         }
     }
     h=mix_record(h,p+DASH_CD,MESSAGE-DASH_CD);
-    h=mix_word(h,actor_immunity(id));h=mix_record(h,p+BOTTLES,BLOCK_TYPE+8-BOTTLES);
+    h=mix_word(h,actor_immunity(id));h=mix_record(h,p+BOTTLES,LEV_OWNER-BOTTLES);
+    let lo=load64(p+LEV_OWNER);
+    if lo>0 {let s=actor_resolve(lo);if s<0 {lo= -1;}else {lo=s+1;}}
+    let lt=load64(p+LEV_TARGET);
+    if lt>0 {let s=actor_resolve(lt);if s<0 {lt= -1;}else {lt=s+1;}}
+    h=mix_word(h,lo);h=mix_word(h,lt);
+    h=mix_record(h,p+CAST,BLOCK_TYPE+8-CAST);
+    if load64(p+LEV_DIST) {h=mix_word(h,load64(p+LEV_DIST));}
+    if load64(p+FLUNG) {h=mix_word(h,load64(p+FLUNG));}
     h=mix_word(h,actor_trigger(id));h=mix_word(h,actor_combo(id));
     h=mix_word(h,actor_sidestep(id));h=mix_word(h,actor_reaction(id));
     h=mix_record(h,p+DESCENDING,GOLD+8-DESCENDING);h=mix_word(h,actor_respawn(id));

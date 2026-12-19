@@ -50,7 +50,7 @@ fn wand_frames() {
     start_slot=1;rules=DUEL;humans=2;restart(25);
     let q=actor(1);game_place(q,0,0,5300);bounds(q);
     advance_action(0,6,1);portrait("target/wand.png",1000);
-    advance_action(FIRE,6,1);advance_action(0,0,3);
+    advance_action(THIRD,6,1);advance_action(0,0,3);
     launch_frame(q,"target/wand-bolt.png");
     advance_action(0,0,16);require(tumbling(q) && game_y(q)>1000,"Missing launch");
     launch_frame(q,"target/wand-flight.png");
@@ -60,7 +60,7 @@ fn wand_frames() {
     launch_frame(q,"target/wand-up.png");
     rules=SURVIVAL;humans=1;restart(235);spawn_in=5000;
     let ogre=add_mob(0,0,-1600,TROLL);
-    advance_action(0,6,24);advance_action(FIRE,6,1);advance_action(0,0,15);
+    advance_action(0,6,24);advance_action(THIRD,6,1);advance_action(0,0,15);
     require(tumbling(ogre) && !actor_windup(seat(ogre)),"Wand failed to interrupt the slam");
     launch_frame(ogre,"target/wand-orc.png");
 }
@@ -273,6 +273,29 @@ fn vr_hand_frames() {
     let before=checksum();
     capture_frame("target/vr-dismember.png");
     require(before==checksum(),"Stereo rendering advanced the cut");
+    // Realistic 27 cm wand held in VR right hand with a fast bolt ahead.
+    rules=SURVIVAL;humans=1;local_id=0;restart(235);spawn_in=5000;
+    vp=self();observed=vp;equip(vp,6);set_angles(vp,0,-4000);
+    vr_bow_reset();vr_set_hand_mode(0,2);vr_set_hand_mode(1,2);vr_playspace_yaw=0;
+    store64(vr_hand_pos+24,225);store64(vr_hand_pos+32,-195);store64(vr_hand_pos+40,-460);
+    store64(vr_hand_basis+72,0);store64(vr_hand_basis+80,180000);store64(vr_hand_basis+88,-983600);
+    store64(vr_hand_basis+120,0);store64(vr_hand_basis+128,983600);store64(vr_hand_basis+136,180000);
+    store64(vr_hand_gest+32,VR_GESTURE_PINCH_INDEX);store64(vr_hand_gest+40,950);
+    set_pose_pt(jr,0,225,-195,-460,18);set_pose_pt(jr,1,245,-265,-395,22);
+    set_pose_pt(jr,2,205,-240,-415,14);set_pose_pt(jr,3,190,-205,-438,12);
+    set_pose_pt(jr,4,192,-175,-462,10);set_pose_pt(jr,5,204,-160,-476,9);
+    set_pose_pt(jr,6,210,-230,-425,13);set_pose_pt(jr,7,202,-182,-452,11);
+    set_pose_pt(jr,8,198,-158,-472,10);set_pose_pt(jr,9,202,-152,-478,9);set_pose_pt(jr,10,208,-160,-476,8);
+    set_pose_pt(jr,11,226,-230,-420,13);set_pose_pt(jr,12,222,-184,-452,11);
+    set_pose_pt(jr,13,214,-168,-472,10);set_pose_pt(jr,14,218,-178,-464,9);set_pose_pt(jr,15,224,-194,-452,8);
+    set_pose_pt(jr,16,244,-232,-416,12);set_pose_pt(jr,17,242,-188,-446,10);
+    set_pose_pt(jr,18,234,-176,-466,9);set_pose_pt(jr,19,238,-188,-456,9);set_pose_pt(jr,20,242,-202,-444,8);
+    set_pose_pt(jr,21,260,-236,-412,11);set_pose_pt(jr,22,260,-196,-440,10);
+    set_pose_pt(jr,23,252,-186,-458,9);set_pose_pt(jr,24,256,-196,-450,8);set_pose_pt(jr,25,260,-208,-440,7);
+    vr_sword_poll(vp,0);vr_sword_poll(vp,0);
+    game_input_sample(input,FIRE);step_world();
+    game_input_sample(input,0);step_world();step_world();
+    capture_frame("target/vr-wand.png");
     vr_close();vr_mode=0;first_person=0;vr_clear_hands();holster_reset();vr_bow_reset();gore_reset();start_slot=1;
 }
 fn run_game() {

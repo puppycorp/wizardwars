@@ -42,7 +42,8 @@ fn stock() {
     while i<=POTION {
         let x=(i-STAFF)%7*2000-6000;
         let z=15000+((i-STAFF)/7)*3000;
-        place_loot(x,z,i);place_loot(-x,-z,i);
+        let k=i;if k==15 {k=CROSSBOW;}
+        place_loot(x,z,k);place_loot(-x,-z,k);
         i=i+1;
     }
     place_loot(3000,10000,POTION);place_loot(-3000,-10000,POTION);
@@ -53,6 +54,7 @@ fn equip(p,n) {
     if n!=load64(p+ACTIVE) {
         if actor_fire_ticks(seat(p)) {actor_firebolt(seat(p),0,0,1);}
         cancel_blade(p);stop_tracking(p);store64(p+ACTIVE,n);store64(p+CHARGE,0);
+        store64(p+WAND_FLICK,0);store64(p+WAND_FLICK_POWER,0);
         release_grab(p);store64(p+ROPE,0);
     }
     return 1;
