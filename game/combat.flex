@@ -8,6 +8,7 @@ global FIRE_POWER=96;
 global explosions=0;
 global explosion_next=0;
 global explosion_max=16;
+global explosion_bytes=48;
 global SOURCE=56;
 global KIND=64;
 global DAMAGE=72;
@@ -27,7 +28,7 @@ global FLAME_JET=25;
 global reflected=0;
 global shield_ticks=18;
 fn bolt(i) {return shots+i*shot_bytes;}
-fn explosion(i) {return explosions+i*40;}
+fn explosion(i) {return explosions+i*explosion_bytes;}
 fn fire_size(power) {return 180+power*5;}
 fn blast_radius(power) {return 2000+power*44;}
 fn source_actor(address) {
@@ -192,13 +193,17 @@ fn area(p,x,y,z,r,amount,hot,exclude) {
     }
     burst(x,y,z,0xff963a);
 }
+fn spawn_explosion(x,y,z,radius,style) {
+    let flash=explosion(explosion_next);
+    explosion_next=(explosion_next+1)%explosion_max;
+    game_vector(flash,x,y,z);store64(flash+24,tick);store64(flash+32,radius);store64(flash+40,style);
+    return flash;
+}
 fn fire_explosion(owner,x,y,z,power,target) {
     let radius=blast_radius(power);
     area(owner,x,y,z,radius,22+power*3/5,1,target);
     carve_ground(x,y-fire_size(power),z,power);
-    let flash=explosion(explosion_next);
-    explosion_next=(explosion_next+1)%explosion_max;
-    game_vector(flash,x,y,z);store64(flash+24,tick);store64(flash+32,radius);
+    let flash=spawn_explosion(x,y,z,radius,0);
     if range2(self(),flash)<900000000 {
         sounds=sounds|8192;
         if power>=45 {sounds=sounds|64;}
@@ -407,6 +412,8 @@ fn apply_hit(b,q,owner) {
         if load64(q+ARC_HEAT)>=100 {
             store64(q+ARC_HEAT,0);
             area(owner,game_x(q),eye(q),game_z(q),3400,74,0,0);
+            let flash=spawn_explosion(game_x(q),eye(q),game_z(q),3400,1);
+            if range2(self(),flash)<900000000 {sounds=sounds|8192;}
         }
     }
     return 0;
@@ -553,6 +560,8 @@ fn fly(b) {
             // Fragmentation grenades break the floor on contact.
             // A direct hit up on an actor bursts above the paving.
             if !target && !c && y-ground_y(x,z)<100 {carve_ground(x,y,z,26);}
+            let flash=spawn_explosion(x,y,z,4200,0);
+            if range2(self(),flash)<900000000 {sounds=sounds|8192;}
         }
         if t<1000000 {burst(x,y,z,bolt_color(k));}
         store64(b,0);

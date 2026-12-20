@@ -59,9 +59,11 @@ fn cue(i,p,t) {
         return growl*rise*as_decay(t,11800)/3200000;
     }
     if i==13 {
-        let thump=as_bell(p,1,48+as_decay(t,3400)/7,t,9200);
-        let flames=as_lp(p,2,as_noise(),380+as_decay(t,6700)*2);
-        return thump/4+flames*as_decay(t,10800)/1600;
+        let crack=as_noise()*as_decay(t,640)/1450;
+        let thump=as_bell(p,1,34+as_decay(t,4200)/9,t,17500);
+        let roar=as_lp(p,2,as_noise(),195+as_decay(t,9200)*3);
+        let debris=as_lp(p,3,as_noise(),1150+as_decay(t,3800)*2);
+        return crack+thump*2/5+roar*as_decay(t,21500)/1050+debris*as_decay(t,12500)/2400;
     }
     if i==14 {
         let snap=as_noise()*as_decay(t,590)/3400;
@@ -134,7 +136,7 @@ fn mix_samples(buffer,frames,events) {
         while i<voice_count {
             let p=voices+i*voice_size;
             let t=load64(p);
-            if t && (t<=12000 || (i>=17 && t<=39600)) {
+            if t && (t<=12000 || (i==13 && t<=24000) || (i>=17 && t<=39600)) {
                 value=value+cue(i,p,t);
                 store64(p,t+1);
             }

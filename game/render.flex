@@ -311,11 +311,17 @@ fn camera_update() {
             let dx=render__cos(yaw)*shoulder/1000000-load64(p+AIM_X)*back/1000000;
             let dy=lift+fall*3/2-load64(p+AIM_Y)*back/1000000;
             let dz=render__sin(yaw)*shoulder/1000000-load64(p+AIM_Z)*back/1000000;
+            let tremor=0;
             if has_king() {
                 // A slightly higher shoulder keeps the arena floor and
                 // raised hands visible when aiming up at the core.
                 dy=as_max(-780,dy+348);
-                let tremor=king_shake();
+                tremor=king_shake();
+            }
+            if !(replay_playing && game_replay_paused(replay_player)) {
+                tremor=tremor+blast_shake();
+            }
+            if tremor>0 {
                 dx=dx+render__sin(tick*87800)*tremor/1000000;
                 dy=dy+render__cos(tick*79500)*tremor/1000000;
                 ty=ty-render__cos(tick*69500)*tremor*2/1000000;
@@ -525,9 +531,19 @@ fn scene_lights() {
     let i=0;
     while i<explosion_max && emitters<6 {
         let f=explosion((explosion_next+explosion_max-1-i)%explosion_max);
-        let age=clock_fx-load64(f+24);
-        if load64(f+32) && age>=0 && age<21 {
-            emit_light(game_x(f),game_y(f)+650,game_z(f),load64(f+32)*(21-age)/12);
+        let age=clock_fx-load64(f+24);let radius=load64(f+32);
+        if radius && age>=0 && age<32 {
+            if load64(f+40)==1 {
+                if age<18 {
+                    let power=radius*22*(18-age)/(18*10);
+                    emit_color(game_x(f),game_y(f)+650,game_z(f),power,36,90,100);
+                }
+            }else {
+                let power=radius*26*(32-age)/(32*10);
+                if age<4 {emit_color(game_x(f),game_y(f)+750,game_z(f),power,100,86,52);}
+                else if age<14 {emit_color(game_x(f),game_y(f)+700,game_z(f),power,100,46,10);}
+                else {emit_color(game_x(f),game_y(f)+550,game_z(f),power,88,22,4);}
+            }
         }
         i=i+1;
     }

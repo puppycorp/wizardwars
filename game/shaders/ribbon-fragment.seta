@@ -2,7 +2,33 @@ plugin wizardwars.ribbon_fragment v1 {}
 
 shader fragment {
     input stroke: vec3f location(0)
+    input world: vec3f location(1)
     output pixel: vec4f location(0)
+
+    fn rhash(p: vec2f) -> f32 {
+        let a = fract(p.xyx * vec3f(0.1031, 0.1030, 0.0973))
+        a += dot(a, a.yzx + 33.33)
+        return fract((a.x + a.y) * a.z)
+    }
+    fn rnoise(p: vec2f) -> f32 {
+        let i = floor(p)
+        let f = fract(p)
+        f = f * f * (3.0 - 2.0 * f)
+        let a = mix(rhash(i), rhash(i + vec2f(1.0, 0.0)), f.x)
+        let b = mix(rhash(i + vec2f(0.0, 1.0)), rhash(i + 1.0), f.x)
+        return mix(a, b, f.y)
+    }
+    fn rfbm(p: vec2f) -> f32 {
+        let sum = 0.0
+        let amp = 0.52
+        let q = p
+        for i in 0..3 {
+            sum += amp * rnoise(q)
+            q = vec2f(0.8 * q.x - 0.6 * q.y, 0.6 * q.x + 0.8 * q.y) * 2.03 + vec2f(13.7, 7.9)
+            amp *= 0.48
+        }
+        return sum
+    }
 
     fn main() -> void {
         // A narrow cutting edge with a translucent wake. The second glint
@@ -26,7 +52,7 @@ shader fragment {
             light = tint * (0.75 + 1.62 * line) + vec3f(0.27, 0.41, 0.47) * line
             alpha = smoothstep(0.0, 0.59, t) * (line + 0.44 * pow(1.0 - x, 2.0))
         }
-        if stroke.z > 3.5 {
+        if stroke.z > 3.5 and stroke.z < 5.5 {
             let p = stroke.xy * 2.0 - 1.0
             let drift = (stroke.z - 4.0) * 2.0
             let curl = sin(p.y * 8.0 + p.x * 4.0 + drift) * sin(p.x * 11.0 - drift)
@@ -34,6 +60,77 @@ shader fragment {
             let cover = 1.0 - smoothstep(0.04, 0.96, length(p) + 0.098 * curl + 0.046 * grit)
             light = mix(vec3f(0.18, 0.128, 0.11), vec3f(0.72, 0.53, 0.381), stroke.x)
             alpha = (stroke.z - 4.0) * (0.62 + 0.16 * curl + 0.089 * grit) * cover
+        } else if stroke.z >= 5.5 and stroke.z < 7.5 {
+            // Volumetric explosion fireball / boiling plasma plume (tag 0x44).
+            let heat = clamp(stroke.z - 6.0, 0.0, 1.0)
+            let p = stroke.xy * 2.0 - 1.0
+            let r = length(p)
+            let wp = vec2f(p.x * 1.85 + world.x * 0.28 + world.z * 0.21, p.y * 1.85 + world.y * 0.28 - world.z * 0.19)
+            let w = vec2f(rfbm(wp), rfbm(wp + vec2f(5.3, 2.1)))
+            let turb = rfbm(wp * 1.55 + (w - 0.5) * 1.75)
+            let billow = smoothstep(0.14, 0.80, turb)
+            let shape = 1.0 - smoothstep(0.28, 0.96, r + (0.48 - turb) * 0.46)
+            let temp = clamp((1.12 - r * 0.82) * (0.38 + 0.96 * billow) * (0.28 + 1.05 * heat), 0.0, 1.5)
+            light = mix(vec3f(0.06, 0.042, 0.042), vec3f(0.76, 0.12, 0.014), smoothstep(0.06, 0.26, temp))
+            light = mix(light, vec3f(1.36, 0.68, 0.048), smoothstep(0.22, 0.54, temp))
+            light = mix(light, vec3f(1.56, 1.02, 0.16), smoothstep(0.50, 0.84, temp))
+            let hotCore = smoothstep(0.80, 1.18, temp) * smoothstep(0.45, 0.86, heat)
+            light = mix(light, vec3f(1.98, 1.56, 0.64), hotCore)
+            alpha = shape * smoothstep(0.0, 0.20, heat) * (0.68 + 0.30 * billow)
+        } else if stroke.z >= 7.5 and stroke.z < 9.5 {
+            // Billowing volumetric explosion smoke plume (tag 0x66).
+            let life = clamp(stroke.z - 8.0, 0.0, 1.0)
+            let p = stroke.xy * 2.0 - 1.0
+            let r = length(p)
+            let wp = vec2f(p.x * 1.65 + world.x * 0.24 - world.z * 0.17, p.y * 1.65 + world.y * 0.24 + world.z * 0.21)
+            let w = vec2f(rfbm(wp), rfbm(wp + vec2f(3.7, 6.1)))
+            let turb = rfbm(wp * 1.45 + (w - 0.5) * 1.5)
+            let detail = rnoise(wp * 3.2 + w * 1.8)
+            let cloud = 1.0 - smoothstep(0.14, 0.95, r + (0.50 - turb) * 0.48)
+            let shade = clamp(0.42 + p.y * 0.48 + (turb - 0.5) * 0.62, 0.0, 1.0)
+            light = mix(vec3f(0.042, 0.036, 0.042), vec3f(0.29, 0.25, 0.23), shade)
+            let underglow = smoothstep(0.36, 0.92, life) * (1.0 - smoothstep(0.10, 0.88, r))
+                * (1.0 - smoothstep(-0.60, 0.25, p.y)) * (0.35 + 0.85 * detail)
+            light += vec3f(1.28, 0.38, 0.035) * underglow * 0.72
+            alpha = cloud * smoothstep(0.0, 0.22, life) * (0.56 + 0.32 * life)
+        } else if stroke.z >= 9.5 and stroke.z < 11.5 {
+            // Smooth expanding pressure shockwave ring (tag 0x77).
+            let power = clamp(stroke.z - 10.0, 0.0, 1.0)
+            let p = stroke.xy * 2.0 - 1.0
+            let r = length(p)
+            let ang = atan2(p.y, p.x)
+            let rays = rfbm(vec2f(ang * 2.8 + world.x * 0.3, r * 4.2 - power * 2.4))
+            let dist = (r - 0.88) / 0.030
+            let front = exp(-dist * dist)
+            let wakeBand = smoothstep(0.60, 0.86, r) * (1.0 - smoothstep(0.87, 0.94, r)) * (0.35 + 0.95 * rays)
+            let bound = 1.0 - smoothstep(0.92, 0.99, r)
+            light = mix(vec3f(1.12, 0.68, 0.24), vec3f(1.72, 1.48, 1.02), front)
+            alpha = bound * power * clamp(front * 0.64 + wakeBand * 0.18, 0.0, 0.68)
+        } else if stroke.z >= 11.5 and stroke.z < 13.5 {
+            // Incandescent detonation flash / volumetric flare (tag 0x88).
+            let flash = clamp(stroke.z - 12.0, 0.0, 1.0)
+            let p = stroke.xy * 2.0 - 1.0
+            let r = length(p)
+            let ang = atan2(p.y, p.x)
+            let bound = 1.0 - smoothstep(0.68, 0.96, r)
+            let coreGlow = exp(-r * 6.5)
+            let haloGlow = exp(-r * 3.1)
+            let rays = pow(max(0.0, 0.5 + 0.5 * cos(ang * 8.0 + world.x * 0.7)), 8.0) * exp(-r * 3.6) * 0.35
+            light = mix(vec3f(1.42, 0.66, 0.10), vec3f(2.15, 1.72, 0.92), clamp(coreGlow * 1.2 + rays * 0.4, 0.0, 1.0))
+            alpha = bound * flash * clamp(coreGlow * 0.92 + haloGlow * 0.32 + rays * 0.35, 0.0, 0.88)
+        } else if stroke.z >= 13.5 {
+            // Electric Arc overload burst & crackling shock ring (tag 0x99).
+            let charge = clamp(stroke.z - 14.0, 0.0, 1.0)
+            let p = stroke.xy * 2.0 - 1.0
+            let r = length(p)
+            let ang = atan2(p.y, p.x)
+            let bound = 1.0 - smoothstep(0.86, 0.995, r)
+            let jagged = r + (rfbm(vec2f(ang * 3.5, world.x + world.z)) - 0.5) * 0.14
+            let ringDist = (jagged - 0.78) / 0.06
+            let arcRing = exp(-ringDist * ringDist)
+            let arcCore = exp(-r * 4.5)
+            light = mix(vec3f(0.18, 0.92, 1.85), vec3f(1.45, 1.85, 2.1), clamp(arcCore + arcRing * 0.5, 0.0, 1.0))
+            alpha = bound * charge * clamp(arcCore * 0.92 + arcRing * 0.88, 0.0, 0.94)
         }
         pixel = vec4f(light, min(0.96, alpha))
     }

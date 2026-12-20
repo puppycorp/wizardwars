@@ -6,12 +6,22 @@ shader vertex {
     uniform view: mat4f binding(0)
     output clip: vec4f builtin(position)
     output stroke: vec3f location(0)
+    output world: vec3f location(1)
 
     fn main() -> void {
         clip = view * vec4f(position * 0.002, 1.0)
+        world = position * 0.002
         stroke = vec3f(color.r * (255.0 / 256.0) + color.g / 32.0, 1.0 - color.b, round(color.a * 3.0))
         // The sword uses tags 0, 85, 170 and 255. Dust uses tag 51
         // with ordinary UV coordinates and its age-dependent opacity.
-        if round(color.a * 255.0) == 51.0 { stroke = vec3f(color.gb, 4.0 + color.r) }
+        // Explosions add 68 (fireball), 102 (smoke), 119 (shockwave),
+        // 136 (detonation flare) and 153 (arc overload).
+        let tag = round(color.a * 255.0)
+        if tag == 51.0 { stroke = vec3f(color.gb, 4.0 + color.r) }
+        if tag == 68.0 { stroke = vec3f(color.gb, 6.0 + color.r) }
+        if tag == 102.0 { stroke = vec3f(color.gb, 8.0 + color.r) }
+        if tag == 119.0 { stroke = vec3f(color.gb, 10.0 + color.r) }
+        if tag == 136.0 { stroke = vec3f(color.gb, 12.0 + color.r) }
+        if tag == 153.0 { stroke = vec3f(color.gb, 14.0 + color.r) }
     }
 }

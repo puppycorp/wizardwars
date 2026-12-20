@@ -11,7 +11,9 @@ shader fragment {
         let c = sample_level(scene, uv, 0.0).rgb
         let peak = max(c.r, max(c.g, c.b))
         let hot = smoothstep(0.71, 0.997, peak)
-        return c * min(c, vec3f(1.24)) * hot
+        let base = min(c, vec3f(1.24))
+        let extra = max(vec3f(0.0), min(c, vec3f(2.15)) - vec3f(1.24)) * 0.88
+        return c * (base + extra) * hot
     }
     fn main() -> void {
         let uv = coord.xy / sizes.zw

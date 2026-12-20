@@ -17,6 +17,11 @@ fn fire_sprite(x,y,z,r,h,salt,airborne) {
     // just like floor decals. The shader shapes and animates each flame.
     let a=render__cos(load64(observed+YAW))*r/1000000;
     let b=render__sin(load64(observed+YAW))*r/1000000;
+    if view {
+        let rx=load64(view+160)/1000;let rz=load64(view+176)/1000;
+        let len=render_root(rx*rx+rz*rz);
+        if len>10 {a=rx*r/len;b=rz*r/len;}
+    }
     let base=game_count(scene);let tag=17;
     if airborne {tag=27;}
     game_quad(scene,(x-a)/2,y/2,(z-b)/2,(x-a)/2,(y+h)/2,(z-b)/2,(x+a)/2,(y+h)/2,(z+b)/2,
@@ -839,7 +844,7 @@ fn effects() {
     if rules==DUNGEON {draw_dungeon_gate();}
     draw_gashes();draw_blood();draw_wounds();draw_severed_spiders();
     // Draw the translucent strips last, over the complete opaque depth.
-    trail_start=game_count(scene);dust_clouds();i=0;
+    trail_start=game_count(scene);dust_clouds();blast_clouds();i=0;
     while i<max_fighters {
         let p=actor(i);
         if living(p) && species(p)==WIZARD && !load64(p+HIDDEN) && !tumbling(p) {blade_trail(p);}

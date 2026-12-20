@@ -26,7 +26,7 @@ fn survival_init() {
     fighters=alloc(max_fighters*fighter_bytes);
     loot=alloc(loot_max*80);loot_bodies=alloc(loot_max*chunk_size);
     tethers=alloc(max_fighters*cord_bytes);endpoint_tmp=alloc(40);
-    shots=alloc(shot_max*shot_bytes);explosions=alloc(explosion_max*40);
+    shots=alloc(shot_max*shot_bytes);explosions=alloc(explosion_max*explosion_bytes);
     ward_sample=alloc(48);
     extra_routes=alloc(7*10201*8);route_goals=alloc(7*16);
 }
@@ -63,7 +63,7 @@ fn reset_round() {
     bytes_fill(fighters,0,max_fighters*fighter_bytes);
     bytes_fill(tethers,0,max_fighters*cord_bytes);
     bytes_fill(shots,0,shot_max*shot_bytes);
-    bytes_fill(explosions,0,explosion_max*40);explosion_next=0;
+    bytes_fill(explosions,0,explosion_max*explosion_bytes);explosion_next=0;
     gore_reset();
     if rules==DUNGEON {dungeon_start();return 1;}
     arena_generate(seed);

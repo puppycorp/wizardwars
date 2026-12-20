@@ -32,6 +32,17 @@ shader fragment {
         let b = mix(hash(i + vec2f(0.0, 1.0)), hash(i + 1.0), f.x)
         return mix(a, b, f.y)
     }
+    fn fbm(p: vec2f) -> f32 {
+        let sum = 0.0
+        let amp = 0.52
+        let q = p
+        for i in 0..3 {
+            sum += amp * noise(q)
+            q = vec2f(0.8 * q.x - 0.6 * q.y, 0.6 * q.x + 0.8 * q.y) * 2.04 + vec2f(17.3, 9.7)
+            amp *= 0.48
+        }
+        return sum
+    }
 
     fn sun() -> f32 {
         // Four overlapping, bilinearly filtered shadow comparisons.
@@ -134,24 +145,36 @@ shader fragment {
     }
     fn lava(base: vec3f, uv: vec2f, time: f32) -> vec3f {
         let edge = length(world.xz) - frame.arena.x
-        let wave = noise(uv * 0.72 + time * 0.34) + 0.26 * noise(uv * 4.0 - time * 0.5)
-        let heat = mix(vec3f(0.37, 0.033, 0.075), vec3f(1.0, 0.51, 0.045), smoothstep(0.41, 0.78, wave))
-        heat += vec3f(0.85, 0.67, 0.23) * smoothstep(0.86, 0.95, wave)
-        return mix(base, heat, smoothstep(-0.07, 0.05, edge)) + vec3f(1.0, 0.48, 0.06) * exp(-6.0 * abs(edge))
+        let warp = vec2f(fbm(uv * 0.46 + vec2f(time * 0.14, -time * 0.11)), fbm(uv * 0.46 + vec2f(5.2 - time * 0.12, 1.7 + time * 0.13)))
+        let flow = uv * 0.72 + (warp - 0.5) * 1.45 + vec2f(time * 0.22, -time * 0.18)
+        let wave = fbm(flow) + 0.34 * noise(flow * 3.7 - time * 0.48)
+        let heat = mix(vec3f(0.16, 0.018, 0.012), vec3f(0.95, 0.24, 0.022), smoothstep(0.32, 0.62, wave))
+        heat = mix(heat, vec3f(1.18, 0.62, 0.055), smoothstep(0.56, 0.82, wave))
+        heat += vec3f(0.75, 0.58, 0.18) * smoothstep(0.78, 0.96, wave)
+        return mix(base, heat, smoothstep(-0.07, 0.05, edge)) + vec3f(1.15, 0.52, 0.06) * exp(-5.6 * abs(edge))
     }
     fn flame(st: vec2f, phase: f32, time: f32, airborne: bool) -> vec3f {
-        let flow = st * vec2f(4.0, 2.8) + vec2f(phase, -time * 3.1)
-        let heat = noise(flow) + 0.44 * noise(2.1 * flow + 57.0) + 0.18 * noise(flow * 4.6)
-        let sway = sin(phase + st.y * 6.0 - time * 7.0) * 0.29 * st.y
+        let q = st * vec2f(3.3, 2.35) + vec2f(phase * 0.83, -time * 2.8)
+        let warp = vec2f(
+            fbm(q + vec2f(0.0, -time * 1.4)),
+            fbm(q + vec2f(4.7, 1.9 - time * 1.85))
+        )
+        let heat = fbm(q * 1.18 + (warp - 0.5) * 1.35) + 0.26 * noise(q * 3.9 + warp * 2.4 - vec2f(0.0, time * 4.2))
+        let sway = sin(phase + st.y * 5.8 - time * 7.2) * 0.24 * st.y + (warp.x - 0.5) * 0.32 * st.y
         let sides = abs(2.0 * st.x - 1.0 + sway)
-        let fire = 1.0 - sides * 0.94 - st.y * 1.07 + 0.78 * (heat - 0.69)
+        let fire = 1.06 - sides * 0.92 - st.y * 1.04 + 0.82 * (heat - 0.56)
         if airborne {
-            let bottom = 1.0 - smoothstep(0.0, 0.28, st.y)
-            fire -= bottom * (1.55 + 0.58 * sides) + smoothstep(0.69, 0.99, st.y)
+            let bottom = 1.0 - smoothstep(0.0, 0.27, st.y)
+            fire -= bottom * (1.52 + 0.55 * sides) + smoothstep(0.70, 0.99, st.y)
         }
-        if fire < 0.13 or sides > 0.96 or st.y > 0.98 { discard }
-        let color = mix(vec3f(0.86, 0.12, 0.028), vec3f(1.0, 0.51, 0.068), smoothstep(0.16, 0.54, fire))
-        return mix(color, vec3f(1.2, 1.04, 0.52), smoothstep(0.49, 1.08, fire))
+        if fire < 0.12 or sides > 0.97 or st.y > 0.985 { discard }
+        let flicker = 0.93 + 0.07 * sin(time * 19.0 + phase * 3.1)
+        let cool = 1.0 - 0.55 * st.y
+        let color = mix(vec3f(0.58, 0.05, 0.01), vec3f(0.98, 0.17, 0.02), smoothstep(0.12, 0.34, fire))
+        color = mix(color, vec3f(1.12, 0.56, 0.05), smoothstep(0.28, 0.58, fire))
+        color = mix(color, vec3f(1.28, 0.86, 0.16), smoothstep(0.50, 0.84, fire))
+        let heart = smoothstep(0.66, 1.08, fire * (0.72 + 0.48 * cool))
+        return mix(color, vec3f(1.52, 1.18, 0.44), heart) * flicker
     }
     fn reflection(ray: vec3f, key: vec3f) -> vec3f {
         let slope = ray.y / max(0.001, length(ray.xz))
@@ -265,33 +288,44 @@ shader fragment {
         }
         let c = albedo
         if kind == 24 or ((kind == 1 or warning) and world.y < -0.01 and not is_dungeon) {
-            // Broken stone, ash and hot seams exposed below the paving.
-            let grit = noise(uv * 4.7) + 0.46 * noise(uv * 17.0)
-            let seam = abs(noise(uv * 2.45 + v * 0.12) - 0.48)
-            let ember = (1.0 - smoothstep(0.005, 0.023, seam)) * smoothstep(0.7, 1.04, grit)
+            // Broken stone, ash and jagged glowing fissures exposed below the paving.
+            let grit = fbm(uv * 3.8) + 0.35 * noise(uv * 17.0)
+            let warp = fbm(uv * 1.9 + vec2f(v * 0.25, 3.1))
+            let seam = abs(fbm(uv * 2.55 + vec2f(warp - 0.5) * 1.3) - 0.49)
+            let ember = (1.0 - smoothstep(0.004, 0.028, seam)) * smoothstep(0.48, 0.88, grit)
+            let coreVein = 1.0 - smoothstep(0.001, 0.010, seam)
             let depth = clamp(-world.y, 0.0, 1.0)
             let layer = fract(depth * 4.44444)
-            let ash = mix(vec3f(0.39, 0.28, 0.32), vec3f(0.11, 0.063, 0.09), depth)
-            c = ash * (0.57 + 0.6 * grit) * (0.56 + facing * 0.58)
+            let ash = mix(vec3f(0.36, 0.26, 0.29), vec3f(0.085, 0.05, 0.07), depth)
+            c = ash * (0.55 + 0.58 * grit) * (0.54 + facing * 0.58)
             if abs(normal.y) < 0.5 {
                 c *= 0.34 + 0.8 * (1.0 - smoothstep(0.02, 0.31, layer))
             } else {
                 c *= 0.83 + 0.17 * smoothstep(0.006, 0.025 + aa, e)
             }
-            c += vec3f(0.92, 0.26, 0.035) * ember * (0.85 + 0.15 * sin(time * 4.0 + v * 9.0))
+            let pulse = 0.78 + 0.22 * sin(time * 4.6 + v * 9.0 + warp * 5.0)
+            c += vec3f(1.05, 0.26, 0.028) * ember * pulse
+            c += vec3f(1.38, 0.92, 0.22) * coreVein * ember * pulse
         } else if kind == 25 {
             let n = normalize(albedo * 255.0 - 128.0)
             let spin = vec2f(cos(time * 2.4), sin(time * 2.4))
-            let flow = vec2f(dot(n.xz, spin) + n.y * 0.37, n.y - time * 0.41)
-            let eddy = noise(flow * 2.7 + n.zx * 1.8)
-            let heat = noise(flow * 3.9 + eddy * 1.57) + noise(flow * 9.0 + eddy) * 0.42
-            let rim = pow(1.0 - abs(dot(n, look)), 2.0)
-            c = mix(vec3f(1.0, 0.076, 0.004), vec3f(1.19, 0.94, 0.43), smoothstep(0.31, 1.07, heat))
-            c += vec3f(0.4, 0.56, 0.34) * rim
+            let flow = vec2f(dot(n.xz, spin) + n.y * 0.42, n.y - time * 0.52)
+            let warp = vec2f(
+                fbm(flow * 2.2 + n.zx * 1.4),
+                fbm(flow * 2.2 + n.yz * 1.6 + vec2f(4.3, 1.7))
+            )
+            let cells = fbm(flow * 3.1 + (warp - 0.5) * 1.85)
+            let ridge = 1.0 - abs(noise(flow * 5.6 + warp * 2.1) * 2.0 - 1.0)
+            let plasma = clamp(cells * 0.92 + ridge * 0.38, 0.0, 1.35)
+            let rim = pow(max(0.0, 1.0 - abs(dot(n, look))), 1.85)
+            c = mix(vec3f(0.72, 0.045, 0.004), vec3f(1.16, 0.48, 0.032), smoothstep(0.32, 0.66, plasma))
+            c = mix(c, vec3f(1.36, 0.96, 0.24), smoothstep(0.60, 0.92, plasma))
+            c = mix(c, vec3f(1.58, 1.18, 0.46), smoothstep(0.92, 1.24, plasma))
+            c += vec3f(0.62, 0.44, 0.14) * rim
         } else if kind == 26 {
-            let shock = abs(radius - 0.91)
-            if shock > 0.088 or hash(floor(coord.xy)) > albedo.r * (1.7 - 14.0 * shock) { discard }
-            c = vec3f(1.0, 0.26, 0.03) + vec3f(0.3, 0.63, 0.47) * (1.0 - smoothstep(0.01, 0.06, shock))
+            let shock = abs(radius - 0.89)
+            if shock > 0.105 or hash(floor(coord.xy)) > albedo.r * (1.85 - 15.0 * shock) { discard }
+            c = vec3f(1.18, 0.38, 0.04) + vec3f(0.65, 0.78, 0.42) * (1.0 - smoothstep(0.01, 0.055, shock))
         } else if masonry or warning {
             let shadowing = sun()
             let slab = hash(floor(st))
@@ -346,10 +380,11 @@ shader fragment {
                 if not is_dungeon { c = mix(c, inlay * (1.0 - 0.49 * seam), circle * 0.87) }
                 if frame.arena.y > 0.5 { c = lava(c, uv, time) }
                 if is_dungeon and up and world.y < -1.45 and biome >= 1.5 {
-                    let wave = noise(uv * 0.78 + time * 0.34) + 0.32 * noise(uv * 3.1 - time * 0.45)
-                    let crust = smoothstep(0.38, 0.74, wave)
-                    let magma = mix(vec3f(0.42, 0.045, 0.02), vec3f(1.08, 0.44, 0.05), crust)
-                    magma += vec3f(0.95, 0.78, 0.26) * smoothstep(0.80, 0.98, wave)
+                    let mwarp = vec2f(fbm(uv * 0.48 + vec2f(time * 0.15, -time * 0.11)), fbm(uv * 0.48 + vec2f(4.2 - time * 0.12, 2.3)))
+                    let wave = fbm(uv * 0.78 + (mwarp - 0.5) * 1.35 + time * 0.24) + 0.32 * noise(uv * 3.1 - time * 0.45)
+                    let crust = smoothstep(0.36, 0.70, wave)
+                    let magma = mix(vec3f(0.24, 0.024, 0.014), vec3f(1.16, 0.46, 0.045), crust)
+                    magma += vec3f(1.08, 0.84, 0.24) * smoothstep(0.74, 0.95, wave)
                     c = magma
                 }
                 if is_dungeon and not up and world.y < -0.9 and biome >= 1.5 {

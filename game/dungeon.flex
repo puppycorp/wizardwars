@@ -855,7 +855,7 @@ fn dungeon_descend() {
     bytes_fill(fighters,0,max_fighters*fighter_bytes);
     bytes_fill(tethers,0,max_fighters*cord_bytes);
     bytes_fill(shots,0,shot_max*shot_bytes);
-    bytes_fill(explosions,0,explosion_max*40);explosion_next=0;
+    bytes_fill(explosions,0,explosion_max*explosion_bytes);explosion_next=0;
     dungeon_build_floor(dungeon_floor);
     dungeon_place_loot(dungeon_floor);
     i=0;
