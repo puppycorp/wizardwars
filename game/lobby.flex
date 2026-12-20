@@ -1,4 +1,4 @@
-import "network.flex";
+import "replay.flex";
 
 global lobby=0;
 global lobby_ip=0;

@@ -556,7 +556,8 @@ fn actor_bars(p,priority) {
             }else if stunned(q) {center(x,y-8,"STUN",11,0,1,gold);}
             else if humans>1 && player_present(i) && !far {
                 let name="";
-                if room_stage==LIVE {name=room_name(i);}
+                if replay_playing {name=replay_name(i);}
+                else if room_stage==LIVE {name=room_name(i);}
                 let width=32;if load8(name) {width=width+measure(name,11,0,0)+6;}
                 rect(x-width/2,y-21,width,17,ink);
                 let at=seat_label(x-width/2+5,y-8,i,11,col);
@@ -859,6 +860,104 @@ fn outcome() {
     center(x,y+140,"M   Main menu        Esc   Quit",14,0,1,muted);
 }
 fn hud_scale() {sh=as_max(720,1160*height/width);sw=sh*width/height;}
+fn replay_spectator_bars() {
+    let i=0;
+    while i<max_fighters {
+        let q=actor(i);
+        if living(q) && species(q)==WIZARD && (i<humans || rules==DUEL || rules==ROYALE || rules==MOBA) &&
+            project(game_x(q),eye(q)+940,game_z(q),sw,sh) &&
+            projected_depth>1100 && projected_y>72 && projected_y<sh-76 &&
+            projected_x>=0 && projected_x<=sw {
+            let x=projected_x;let y=projected_y;
+            let col=cyan;
+            if team(q)!=1 {col=red;}
+            let w=as_clamp(890000/projected_depth,36,74);
+            let maxhp=as_max(1,load64(q+MAX_HP));
+            rect(x-w/2-2,y-2,w+4,8,ink);
+            rect(x-w/2,y,w*health(q)/maxhp,4,col);
+            if tumbling(q) {
+                center(x,y-8,"STUN",11,0,1,0xffe6cfff);
+                rect(x-w/2,y+5,w*tumbling(q)/wand_duration(),3,0xffbc87ff);
+            }else if load64(q+LEVITATING) {
+                center(x,y-8,"LEVITATE",11,0,1,0xff7affc8);
+                rect(x-w/2,y+5,w*load64(q+LEVITATING)/levitate_duration,3,0xff48f2a8);
+            }else if stunned(q) {center(x,y-8,"STUN",11,0,1,gold);}
+            else {
+                let name="";
+                if i<humans {name=replay_name(i);}
+                let width=32;if load8(name) {width=width+measure(name,11,0,0)+6;}
+                rect(x-width/2,y-21,width,17,ink);
+                let at=seat_label(x-width/2+5,y-8,i,11,col);
+                if load8(name) {label(at+5,y-8,name,11,0,0,col);}
+            }
+        }
+        i=i+1;
+    }
+}
+fn replay_clock_label(x,y,ticks,col) {
+    let sec=ticks/60;
+    let u=label(x,y,digits(sec/60,1),12,0,0,col);
+    u=label(u,y,":",12,0,0,col);
+    return label(u,y,digits(sec%60,2),12,0,0,col);
+}
+fn replay_hud_bar() {
+    replay_layout(sw,sh);
+    let bx=replay_bar_x;let by=replay_bar_y;let bw=replay_bar_w;let bh=replay_bar_h;
+    let cur=game_replay_cursor(replay_player);
+    let total=game_replay_ticks(replay_player);
+    panel(bx,by,bw,bh,0xea100d22);
+    rect(bx+8,by,bw-16,2,gold);
+    // Play / Pause / Restart button
+    let play_bg=0xff352849;if hover(bx+12,by+8,36,26) {play_bg=0xff523b68;}
+    plate(bx+12,by+8,36,26,play_bg,2);
+    if cur>=total {center(bx+30,by+26,"END",10,0,1,gold);}
+    else if game_replay_paused(replay_player) {
+        triangle(bx+25,by+14,bx+38,by+21,bx+25,by+28,gold);
+    }else {
+        rect(bx+24,by+14,4,14,cyan);rect(bx+32,by+14,4,14,cyan);
+    }
+    // Step back / forward
+    let bg=0xff2a203b;if hover(bx+54,by+8,26,26) {bg=0xff483657;}
+    plate(bx+54,by+8,26,26,bg,2);center(bx+67,by+26,"<",13,0,0,ivory);
+    bg=0xff2a203b;if hover(bx+86,by+8,26,26) {bg=0xff483657;}
+    plate(bx+86,by+8,26,26,bg,2);center(bx+99,by+26,">",13,0,0,ivory);
+    // Speed pill
+    bg=0xff2a203b;if hover(bx+118,by+8,56,26) {bg=0xff483657;}
+    plate(bx+118,by+8,56,26,bg,2);
+    center(bx+146,by+25,replay_speed_text(game_replay_speed_index(replay_player)),12,0,0,gold);
+    // Timeline scrubber
+    let tx=replay_track_x;let tw=replay_track_w;let ty=by+18;
+    rect(tx,ty,tw,6,0xff3a2f4d);
+    let fill=0;if total>0 {fill=cur*tw/total;}
+    if fill>0 {gradient(tx,ty,fill,6,0xff3ec5f0,gold);}
+    gem(tx+fill,ty+3,5,7,ivory);
+    // Timestamp
+    let end=replay_clock_label(tx+tw+12,by+25,cur,ivory);
+    end=label(end+2,by+25,"/",12,0,0,muted);
+    replay_clock_label(end+2,by+25,total,muted);
+    // Camera badge
+    let cbg=0xff2a203b;if hover(bx+bw-134,by+8,122,26) {cbg=0xff483657;}
+    plate(bx+bw-134,by+8,122,26,cbg,2);
+    if replay_cam==REPLAY_CAM_GOD {
+        center(bx+bw-73,by+25,"GOD VIEW",11,0,1,cyan);
+    }else if replay_cam==REPLAY_CAM_OVERHEAD {
+        center(bx+bw-73,by+25,"OVERHEAD",11,0,1,gold);
+    }else {
+        let name=replay_name(replay_seat);
+        if load8(name) {
+            let at=seat_label(bx+bw-124,by+25,replay_seat,11,cyan);
+            label(at+6,by+25,name,11,0,0,ivory);
+        }else {
+            let at=seat_label(bx+bw-98,by+25,replay_seat,11,cyan);
+            label(at+6,by+25,"VIEW",11,0,1,ivory);
+        }
+    }
+    if replay_desync {
+        panel(bx+bw-112,by-28,112,24,0xd06b1420);
+        center(bx+bw-56,by-12,"DESYNC",11,0,2,ivory);
+    }
+    center(bx+bw/2,by+47,"Space Play   ,/. Step   [/] Speed   Left/Right Seek   G God   O Overhead   1-0 Player   C View   H HUD",10,0,0,muted);
+}
 fn draw_hud() {
     hud_count=0;hud_scale();
     if overview {
@@ -867,6 +966,10 @@ fn draw_hud() {
         panel(sw/2-110,sh-47,220,38,ink);
         label(sw/2-84,sh-23,"SEED",13,0,2,muted);
         label(sw/2-16,sh-23,digits(seed,1),15,0,1,gold);
+    }else if replay_playing {
+        if replay_cam==REPLAY_CAM_PLAYER {status();}
+        else {scoreboard(sw/2);replay_spectator_bars();}
+        if replay_hud {replay_hud_bar();}
     }else if mode==MENU {main_menu();if lobby {lobby_ui();}}
     else if mode==PLAY && !holding_help {
         status();

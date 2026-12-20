@@ -18,7 +18,10 @@ fn run_game() {
     if !arguments(argc,argv) {return 0;}
     survival_init();clock=game_clock(60,8);
     if dedicated {return run_server();}
-    restart(selected_seed);
+    if replay_path {
+        replay_load(replay_path);
+        if advance_ticks && !capture {replay_seek(advance_ticks);}
+    }else {restart(selected_seed);}
     if capture {device=render_open_headless(width,height,4);}
     else {device=render_open("Wizard Wars",width,height,GUI_RESIZABLE|GUI_HIGH_DPI);}
     require(device,"Opening OpenGL 4.5");
@@ -31,6 +34,7 @@ fn run_game() {
     }
     if capture {screenshot();}
     else {interactive();}
+    replay_flush();
     disconnect();vr_close();hud_close();graphics_close();
     render_close(device);gui_quit();
     return 0;

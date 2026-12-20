@@ -220,6 +220,7 @@ fn aim_point(p) {
     cursor_x=x+dx*t/1000000;cursor_y=y+dy*t/1000000;cursor_z=z+dz*t/1000000;
 }
 fn observer() {
+    if replay_playing {return actor(as_clamp(replay_seat,0,max_fighters-1));}
     if living(self()) || rules==DUEL || result {return self();}
     let i=0;
     while i<max_fighters {
@@ -258,6 +259,25 @@ fn camera_update() {
         require(game_ortho(view,0,4000,0,0,-980000,-140000,half*width/height,half,130000),"Map camera");
         camera_x=x;camera_y=y;camera_z=z;
         render_float(frame,x,1000);render_float(frame+4,y,1000);render_float(frame+8,z,1000);
+    }else if replay_playing && replay_cam==REPLAY_CAM_GOD {
+        hide_body=0;
+        game_freecam_target(replay_freecam,replay_cam_tmp,10000);
+        perspective(game_x(replay_freecam),game_y(replay_freecam),game_z(replay_freecam),
+            game_x(replay_cam_tmp),game_y(replay_cam_tmp),game_z(replay_cam_tmp),1360000);
+    }else if replay_playing && replay_cam==REPLAY_CAM_OVERHEAD {
+        hide_body=0;
+        let cx=0;let cy=0;let cz=0;let n=0;let i=0;
+        while i<max_fighters {
+            let q=actor(i);
+            if living(q) && species(q)==WIZARD && (i<humans || rules==DUEL || rules==ROYALE || rules==MOBA) {
+                cx=cx+game_x(q);cy=cy+game_y(q);cz=cz+game_z(q);n=n+1;
+            }
+            i=i+1;
+        }
+        if n>0 {cx=cx/n;cy=cy/n;cz=cz/n;}
+        else {cx=game_x(p);cy=game_y(p);cz=game_z(p);}
+        cx=cx+replay_pan_x;cz=cz+replay_pan_z;
+        perspective(cx,cy+replay_overhead_zoom,cz+replay_overhead_zoom*82/100,cx,cy+900,cz,1480000);
     }else {
         let ahead=15000-12*fall;
         let tx=x+load64(p+AIM_X)*ahead/1000000;
@@ -352,7 +372,7 @@ fn draw_actors(pass) {
     while i<max_fighters {
         let p=actor(i);
         let vm_actor=(first_person || vr_mode) && p==observed && hide_body && !pass && !tumbling(p);
-        if living(p) && !load64(p+HIDDEN) && (!(p==observed && hide_body) || vm_actor) {
+        if living(p) && !(load64(p+HIDDEN) && !(replay_playing && replay_cam!=REPLAY_CAM_PLAYER)) && (!(p==observed && hide_body) || vm_actor) {
             let kind=species(p);
             let sn=render__sin(load64(p+YAW));let cs=render__cos(load64(p+YAW));
             if kind==TROLL || kind==ZOMBIE {
@@ -576,13 +596,15 @@ fn scene_lights() {
             emit_light(0,1650,gz,power);
         }
         let d=dungeon_bound+120;let side= -1;
+        let ref_x=game_x(observed);let ref_z=game_z(observed);
+        if replay_playing && replay_cam!=REPLAY_CAM_PLAYER {ref_x=camera_x;ref_z=camera_z;}
         while side<=1 && emitters<6 {
             let k= -18000;
             while k<=18000 && emitters<6 {
-                if dist2(k-game_x(observed),side*d-game_z(observed))<18000*18000 {
+                if dist2(k-ref_x,side*d-ref_z)<18000*18000 {
                     emit_light(k,3850,side*d,4100);
                 }
-                if emitters<6 && dist2(side*d-game_x(observed),k-game_z(observed))<18000*18000 {
+                if emitters<6 && dist2(side*d-ref_x,k-ref_z)<18000*18000 {
                     emit_light(side*d,3850,k,4100);
                 }
                 k=k+9000;

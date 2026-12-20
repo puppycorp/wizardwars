@@ -7,6 +7,7 @@ target/flex --platform tests/survival.flex wizardwars.seta -o target/test-surviv
 target/flex --platform tests/combat.flex wizardwars.seta -o target/test-combat
 target/flex --platform tests/peer.flex wizardwars.seta -o target/test-peer
 target/flex --platform tests/replay.flex wizardwars.seta -o target/test-replay
+target/flex --platform tests/recording.flex wizardwars.seta -o target/test-recording
 target/flex --platform tests/combat-frames.flex wizardwars.seta -o target/test-combat-frames
 target/flex --platform tests/network.flex wizardwars.seta -o target/test-network
 target/flex --platform tests/room-ui.flex wizardwars.seta -o target/test-room-ui
@@ -14,6 +15,7 @@ target/test-network
 target/test-combat
 target/test-survival
 target/test-replay
+target/test-recording
 python3 -u tests/lan.py
 capture() {
     name="$1"
@@ -41,5 +43,9 @@ capture sandbox --mode sandbox --build weaver
 capture map --map
 capture menu --menu
 capture defeat --ticks 2200
+target/wizardwars --mode duel --wand --seed 235 --record target/frame-replay.wwr --capture target/replay-src.png --ticks 150
+target/wizardwars --replay target/frame-replay.wwr --ticks 150 --capture target/replay-play.png
+target/wizardwars --replay target/frame-replay.wwr --ticks 150 --replay-cam god --capture target/replay-god.png
+target/wizardwars --replay target/frame-replay.wwr --ticks 150 --replay-cam overhead --capture target/replay-overhead.png
 target/test-combat-frames
 python3 tests/frames.py

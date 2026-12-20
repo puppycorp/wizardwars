@@ -1,0 +1,152 @@
+import "../game/app.flex";
+
+// End-to-end tests for WizardWars replay recording (.wwr / FXRP v1),
+// deterministic checksum verification, random seeking, transport speeds,
+// God-view free-fly camera, disconnects, and malformed input rejection.
+fn duel_input(t,wrist,basis) {
+    if t==1 {
+        write_command(command(0),FIRE,FIRE,1500,0,6);
+        write_command(command(1),4|ALT,ALT,-1500,0,6);
+    }else if t==15 {
+        write_command(command(0),8,0,0,0,0);
+        write_command(command(1),8|FIRE,FIRE,0,0,0);
+    }else if t==40 {
+        write_command(command(0),ALT,ALT,0,0,0);
+        write_command(command(1),4,0,0,0,0);
+    }else if t==90 {
+        write_command(command(0),1|FIRE,FIRE,2000,-1000,0);
+        write_command(command(1),2,0,-1000,0,0);
+    }else if t==150 {
+        write_command(command(0),0,0,0,0,0);
+        write_command(command(1),FIRE,FIRE,0,0,0);
+    }else {
+        write_command(command(0),load64(command(0)),0,0,0,0);
+        write_command(command(1),load64(command(1)),0,0,0,0);
+    }
+    if t>=20 && t<50 {
+        let sway=(t-35)*8;
+        game_vector(wrist,200+sway,-160,-360);
+        require(encode_hand(hand_command(0),wrist,basis,1,load64(actor(0)+YAW),0),"Encode hand pose");
+    }else {
+        store64(hand_command(0),0);
+    }
+    store64(hand_command(1),0);
+}
+fn run_game() {
+    survival_init();
+    scene=game_scene(world_triangles);local_points=alloc(96);grips=alloc(max_fighters*24);
+    frame=alloc(224);view=game_view();
+    // 1. Record a 240-tick 2-player Duel with wand bolts, flicks, and tracked hand poses.
+    rules=DUEL;humans=2;local_id=0;build=0;party_builds=0;start_slot=6;
+    replay_record_path="target/test-duel-rec.wwr";
+    replay_playing=0;replay_cam_override= -1;
+    restart(235);
+    require(replay_start_recording(),"Start duel recording");
+    let wrist=alloc(24);let basis=alloc(72);bytes_fill(basis,0,72);
+    game_vector(basis,1000000,0,0);
+    game_vector(basis+24,0,1000000,0);
+    game_vector(basis+48,0,0,-1000000);
+    let c0=0;let c60=0;let c120=0;let c180=0;let c240=0;
+    c0=checksum();
+    let t=1;
+    while t<=240 {
+        duel_input(t,wrist,basis);
+        step_pair();
+        if t==60 {c60=checksum();}
+        if t==120 {c120=checksum();}
+        if t==180 {c180=checksum();}
+        if t==240 {c240=checksum();}
+        t=t+1;
+    }
+    require(replay_flush(),"Flush duel replay");
+    require(game_replay_recorded(replay_rec)==240,"Recorded 240 duel ticks");
+
+    // 2. Reload and play tick-by-tick; verify exact checksums and zero desync.
+    replay_load("target/test-duel-rec.wwr");
+    require(replay_playing && game_replay_ticks(replay_player)==240,"Loaded 240 ticks");
+    require(checksum()==c0,"Initial tick 0 checksum mismatch");
+    t=0;
+    while t<240 {
+        require(replay_apply_tick(t),"Replay tick failed");
+        game_replay_commit(replay_player);
+        let cur=game_replay_cursor(replay_player);
+        if cur==60 {require(checksum()==c60,"Tick 60 checksum mismatch");}
+        if cur==120 {require(checksum()==c120,"Tick 120 checksum mismatch");}
+        if cur==180 {require(checksum()==c180,"Tick 180 checksum mismatch");}
+        if cur==240 {require(checksum()==c240,"Tick 240 checksum mismatch");}
+        t=t+1;
+    }
+    require(!replay_desync,"Unexpected replay desync");
+
+    // 3. Random backward and forward seeking.
+    replay_seek(60);require(tick==60 && checksum()==c60 && !replay_desync,"Seek 240->60");
+    replay_seek(180);require(tick==180 && checksum()==c180 && !replay_desync,"Seek 60->180");
+    replay_seek(0);require(tick==0 && checksum()==c0 && !replay_desync,"Seek 180->0");
+    replay_seek(120);require(tick==120 && checksum()==c120 && !replay_desync,"Seek 0->120");
+    replay_seek(240);require(tick==240 && checksum()==c240 && !replay_desync,"Seek 120->240");
+
+    // 4. Playback transport: pause, step forward/back, speeds, smooth slow-mo pose_phase.
+    replay_seek(100);
+    game_replay_set_speed(replay_player,0);require(same(replay_speed_text(0),"0.1x"),"Speed 0.1x");
+    game_replay_set_speed(replay_player,6);require(same(replay_speed_text(6),"8x"),"Speed 8x");
+    game_replay_set_speed(replay_player,1);
+    game_replay_set_paused(replay_player,0);
+    replay_advance(0);
+    replay_advance(16667);
+    require(tick==100 && replay_phase>0 && replay_phase<1000,"Slow-mo sub-tick pose_phase");
+    game_replay_step(replay_player,1);
+    replay_advance(33334);
+    require(tick==101 && game_replay_paused(replay_player) && replay_phase==0,"Single-tick step forward");
+    replay_seek(game_replay_cursor(replay_player)-1);
+    require(tick==100 && game_replay_cursor(replay_player)==100,"Single-tick step backward");
+
+    // 5. God-view free-fly while paused, overhead camera, and player seat switching.
+    replay_enter_god();
+    let gx0=game_x(replay_freecam);let gy0=game_y(replay_freecam);let gz0=game_z(replay_freecam);
+    let frozen_tick=tick;
+    replay_move_mask=1;replay_vert_mask=1;replay_boost=0;
+    replay_advance(100000);
+    replay_advance(180000);
+    replay_move_mask=0;replay_vert_mask=0;
+    require(tick==frozen_tick,"Frozen tick moved during God-view flight");
+    require(game_x(replay_freecam)!=gx0 || game_y(replay_freecam)!=gy0 || game_z(replay_freecam)!=gz0,
+        "God-view camera did not move while paused");
+    replay_enter_overhead();
+    require(replay_cam==REPLAY_CAM_OVERHEAD,"Overhead mode");
+    replay_seat=1;replay_cam=REPLAY_CAM_PLAYER;
+    require(observer()==actor(1),"Player perspective seat switch");
+    replay_seat=0;
+    require(observer()==actor(0),"Player perspective return to seat 0");
+
+    // 6. Mid-match disconnect in 2-player Survival.
+    replay_playing=0;replay_rec=0;replay_saved=0;
+    rules=SURVIVAL;humans=2;local_id=0;build=0;party_builds=0;start_slot=1;
+    replay_record_path="target/test-surv-rec.wwr";
+    restart(77);
+    require(replay_start_recording(),"Start survival recording");
+    let sc120=0;
+    t=1;
+    while t<=120 {
+        if t==40 {leave_turn(1);}
+        write_command(command(0),1,0,0,0,0);
+        if player_present(1) {write_command(command(1),8,0,0,0,0);}
+        store64(hand_command(0),0);store64(hand_command(1),0);
+        step_pair();
+        if t==120 {sc120=checksum();}
+        t=t+1;
+    }
+    require(departed==2,"Seat 1 departed in recording");
+    require(replay_flush(),"Flush survival replay");
+    replay_load("target/test-surv-rec.wwr");
+    replay_seek(120);
+    require(departed==2 && checksum()==sc120 && !replay_desync,"Survival disconnect replay mismatch");
+
+    // 7. Reject malformed and wrong-protocol buffers.
+    let bad=alloc(256);bytes_fill(bad,0,256);
+    require(!replay_load_buffer(bad,256),"Accepted zeroed replay buffer");
+    store64(bad,GAME_REPLAY_MAGIC);store64(bad+8,protocol+1);
+    require(!replay_load_buffer(bad,256),"Accepted wrong-protocol replay buffer");
+
+    say("Replay recording, seeking, slow-mo, God view, disconnects and validation passed.\n");
+    return 0;
+}

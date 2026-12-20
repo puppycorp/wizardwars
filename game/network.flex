@@ -77,6 +77,7 @@ fn room_stop_listening() {
 }
 fn disconnect() {
     if !room_stage {return 0;}
+    replay_flush();
     room_stop_listening();
     if room_stage==LIVE {
         if net_error {say(net_error);say("\n");}
@@ -102,6 +103,7 @@ fn room_drop(i) {
 fn room_launch() {
     humans=room_size;local_id=room_seat;rules=room_mode;start_slot=room_slot;
     party_builds=room_builds;restart(room_seed);
+    replay_start_recording();
     if room_host {authority_start();}
 }
 // A graphical host can start with the people already in the room. Compact

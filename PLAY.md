@@ -223,3 +223,36 @@ For a dedicated server, all seats belong to clients. The server runs without a w
 ```
 
 Add `--once` to exit after one match. Press **Ctrl+C** in the server terminal to stop it.
+
+## Gameplay recording and replay
+
+WizardWars uses the Flexscript engine's portable `FXRP` v1 replay format to record matches in solo, VR, and multiplayer (host, guest, or dedicated server). Every tick captures player commands, optional tracked hand poses, disconnects, and periodic checksums to detect any desync.
+
+```sh
+# Record a match to a replay file
+./play --mode duel --wand --record match.wwr
+
+# Play back a recorded match (optionally jump to tick N or start in god/overhead camera)
+./play --replay match.wwr
+./play --replay match.wwr --replay-cam god --ticks 180
+./play --replay match.wwr --replay-cam overhead
+```
+
+### Replay controls
+
+| Key / Input | Action |
+| --- | --- |
+| Space | Play / pause (restarts from tick 0 if at the end) |
+| `,` / `.` | Step backward / forward one simulation tick (auto-pauses) |
+| `[` / `]` | Decrease / increase speed (`0.1x`, `0.25x`, `0.5x`, `1x`, `2x`, `4x`, `8x`) |
+| Left / Right | Seek backward / forward 5 s (hold **Shift** for 15 s) |
+| Home / End | Jump to start / end of replay |
+| Timeline bar | Click or drag to scrub; click buttons to play, step, change speed, or switch camera |
+| G | God view (detached 6DoF free-fly camera, works even while paused) |
+| O | Overhead tactical view (follows active fighters; scroll to zoom) |
+| `1`–`0` / Tab / N | Follow wizard seat (player perspective) |
+| C | Toggle 1st/3rd person while in player view, or return from God/Overhead |
+| W A S D, E / Q (or Ctrl), Shift | Fly in God view (or pan Overhead view); hold **RMB** and drag to look in God view |
+| F | Re-center God view on watched wizard / reset Overhead pan |
+| H | Show / hide replay HUD bar |
+| Esc | Exit replay |

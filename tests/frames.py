@@ -212,4 +212,14 @@ change = nick.sum(axis=2) - clean.sum(axis=2)
 inside = change[255:496, 566:742]
 assert (inside > 150).sum() > 450 and (inside < -90).sum() > 500, "Missing metal nick"
 assert (np.abs(change) > 90).sum() == (np.abs(inside) > 90).sum(), "Mark left the moving bracer"
-print("Native OpenGL frame checks passed, including Boss Hunt, Dungeon, FPS, VR hands, pull, holsters, crossbow, sword and dismemberment.")
+r_src = frame("replay-src")
+r_play = frame("replay-play")
+r_god = frame("replay-god")
+r_over = frame("replay-overhead")
+for name, img in (("replay-src", r_src), ("replay-play", r_play), ("replay-god", r_god), ("replay-overhead", r_over)):
+    assert img.std() > 20, f"Blank replay frame {name}"
+assert np.abs(r_god - r_play).mean() > 15, "God-view replay camera matches player view"
+assert np.abs(r_over - r_play).mean() > 15, "Overhead replay camera matches player view"
+assert np.abs(r_god[652:708, 160:1120] - r_src[652:708, 160:1120]).mean() > 12, "Missing replay HUD bar in God view"
+assert np.abs(r_over[652:708, 160:1120] - r_src[652:708, 160:1120]).mean() > 12, "Missing replay HUD bar in overhead view"
+print("Native OpenGL frame checks passed, including Boss Hunt, Dungeon, FPS, VR hands, pull, holsters, crossbow, sword, dismemberment and replays.")

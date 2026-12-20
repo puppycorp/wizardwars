@@ -296,52 +296,52 @@ fn step_pair() {
         result=1;winner=1;
         if departed&1 {result=2;winner=2;score_b=duel_score();}
         else {score_a=duel_score();}
-        round_wait=0;return 1;
-    }
-    if round_wait {
+        round_wait=0;
+    }else if round_wait {
         round_wait=round_wait-1;
         if !round_wait {round_no=round_no+1;reset_round();}
-        return 1;
-    }
-    round_tick=round_tick+1;
-    let i=0;
-    while i<humans {
-        if player_present(i) && living(actor(i)) {
-            let c=command(i);let held=load64(c);let pressed=load64(c+8);
-            if humans>1 || load64(hand_command(i)) || load64(hand_state(i)+T_MODE)==HAND_MOUSE {
-                let keys=hand_keys(i);let p=actor(i);
-                if vr_blade_direct(p) && ability(p)!=STAFF {
-                    // Reconstruct sword gestures from the accepted poses on
-                    // every peer. Buttons cannot substitute a second swing.
-                    let mask=(FIRE|THIRD|RELOAD)^ -1;
-                    held=(held&mask)|keys;pressed=(pressed&mask)|(keys&(load64(p+HELD)^ -1));
+    }else {
+        round_tick=round_tick+1;
+        let i=0;
+        while i<humans {
+            if player_present(i) && living(actor(i)) {
+                let c=command(i);let held=load64(c);let pressed=load64(c+8);
+                if humans>1 || load64(hand_command(i)) || load64(hand_state(i)+T_MODE)==HAND_MOUSE {
+                    let keys=hand_keys(i);let p=actor(i);
+                    if vr_blade_direct(p) && ability(p)!=STAFF {
+                        // Reconstruct sword gestures from the accepted poses on
+                        // every peer. Buttons cannot substitute a second swing.
+                        let mask=(FIRE|THIRD|RELOAD)^ -1;
+                        held=(held&mask)|keys;pressed=(pressed&mask)|(keys&(load64(p+HELD)^ -1));
+                    }
                 }
+                require(actor_send_input(actor_address(i),held,pressed,load64(c+16),
+                    load64(c+24),load64(c+32)),"Invalid or duplicate player input");
             }
-            require(actor_send_input(actor_address(i),held,pressed,load64(c+16),
-                load64(c+24),load64(c+32)),"Invalid or duplicate player input");
+            i=i+1;
         }
-        i=i+1;
+        let waves=alive && (rules==SURVIVAL || rules==ESCAPE || rules==CAMPAIGN || rules==DUNGEON);
+        require(actors_tick(humans,departed,round_tick,waves),"Missing actor input");
+        i=0;
+        while i<32 {countdown(spark(i));i=i+1;}
+        i=0;
+        while i<shot_max {
+            if load64(bolt(i)) {fly(bolt(i));}
+            i=i+1;
+        }
+        tension_tick();world_materials();ground_tick();gore_tick();
+        alive=enemies_left();
+        if rules==DUEL {duel_rules();}
+        else if rules==ROYALE {royale_rules();}
+        else if rules==MOBA {lane_rules();}
+        else if rules==RAID {king_rules();}
+        else if rules==DUNGEON {dungeon_rules();}
+        else if !living_ally() {result= -1;}
+        else if rules==SURVIVAL {wave_rules();}
+        else if rules==ESCAPE {escape_rules();}
+        else if rules==CAMPAIGN {campaign_rules();}
     }
-    let waves=alive && (rules==SURVIVAL || rules==ESCAPE || rules==CAMPAIGN || rules==DUNGEON);
-    require(actors_tick(humans,departed,round_tick,waves),"Missing actor input");
-    i=0;
-    while i<32 {countdown(spark(i));i=i+1;}
-    i=0;
-    while i<shot_max {
-        if load64(bolt(i)) {fly(bolt(i));}
-        i=i+1;
-    }
-    tension_tick();world_materials();ground_tick();gore_tick();
-    alive=enemies_left();
-    if rules==DUEL {duel_rules();}
-    else if rules==ROYALE {royale_rules();}
-    else if rules==MOBA {lane_rules();}
-    else if rules==RAID {king_rules();}
-    else if rules==DUNGEON {dungeon_rules();}
-    else if !living_ally() {result= -1;}
-    else if rules==SURVIVAL {wave_rules();}
-    else if rules==ESCAPE {escape_rules();}
-    else if rules==CAMPAIGN {campaign_rules();}
+    if replay_rec && !replay_playing {replay_record_tick();}
     return 1;
 }
 fn step_world() {

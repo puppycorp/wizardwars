@@ -47,6 +47,19 @@ fn read_asset(path) {
     return data;
 }
 fn release_asset(p) {return syscall(11,p-8,load64(p-8)+9,0,0,0,0);}
+fn write_file(path,data,bytes) {
+    if !path || bytes<0 || (bytes>0 && !data) {return 0;}
+    let fd=syscall(2,path,577,420,0,0,0);
+    if fd<0 {return 0;}
+    let off=0;
+    while off<bytes {
+        let n=syscall(1,fd,data+off,bytes-off,0,0,0);
+        if n<=0 {syscall(3,fd,0,0,0,0,0);return 0;}
+        off=off+n;
+    }
+    syscall(3,fd,0,0,0,0,0);
+    return 1;
+}
 fn write_number(n) {
     if n<0 {say("-");n= -n;}
     if n>=10 {write_number(n/10);}
