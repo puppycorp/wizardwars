@@ -1,4 +1,4 @@
-import "../game/render.flex";
+import "../game/desktop.flex";
 
 // Two independent clients sample different display rates. The guest's
 // playspace is turned 90 degrees. Both blades start outside their own

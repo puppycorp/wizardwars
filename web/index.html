@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111026">
+  <title>Wizard Wars</title>
+  <link rel="icon" href="/crest.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/client.mjs"></script>
+</head>
+<body data-phase="home">
+  <svg class="sprites" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="swords" viewBox="0 0 24 24"><path d="m3 3 4 1 11 12-2 2L4 7zm11 16 5-5m-2 3 4 4M3 21l4-4m-2-3 5 5m5-10 4-5 2-1-1 4-3 3M7 16l3-3"/></symbol>
+    <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.3"/><path d="M2 20v-1a7 5 0 0 1 14 0v1Zm14-15a3 3 0 0 1 0 6m2 4a5 4 0 0 1 4 4v1h-3"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4c0-.6-.5-1-1-1H4c-.5 0-1 .4-1 1v10c0 .6.5 1 1 1h1"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="m11 5-6 4H2v6h3l6 4zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="mute" viewBox="0 0 24 24"><path d="m11 5-6 4H2v6h3l6 4zM16 9l6 6m-6 0 6-6"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+    <symbol id="keys" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.2M9.6 9h.2m4.5 0h.2m4.5 0h.2M5 12.5h.2m4.4 0h.2m4.5 0h.2m4.5 0h.2M8 16h8"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m6-6-6 6 6 6"/></symbol>
+    <symbol id="settingsIcon" viewBox="0 0 24 24"><path d="M4 7h7m5 0h4M4 17h3m5 0h8"/><circle cx="13.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></symbol>
+    <symbol id="bars" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+  </svg>
+
+  <canvas id="world" tabindex="0" aria-label="Wizard Wars arena"></canvas>
+  <div id="shade"></div>
+  <nav id="toolbar" aria-label="Display and controls">
+    <button id="controls" type="button"><svg><use href="#keys"/></svg>Controls</button>
+    <button id="volume" aria-label="Mute sound" title="Mute sound"><svg><use href="#speaker"/></svg></button>
+    <button id="fullscreen" aria-label="Toggle fullscreen" title="Toggle fullscreen"><svg><use href="#expand"/></svg></button>
+  </nav>
+
+  <main id="panel">
+    <div id="brand">
+      <svg class="mantle" viewBox="0 0 360 65" fill="none" aria-hidden="true">
+        <path d="M0 37h135l29 12m32 0 29-12h135M63 42h73l27 10m34 0 27-10h73M109 47h29l25 9m34 0 25-9h29"/>
+        <path d="m139 19 41 43 41-43m-72 0 31 34 31-34M180 1l17 27-17 26-17-26Z"/>
+        <path class="spark" d="M180 5l4 19 14 4-14 3-4 19-4-19-14-3 14-4ZM120 36l4-4 4 4-4 4zm112 0 4-4 4 4-4 4z"/>
+      </svg>
+      <h1>Wizard <span>Wars</span></h1>
+    </div>
+
+    <form id="create">
+      <div class="rule"><span>Private match</span></div>
+      <div class="fields">
+        <label class="mode">Game mode
+          <span class="select"><svg><use href="#swords"/></svg><select id="mode" aria-label="Game mode"></select><svg><use href="#down"/></svg></span>
+        </label>
+        <label class="slots">Max players
+          <span class="select"><svg><use href="#people"/></svg><select id="slots" aria-label="Max players"></select><svg><use href="#down"/></svg></span>
+        </label>
+      </div>
+      <p class="hint" id="description"></p>
+      <button class="gold" type="submit" id="createServer"><span>Create Server</span></button>
+      <p class="caption" id="createHint"></p>
+      <button class="subtle" type="button" id="settings"><svg><use href="#settingsIcon"/></svg>Player settings</button>
+    </form>
+
+    <section id="connecting" hidden aria-live="polite">
+      <div class="rule"><span>Private match</span></div>
+      <h2 id="connectingText">Joining room…</h2>
+      <button class="subtle leave"><svg><use href="#back"/></svg>Back</button>
+    </section>
+    <section id="lobby" hidden>
+      <div class="rule"><span id="roomTitle"></span></div>
+      <h2 id="status" aria-live="polite">Invite a friend</h2>
+      <p id="roomHint" class="caption"></p>
+      <div id="inviteBox">
+        <label for="invite">Invite link</label>
+        <div class="invite-row">
+          <input id="invite" readonly spellcheck="false">
+          <button id="copyLink" class="gold"><svg><use href="#copy"/></svg><span>Copy Link</span></button>
+        </div>
+        <p id="copyNote" role="status"></p>
+      </div>
+      <ul id="players" aria-label="Room players"></ul>
+      <button id="again" class="gold" hidden>Play again</button>
+      <button id="early" class="gold" hidden>Start match</button>
+      <button class="subtle leave"><svg><use href="#back"/></svg>Leave room</button>
+    </section>
+    <section id="failure" hidden role="alert">
+      <div class="rule"><span>Private match</span></div>
+      <h2>Can’t enter the arena</h2>
+      <p id="problem" class="caption"></p>
+      <button id="retry" class="gold">Try again</button>
+      <button class="subtle leave"><svg><use href="#back"/></svg>Back to menu</button>
+    </section>
+    <noscript>Enable JavaScript to play Wizard Wars.</noscript>
+  </main>
+
+  <div id="loading" role="status"><span>Loading arena</span><progress max="1" value="0"></progress></div>
+  <div id="gameUI" hidden>
+    <button id="menu" title="Match menu" aria-label="Match menu"><svg><use href="#bars"/></svg></button>
+    <div id="aimHint">Click to aim <span>◆</span> WASD to move</div>
+    <div id="touch">
+      <div id="stick" aria-label="Move"><i></i></div>
+      <button data-button="1" class="cast">Cast</button>
+      <button data-button="3" class="alt">Alt</button>
+      <button data-key="20" class="guard">Guard</button>
+      <button data-key="9" class="dash">Dash</button>
+      <button data-key="44" class="jump">Jump</button>
+      <button id="nextSpell">Next spell</button>
+    </div>
+  </div>
+  <dialog id="player">
+    <form id="preferences">
+      <button type="button" class="close" aria-label="Close settings"><svg><use href="#close"/></svg></button>
+      <h2>Player settings</h2>
+      <label>Wizard name <small>Optional</small><input id="name" maxlength="8" pattern="[A-Za-z0-9]{0,8}" placeholder="Automatic" autocomplete="off" title="Up to 8 letters or numbers"></label>
+      <label>Loadout<span class="select"><select id="build"></select><svg><use href="#down"/></svg></span></label>
+      <p class="hint" id="spells"></p>
+      <button class="gold">Save settings</button>
+    </form>
+  </dialog>
+  <dialog id="guide">
+    <button type="button" class="close" aria-label="Close controls"><svg><use href="#close"/></svg></button>
+    <h2>Controls</h2>
+    <div class="instructions">
+      <p><kbd>W A S D</kbd>Move</p><p><kbd>Mouse</kbd>Aim</p>
+      <p><kbd>Left click</kbd>Cast or charge</p><p><kbd>Right click</kbd>Alternate cast</p>
+      <p><kbd>1 – 0</kbd>Choose slot</p><p><kbd>Wheel</kbd>Cycle slots</p>
+      <p><kbd>Q</kbd>Parry or guard</p><p><kbd>F</kbd>Dash</p>
+      <p><kbd>Space</kbd>Jump</p><p><kbd>Shift</kbd>Sprint</p>
+      <p><kbd>E / G</kbd>Take or drop</p><p><kbd>X</kbd>Use flask</p>
+      <p><kbd>V</kbd>Guide blade or wand</p><p><kbd>C</kbd>Change camera</p>
+      <p><kbd>Tab</kbd>Players and help</p><p><kbd>Esc</kbd>Release mouse</p>
+    </div>
+    <p class="touch-help">Drag on the left to move, swipe on the right to aim. Tap the spell bar to change slots. Landscape works best.</p>
+    <button class="gold close" id="resume">Back</button>
+    <button class="subtle leave" id="exitMatch" hidden>Leave match</button>
+  </dialog>
+</body>
+</html>

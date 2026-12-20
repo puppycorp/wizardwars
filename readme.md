@@ -1,8 +1,32 @@
 # WizardWars
 
-WizardWars is a third-person arena game built in Flexscript for x86-64 Linux. SetaScript drives the combatants and shaders. Pick a spell build, duel another wizard and turn a well-timed block into a shot at a new target. Destroy a watch house, freeze water into cover or tether loose objects to the scenery.
+WizardWars is a third-person arena game built in Flexscript for browsers and x86-64 Linux. SetaScript drives the combatants and shaders. Pick a spell build, duel another wizard and turn a well-timed block into a shot at a new target. Destroy a watch house, freeze water into cover or tether loose objects to the scenery.
 
-## Play
+## Play in a browser
+
+Choose a mode and set **Max players** to **1** for **Play solo**. A solo Duel pits you against a bot.
+
+For a shared room, select **Create Server**, then **Copy Link**. Send the link to friends on your network. Opening it assigns a seat and loads the game immediately. The host can choose **Start solo** or **Start match** with the players already there. A full room starts as soon as everyone is ready. Friends can join before the match or between rematches. See the [browser controls](PLAY.md#browser-rooms).
+
+### Run a private room service
+
+On the computer hosting the game, install the build dependencies below and Bun (tested with 1.3.11). Start one service for the group.
+
+```sh
+./build.sh serve --lan
+```
+
+Open the printed URL on a device on the same network. The host needs one reachable TCP port, **42421** by default. Set `PORT` to choose another. On Linux, `--lan` uses the default IPv4 route. To select a network interface explicitly, run `./build.sh serve --lan enp7s0` with your own interface name. The service listens on that private IPv4 address and accepts only its local subnet. It leaves the firewall unchanged. Use the printed numeric address so the host and invitation checks match.
+
+For two tabs on just this computer, run `./build.sh serve` and visit `http://127.0.0.1:42421/`. A loopback link only works on that computer. For a separate host, `./build.sh web` creates a self-contained `target/web/` directory. Copy that directory to a machine with Bun and run `bun server.mjs --lan` there. Players only need a WebGL 2 browser. Hardware acceleration is recommended.
+
+Each shared room has a random invitation URL. Anyone with network access can create rooms and anyone with the link can claim an open seat. Use a trusted network. Links expire after a minute with nobody connected, after 30 minutes of inactivity in the lobby, or when the service stops. Every mode supports one player. The maximum is two in Duel, ten in Nexus and eight in other modes. The service allows 64 rooms and eight simultaneous games by default.
+
+The [room service](web/rooms.mjs) starts a separate WebAssembly instance per active match. The [web platform](web/client.flex) links the shared Flexscript simulation and SetaScript actors, input, character models, shaders and HUD. The host validates controls, advances time at 60 ticks per second and sends each seat its accepted turns over WebSocket. Browsers reproduce each turn and verify the checksum. Desktop TCP rooms and browser rooms have separate transports.
+
+The [browser loader](web/assets.mjs) checks each download against the size and CRC32 recorded by the build. If a file is incomplete or damaged, it requests a fresh uncompressed copy once. Deploy the entire build together so the resource list, models and game code stay in sync.
+
+## Play on Linux
 
 Run [run.sh](run.sh) to build and start the game. It forwards game options to the executable.
 
@@ -17,6 +41,8 @@ See the [player guide](PLAY.md) for abilities, pickups, multiplayer instructions
 Press **V**, **3**, then **Enter** or run `./run.sh --mode boss` to face the Hollow King. His two-handed slam tears up the courtyard and sends a shockwave through the pillars. Jump the wave, dodge falling stone and turn his fireballs back on him.
 
 ## Multiplayer
+
+For browser invites, see [Play in a browser](#play-in-a-browser). The following instructions cover native TCP rooms.
 
 Choose the host's mode and build, press **H**, then press **L** to select a LAN IPv4 address. Change the total player count with **Left / Right** and press **Enter**. On the other computers, select a build, press **J** and enter the host's address. The default TCP port is 42420. To test on one machine, leave the address blank. See the [player guide](PLAY.md#multiplayer) for room controls and disconnect rules.
 
@@ -76,6 +102,10 @@ The archive includes the native executable with embedded shaders, baked models, 
 The mode names are `duel`, `survival`, `sandbox`, `royale`, `escape`, `campaign`, `moba`, `boss` and `dungeon`. The builds are `ember`, `tempest` and `weaver`. Use `--wand` to start with the 27 cm magic wand in slot 6 (fast arcane bolts, timed flick block/reflect, stun on MMB, disarm on R), `--crossbow` to start with the Windlass Crossbow in slot 9 (hold RMB / wind crank two-handed in VR before firing), `--fps` to start in first-person view (or press **C** in-game), `--record FILE` to save a deterministic `FXRP` v1 replay, `--replay FILE` (with optional `--replay-cam player|god|overhead` and `--ticks N`) to watch a saved match with variable speed (`0.1x`–`8x`), single-tick stepping, timeline scrubbing, and free-fly God view, and `--vr`, `--vr-sbs`, or `--vr-openxr` with optional `--ipd N` (45–85 mm) for stereo VR with 1:1 hand-tracked sword swings, wand aiming/flick reflection, two-handed Bow/Crossbow, and body holsters. Interactive games pick a new seed at startup unless supplied. A capture defaults to seed 42, advances the specified number of ticks without input, then writes a 1280 × 720 PNG. Use `--menu` or `--map` instead of `--ticks` to capture those views.
 
 The [tests](tests/) exercise charged spells, [wand knockdowns](tests/stun.flex), [walkable craters and debris hits](tests/firebolt.flex), blade contact, dodging, timed reflection, movement, inventories, collapse, bot navigation, sound and complete matches. They test actor lifetimes and message delivery, compare 18,900 ticks from both viewpoints against nine reference runs, run independent TCP rooms in all nine modes and inspect OpenGL frame readbacks. The [network suite](tests/lan.py) also stalls a client, verifies bot takeover, drives the graphical lobby and exercises the server from an empty directory. No desktop session is needed. Use `LIBGL_ALWAYS_SOFTWARE=1 ./build.sh test` on a machine with Mesa software rendering.
+
+### Browser checks
+
+Run `./build.sh test-web` with Bun, Chromium and a matching `chromedriver` on PATH. Set `CHROMIUM` to choose the browser executable or `WEB_TEST_VULKAN=1` to exercise Vulkan-backed WebGL. The tests verify solo and full rosters in all nine modes, concurrent rooms, input, checksums, early starts and rematches. Two independent headless browser profiles exercise **Play solo**, **Create Server**, **Copy Link**, **Start solo**, automatic entry, rendering, controls and a disconnect. To run the server checks alone after building, use `bun tests/web.mjs`.
 
 ## SetaScript
 

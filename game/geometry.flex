@@ -1,4 +1,4 @@
-import "lobby.flex";
+import "replay.flex";
 
 global scene=0;
 global overview=0;

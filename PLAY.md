@@ -1,5 +1,7 @@
 # WizardWars player guide
 
+Have an invite link? Open it in your browser and you’ll join automatically. See [Browser rooms](#browser-rooms) for controls and hosting.
+
 On x86-64 Linux, run `./play` in the extracted game folder or `./run.sh` in the source tree. The graphical client needs glibc, SDL2 and an OpenGL 4.5 driver.
 
 Use **Up / Down** to choose a mode and **Tab** or **Left / Right** to choose a build. **Enter** starts a local game. Press **H** to [host a multiplayer match](#multiplayer) or **J** to join one. You can also click the menu. **V** switches between the main and experimental modes.
@@ -163,6 +165,21 @@ Wood catches fire and can spread it to touching wood. Stone resists heat and nee
 Flying rubble can hurt anyone, including the caster and nearby allies. Large, fast pieces hit harder and can knock you back. Face an incoming chunk and hold **Q**, or select **2** and hold **right mouse** for a dome if the building is falling around you. Hits cost mana. Once the dust settles, use Gravity to grab a loose piece and throw it back.
 
 ## Multiplayer
+
+### Browser rooms
+
+1. Open the WizardWars page on your network. If you have an invite link, open it directly and skip the other steps.
+2. Choose a mode and set **Max players**, including yourself. **Player settings** lets you choose a wizard name and loadout.
+3. For a solo game, set **Max players** to **1** and select **Play solo**. All modes support solo play. In Duel you face a bot.
+4. To invite friends, choose a larger maximum, select **Create Server**, then **Copy Link**. Share the link and keep the room open. You can select **Start solo** while alone or **Start match** once everyone in the room has loaded. A full room starts automatically.
+
+You can move with **WASD** as soon as you enter the arena. Click the arena to aim with the mouse. **Left click** casts, **right click** uses the alternate ability, **1–0** selects a slot and **Q** guards or parries. Hold **Tab** for the roster. **Esc** releases the mouse so you can open the match menu. If mouse capture is unavailable, drag to aim or use the arrow keys to turn. On a phone, turn it sideways and use the stick, swipe to aim, then tap **Cast** or a spell slot.
+
+Friends can join before a match starts or between matches. Starting early keeps the same link and maximum for the next match. Leaving a duel forfeits it. Use **Play again** for a rematch. If the lobby stays empty for one minute, the link expires.
+
+The [private hosting instructions](readme.md#run-a-private-room-service) explain how to start a room service.
+
+### Native multiplayer
 
 Use the same game version and mods on a trusted LAN or private network. You need a direct TCP connection to the host. The default port is **42420**. These rooms have no password, encryption, public matchmaking or automatic reconnect.
 

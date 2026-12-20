@@ -1,4 +1,4 @@
-// Multiplayer menu and in-match overlay. All positions use HUD units.
+// Desktop multiplayer menu. All positions use HUD units.
 fn lobby_action(code,click) {
     let x=sw/2;let y=sh/2;
     if click && hover(x-130,y+192,260,42) {close_lobby();return 1;}
@@ -64,9 +64,6 @@ fn room_form(x,y) {
     let bg=gold;if hover(x-224,y+121,448,52) {bg=ivory;}
     panel(x-224,y+121,448,52,bg);center(x,y+153,prompt,15,0,2,plum);
 }
-fn seat_label(x,y,i,size,c) {
-    return label(label(x,y,"P",size,0,0,c),y,digits(i+1,1),size,0,0,c);
-}
 fn waiting_room(x,y) {
     let title="Waiting for players";
     if !room_mask {title="Connecting";}
@@ -119,56 +116,4 @@ fn lobby_ui() {
     if lobby==3 {waiting_room(x,y);}else {room_form(x,y);}
     let c=muted;if hover(x-130,y+192,260,42) {c=ivory;}
     center(x,y+217,"ESC    BACK",13,0,2,c);
-}
-fn party_badge() {
-    let x=sw-92;let y=174;
-    panel(x-72,y-17,144,31,ink);
-    seat_label(x-59,y+4,local_id,13,cyan);
-    if room_host {right_label(x+56,y+4,"HOST",12,ivory);}
-    else {
-        let c=ivory;if latency>120 {c=gold;}
-        right_label(x+30,y+4,digits(latency,1),13,c);right_label(x+56,y+4,"ms",12,c);
-        if stream_idle(0,gui_monotonic_ns()/1000000)>600 {toast(190,"Waiting for host",gold);}
-    }
-}
-// Keep the combat controls nearby while Tab shows the live roster.
-fn party_board() {
-    let x=sw/2;let y=sh/2;
-    rect(0,0,sw,sh,0x62120323);panel(x-411,y-239,822,478,0xf5100d22);
-    label(x-362,y-180,mode_name(rules),25,1,1,ivory);
-    if rules==DUNGEON {
-        let at=label(x-216,y-180,"FLOOR",15,0,2,gold);
-        label(at+8,y-180,digits(dungeon_floor,1),18,0,0,ivory);
-    }
-    label(x+114,y-180,"Controls",24,1,1,ivory);
-    rect(x-362,y-156,724,1,gold);
-    label(x-355,y-125,"PLAYER",12,0,1,muted);
-    label(x-184,y-125,"BUILD",12,0,1,muted);
-    label(x-82,y-125,"STATUS",12,0,1,muted);
-    right_label(x+44,y-125,"KILLS",12,muted);
-    let i=0;
-    while i<humans {
-        let line=y-94+i*29;let p=actor(i);let c=cyan;let state_text="ALIVE";
-        if hostile(p,self()) {c=red;}
-        if !living(p) {state_text="DOWN";}
-        if !player_present(i) {
-            state_text="LEFT";if rules==ROYALE || rules==MOBA {state_text="BOT";}
-        }
-        if i==local_id {
-            rect(x-365,line-19,426,26,0xff342a46);rect(x-365,line-19,3,26,gold);
-        }
-        let name=room_name(i);let nc=ivory;
-        if i==local_id {nc=gold;if !load8(name) {name="YOU";}}
-        seat_label(x-355,line,i,14,c);label(x-311,line,name,13,0,0,nc);
-        label(x-184,line,build_name(player_build(i)),13,0,1,ivory);
-        label(x-82,line,state_text,12,0,1,c);right_label(x+44,line,digits(load64(p+KILLS),1),14,ivory);
-        i=i+1;
-    }
-    let a=x+114;
-    guide_row(a,y-107,"WASD","Move");guide_row(a,y-76,"MOUSE","Aim");
-    guide_row(a,y-45,"L / R / MID","Use ability");guide_row(a,y-14,"1 - 0","Select slot");
-    guide_row(a,y+17,"Q","Parry or guard");guide_row(a,y+48,"F / SHIFT","Dash or sprint");
-    guide_row(a,y+79,"SPACE","Jump");guide_row(a,y+110,"E / G","Take or drop");
-    guide_row(a,y+141,"X / R","Flask or reload");
-    center(x,y+207,"Release Tab to return     /     Esc to leave the match",13,0,1,muted);
 }

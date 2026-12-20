@@ -1,4 +1,5 @@
-import "../flexscript/libs/game/native.flex";
+import "../flexscript/libs/game.flex";
+import "../flexscript/lib/bytes.flex";
 import "../flexscript/libs/game/fracture.flex";
 
 // Simulation units are millimetres, millidegrees and 60 Hz ticks.

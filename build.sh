@@ -38,6 +38,15 @@ BRIDGE
 fi
 
 python3 -B tools/bake.py
+case "${1:-build}" in
+    web|serve|test-web)
+        python3 -B tools/web.py
+        case "$1" in
+            serve) shift; exec bun target/web/server.mjs "$@" ;;
+            test-web) exec tests/web.sh ;;
+        esac
+        exit 0 ;;
+esac
 python3 tools/shaders.py
 target/flex --platform wizardwars.flex wizardwars.seta -o target/wizardwars.new
 mv target/wizardwars.new target/wizardwars
@@ -47,5 +56,5 @@ case "${1:-build}" in
     test) exec tests/check.sh ;;
     test-webgpu) exec tests/webgpu.sh ;;
     package) exec tools/package.sh ;;
-    *) echo "Usage: ./build.sh [build|run [OPTIONS]|test|test-webgpu|package]" >&2; exit 2 ;;
+    *) echo "Usage: ./build.sh [build|run [OPTIONS]|test|test-webgpu|web|serve|test-web|package]" >&2; exit 2 ;;
 esac

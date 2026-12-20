@@ -89,3 +89,23 @@ fn process_args() {
     }
     store64(args,count);return args;
 }
+
+fn replay_flush() {
+    if !replay_record_path || !replay_rec || replay_saved || !game_replay_recorded(replay_rec) {return 0;}
+    let size=game_replay_size(replay_rec);
+    if !write_file(replay_record_path,game_replay_bytes(replay_rec),size) {
+        say("WizardWars: could not write replay file\n");
+        return 0;
+    }
+    replay_saved=1;
+    say("Saved replay (");write_number(game_replay_recorded(replay_rec));
+    say(" ticks, ");write_number(size);say(" bytes) to ");
+    say(replay_record_path);say("\n");
+    return 1;
+}
+
+fn replay_load(path) {
+    replay_buf=read_asset(path);
+    require(replay_load_buffer(replay_buf,load64(replay_buf-8)),"Invalid or incompatible replay file");
+    return 1;
+}

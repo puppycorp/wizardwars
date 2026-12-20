@@ -1,5 +1,4 @@
 import "checksum.flex";
-import "io.flex";
 
 // The authority owns time, seats, world state and outcomes. Every snapshot
 // carries the accepted turn for each occupied seat as well as its final pose.

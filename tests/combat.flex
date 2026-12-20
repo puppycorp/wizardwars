@@ -1,4 +1,4 @@
-import "../game/render.flex";
+import "../game/desktop.flex";
 import "fixtures.flex";
 import "melee.flex";
 import "cutting.flex";

@@ -1,5 +1,4 @@
 import "render.flex";
-import "party.flex";
 
 global hud_material=0;
 global hud_texture=0;
@@ -26,9 +25,7 @@ global hover_x= -1;
 global hover_y= -1;
 
 fn hud_init() {
-    hud_material=require(render_material(device,shader_hud_vertex(device),shader_hud_fragment(device)),"HUD material");
-    render_material_state(hud_material,1,0);
-    render_material_depth(hud_material,0,0);
+    hud_material=make_hud_material();
     hud_buffer=alloc(32000*36);
     hud_size=alloc(16);hud_digits=alloc(32);
     nameplates=alloc(max_fighters*16);
@@ -38,10 +35,6 @@ fn hud_init() {
     advances=bytes_copy(alloc(192),file,192);
     hud_texture=require(render_texture_2d(device,1024,768,1,file+192,1024*768,1,1,0),"Font texture");
     release_asset(file);
-}
-fn hud_close() {
-    render_texture_close(device,hud_texture);
-    render_mesh_close(hud_mesh);render_material_close(hud_material);
 }
 fn vertex(x,y,u,v,col) {
     require(hud_count<32000,"HUD capacity");
@@ -619,10 +612,12 @@ fn status() {
             i=i+1;
         }
     }
-    aim_hud(p);scoreboard(x);vitals(p);radar(sw-91,87);
+    let score_x=x;let radar_y=87;
+    if sw<1000 {score_x=sw-216;radar_y=188;}
+    aim_hud(p);scoreboard(score_x);vitals(p);radar(sw-91,radar_y);
     let i=1;
     while i<=10 {slot_ui(p,x-339+(i-1)*68,sh-78,i);i=i+1;}
-    skill_help(p);
+    if sw>=1000 {skill_help(p);}
     let d=closest_pickup(p);
     if d && !stunned(p) {
         panel(x-111,sh-143,222,34,ink);
@@ -822,8 +817,8 @@ fn controls() {
         center(x,y+176,"Release Tab to close",13,0,1,muted);
     }
 }
-fn outcome() {
-    let x=sw/2;let y=sh/2;let title="DEFEAT";
+fn outcome_title() {
+    let title="DEFEAT";
     if result==team(self()) {title="VICTORY";}
     if rules==ESCAPE && result==1 {title="ESCAPED";}
     if rules==MOBA && result== -1 {title="DRAW";}
@@ -831,6 +826,10 @@ fn outcome() {
     if rules==RAID && result==1 {title="KING FALLEN";}
     if rules==DUNGEON {title="FALLEN";}
     if net_error {title="DISCONNECTED";}
+    return title;
+}
+fn outcome() {
+    let x=sw/2;let y=sh/2;let title=outcome_title();
     rect(0,0,sw,sh,0x68100323);panel(x-313,y-166,626,332,0xe2100d22);
     center(x,y-111,mode_name(rules),16,0,3,gold);
     center(x,y-46,title,46,1,3,ivory);flourish(x,y-18,188);
@@ -958,27 +957,13 @@ fn replay_hud_bar() {
     }
     center(bx+bw/2,by+47,"Space Play   ,/. Step   [/] Speed   Left/Right Seek   G God   O Overhead   1-0 Player   C View   H HUD",10,0,0,muted);
 }
-fn draw_hud() {
-    hud_count=0;hud_scale();
-    if overview {
-        panel(sw/2-130,10,260,40,ink);
-        center(sw/2,36,"ARENA MAP",19,1,3,gold);
-        panel(sw/2-110,sh-47,220,38,ink);
-        label(sw/2-84,sh-23,"SEED",13,0,2,muted);
-        label(sw/2-16,sh-23,digits(seed,1),15,0,1,gold);
-    }else if replay_playing {
-        if replay_cam==REPLAY_CAM_PLAYER {status();}
-        else {scoreboard(sw/2);replay_spectator_bars();}
-        if replay_hud {replay_hud_bar();}
-    }else if mode==MENU {main_menu();if lobby {lobby_ui();}}
-    else if mode==PLAY && !holding_help {
-        status();
-        if room_stage==LIVE {party_badge();}
-        if market_open {store_ui();}
-    }
-    else if mode==PLAY && humans>1 {party_board();}
-    else if mode==LOST {outcome();}
-    else {controls();}
+fn match_hud() {
+    if holding_help {party_board();return 1;}
+    status();
+    if room_stage==LIVE {party_badge();}
+    if market_open {store_ui();}
+}
+fn hud_submit() {
     render_float(hud_size,sw,1);render_float(hud_size+4,sh,1);
     render_float(hud_size+8,clock_fx,60);
     require(render_mesh_upload(hud_mesh,hud_buffer,hud_count,0x88e0) &&
@@ -1059,4 +1044,61 @@ fn store_ui() {
     center(x,y+142,"1 - 5   Upgrade a spell       6 - 0   Buy an item",14,0,1,gold);
     center(x,y+173,"The match continues. Press B to close.",13,0,0,muted);
     if load64(p+TOAST) {toast(y+242,load64(p+MESSAGE),gold);}
+}
+
+fn seat_label(x,y,i,size,c) {
+    return label(label(x,y,"P",size,0,0,c),y,digits(i+1,1),size,0,0,c);
+}
+fn party_badge() {
+    let x=sw-92;let y=174;
+    if sw<1000 {y=278;}
+    panel(x-72,y-17,144,31,ink);
+    seat_label(x-59,y+4,local_id,13,cyan);
+    if room_host {right_label(x+56,y+4,"HOST",12,ivory);}
+    else {
+        let c=ivory;if latency>120 {c=gold;}
+        right_label(x+30,y+4,digits(latency,1),13,c);right_label(x+56,y+4,"ms",12,c);
+        if server_idle()>600 {toast(190,"Waiting for host",gold);}
+    }
+}
+// Keep the combat controls nearby while Tab shows the live roster.
+fn party_board() {
+    let x=sw/2;let y=sh/2;
+    rect(0,0,sw,sh,0x62120323);panel(x-411,y-239,822,478,0xf5100d22);
+    label(x-362,y-180,mode_name(rules),25,1,1,ivory);
+    if rules==DUNGEON {
+        let at=label(x-216,y-180,"FLOOR",15,0,2,gold);
+        label(at+8,y-180,digits(dungeon_floor,1),18,0,0,ivory);
+    }
+    label(x+114,y-180,"Controls",24,1,1,ivory);
+    rect(x-362,y-156,724,1,gold);
+    label(x-355,y-125,"PLAYER",12,0,1,muted);
+    label(x-184,y-125,"BUILD",12,0,1,muted);
+    label(x-82,y-125,"STATUS",12,0,1,muted);
+    right_label(x+44,y-125,"KILLS",12,muted);
+    let i=0;
+    while i<humans {
+        let line=y-94+i*29;let p=actor(i);let c=cyan;let state_text="ALIVE";
+        if hostile(p,self()) {c=red;}
+        if !living(p) {state_text="DOWN";}
+        if !player_present(i) {
+            state_text="LEFT";if rules==ROYALE || rules==MOBA {state_text="BOT";}
+        }
+        if i==local_id {
+            rect(x-365,line-19,426,26,0xff342a46);rect(x-365,line-19,3,26,gold);
+        }
+        let name=room_name(i);let nc=ivory;
+        if i==local_id {nc=gold;if !load8(name) {name="YOU";}}
+        seat_label(x-355,line,i,14,c);label(x-311,line,name,13,0,0,nc);
+        label(x-184,line,build_name(player_build(i)),13,0,1,ivory);
+        label(x-82,line,state_text,12,0,1,c);right_label(x+44,line,digits(load64(p+KILLS),1),14,ivory);
+        i=i+1;
+    }
+    let a=x+114;
+    guide_row(a,y-107,"WASD","Move");guide_row(a,y-76,"MOUSE","Aim");
+    guide_row(a,y-45,"L / R / MID","Use ability");guide_row(a,y-14,"1 - 0","Select slot");
+    guide_row(a,y+17,"Q","Parry or guard");guide_row(a,y+48,"F / SHIFT","Dash or sprint");
+    guide_row(a,y+79,"SPACE","Jump");guide_row(a,y+110,"E / G","Take or drop");
+    guide_row(a,y+141,"X / R","Flask or reload");
+    center(x,y+207,party_hint(),13,0,1,muted);
 }

@@ -1,5 +1,8 @@
+import "desktop.flex";
+import "party.flex";
+import "controls.flex";
 import "hud.flex";
-import "audio.flex";
+import "sdl-audio.flex";
 
 global window=0;
 global running=1;
@@ -10,6 +13,37 @@ global quiet=0;
 global selected_seed=0;
 global has_seed=0;
 global single_match=0;
+
+fn party_hint() {return "Release Tab to return     /     Esc to leave the match";}
+fn server_idle() {return stream_idle(0,gui_monotonic_ns()/1000000);}
+fn make_hud_material() {
+    hud_material=require(render_material(device,shader_hud_vertex(device),shader_hud_fragment(device)),"HUD material");
+    render_material_state(hud_material,1,0);
+    render_material_depth(hud_material,0,0);
+    return hud_material;
+}
+fn hud_close() {
+    render_texture_close(device,hud_texture);
+    render_mesh_close(hud_mesh);render_material_close(hud_material);
+}
+fn draw_hud() {
+    hud_count=0;hud_scale();
+    if overview {
+        panel(sw/2-130,10,260,40,ink);
+        center(sw/2,36,"ARENA MAP",19,1,3,gold);
+        panel(sw/2-110,sh-47,220,38,ink);
+        label(sw/2-84,sh-23,"SEED",13,0,2,muted);
+        label(sw/2-16,sh-23,digits(seed,1),15,0,1,gold);
+    }else if replay_playing {
+        if replay_cam==REPLAY_CAM_PLAYER {status();}
+        else {scoreboard(sw/2);replay_spectator_bars();}
+        if replay_hud {replay_hud_bar();}
+    }else if mode==MENU {main_menu();if lobby {lobby_ui();}}
+    else if mode==PLAY && (!holding_help || humans>1) {match_hud();}
+    else if mode==LOST {outcome();}
+    else {controls();}
+    hud_submit();
+}
 
 fn change_mode(next) {
     if next==LOST {replay_flush();}
@@ -23,22 +57,6 @@ fn change_mode(next) {
     }
     if next==PLAY && !room_stage && !replay_playing && !tick {replay_start_recording();}
     mode=next;
-}
-fn key_bit(code) {
-    if code==225 || code==229 {return SPRINT;}
-    if code==224 || code==228 {return CROUCH;}
-    if code==44 {return JUMP;}
-    if code==29 {return PRONE;}
-    if code==20 {return BLOCK;}
-    if code==21 {return RELOAD;}
-    if code==8 {return PICK;}
-    if code==10 {return DROP;}
-    if code==15 {return LOCK;}
-    if code==9 {return DASH;}
-    if code==27 {return ELIXIR;}
-    if code==GUI_KEY_LEFT {return TURN_LEFT;}
-    if code==GUI_KEY_RIGHT {return TURN_RIGHT;}
-    return game_move_key(code);
 }
 fn enter_menu() {
     replay_flush();
@@ -130,54 +148,10 @@ fn handle_event(e) {
         if click {return menu_action(0,1);}
         return 0;
     }
-    let bit=0;
-    if !vr_mode && code==25 && (down || kind==GUI_KEY_UP) {
-        if down && !market_open && living(self()) && (sword(ability(self())) || ability(self())==STAFF) {guide_begin();}
-        else {guide_active=0;}
-        return 1;
-    }
-    if guide_active {
-        if kind==GUI_MOUSE_MOVE {guide_motion(gui_event_dx(e),gui_event_dy(e));return 1;}
-        if sword(ability(self())) && (kind==GUI_MOUSE_DOWN || kind==GUI_MOUSE_UP) && gui_event_button(e)==1 {
-            guide_button(kind==GUI_MOUSE_DOWN);return 1;
-        }
-    }
-    if down || kind==GUI_KEY_UP {
-        if code==43 {holding_help=down;return 1;}
-        if down && code==6 && !vr_mode && !market_open {first_person=!first_person;fp_toast=90;return 1;}
-        if down && !market_open && (code==47 || code==48 || code==49) {
-            let hz=HOLSTER_BACK;
-            if code==47 {hz=HOLSTER_LEFT;}else if code==48 {hz=HOLSTER_RIGHT;}
-            if game_input_held(input)&SPRINT {holster_stow(self(),hz);}
-            else {holster_draw(self(),hz);}
-            return 1;
-        }
-        if down && code==5 && (rules==MOBA || rules==DUNGEON) {market_open=!market_open;return 1;}
-        if down && !market_open && code==23 && ability(self())==STAFF {choice=13;return 1;}
-        if down && code>=30 && code<=39 {
-            choice=code-29;
-            if market_open {choice=choice+20;}
-            return 1;
-        }
-        bit=key_bit(code);
-    }
-    if kind==GUI_MOUSE_DOWN || kind==GUI_MOUSE_UP {
-        down=kind==GUI_MOUSE_DOWN;
-        if gui_event_button(e)==1 {bit=FIRE;}
-        if gui_event_button(e)==3 {bit=ALT;}
-        if gui_event_button(e)==2 {bit=THIRD;}
-    }
-    if bit {
-        let held=game_input_held(input);
-        if down {game_input_sample(input,held|bit);}
-        else {game_input_sample(input,held&(bit^ -1));}
-    }
-    if kind==GUI_MOUSE_MOVE {
-        mouse_x=mouse_x+gui_event_dx(e)*105;mouse_y=mouse_y-gui_event_dy(e)*105;
-    }
-    if kind==GUI_WHEEL && gui_event_dy(e) {
-        choice=11;if gui_event_dy(e)<0 {choice=12;}
-    }
+    if down || kind==GUI_KEY_UP {play_key(code,down);}
+    if kind==GUI_MOUSE_DOWN || kind==GUI_MOUSE_UP {play_mouse(gui_event_button(e),kind==GUI_MOUSE_DOWN);}
+    if kind==GUI_MOUSE_MOVE {play_look(gui_event_dx(e),gui_event_dy(e));}
+    if kind==GUI_WHEEL {play_wheel(gui_event_dy(e));}
     return 1;
 }
 fn replay_handle_event(e) {

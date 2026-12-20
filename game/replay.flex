@@ -1,4 +1,4 @@
-import "network.flex";
+import "room.flex";
 
 // WizardWars adapter for the portable Flexscript replay engine (FXRP v1).
 // Records accepted simulation commands, optional tracked hand poses, and
@@ -108,20 +108,6 @@ fn replay_record_tick() {
     if tick%60==0 || result {rflags=GAME_REPLAY_CHECK;digest=checksum();}
     return game_replay_write(replay_rec,replay_scratch,at,rflags,digest);
 }
-fn replay_flush() {
-    if !replay_record_path || !replay_rec || replay_saved || !game_replay_recorded(replay_rec) {return 0;}
-    let size=game_replay_size(replay_rec);
-    if !write_file(replay_record_path,game_replay_bytes(replay_rec),size) {
-        say("WizardWars: could not write replay file\n");
-        return 0;
-    }
-    replay_saved=1;
-    say("Saved replay (");write_number(game_replay_recorded(replay_rec));
-    say(" ticks, ");write_number(size);say(" bytes) to ");
-    say(replay_record_path);say("\n");
-    return 1;
-}
-
 fn replay_load_buffer(buf,size) {
     let p=game_replay_open(buf,size,protocol);
     if !p || game_replay_hz(p)!=60 || game_replay_header_bytes(p)!=136 {return 0;}
@@ -162,11 +148,6 @@ fn replay_load_buffer(buf,size) {
     restart(replay_seed);
     replay_freecam=game_freecam(0,12000,18000,0,-28000,14000);
     replay_phase=0;
-    return 1;
-}
-fn replay_load(path) {
-    replay_buf=read_asset(path);
-    require(replay_load_buffer(replay_buf,load64(replay_buf-8)),"Invalid or incompatible replay file");
     return 1;
 }
 fn replay_apply_tick(index) {
