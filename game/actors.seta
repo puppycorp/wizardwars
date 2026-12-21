@@ -20,6 +20,7 @@ actor Fighter[72] inbox 1 {
         pub mana: i32
         pub immunity: i32
         pub stun: i32
+        pub frozen: i32
         pub toppled: bool
         pub guard: i32
         pub parry: i32
@@ -53,6 +54,7 @@ actor Fighter[72] inbox 1 {
     message set_health(value: i32) -> i32
     on set_health(value) {
         hp = value > 0 ? value : 0
+        if hp == 0 { frozen = 0 }
         if hp == 0 and toppled {
             ragdoll_release(id)
             toppled = false
@@ -75,6 +77,24 @@ actor Fighter[72] inbox 1 {
         if ticks <= 0 { return false }
         fire_ticks = 0
         if not toppled { stun = ticks }
+        return true
+    }
+
+    // Fire only clears the ice. A stagger or wand fall keeps its own clock.
+    message ice(freeze: bool) -> bool
+    on ice(freeze) {
+        if not freeze {
+            if frozen == 0 { return false }
+            frozen = 0
+            return true
+        }
+        if frozen > 0 or immunity > 0 or kind == state.core or kind == state.tower or kind == state.king { return false }
+        frozen = frost_duration()
+        fire_ticks = 0
+        guard = 0
+        parry = 0
+        reset(Strike[id])
+        ask Brain[id].interrupt()
         return true
     }
 
@@ -107,7 +127,7 @@ actor Fighter[72] inbox 1 {
     // input sample, or span a few ticks at the same base cost.
     message firebolt(held: bool, pressed: bool, cancel: bool) -> i32
     on firebolt(held, pressed, cancel) {
-        if cancel or stun > 0 or guard > 0 {
+        if cancel or stun > 0 or frozen > 0 or guard > 0 {
             fire_ticks = 0
             return -1
         }
@@ -154,6 +174,7 @@ actor Fighter[72] inbox 1 {
     on begin_turn(boosted) {
         immunity = countdown_tick(immunity)
         stun = countdown_tick(stun)
+        frozen = countdown_tick(frozen)
         if stun == 0 and toppled {
             ragdoll_release(id)
             toppled = false
@@ -184,7 +205,7 @@ actor Fighter[72] inbox 1 {
     on input(held, pressed, yaw, pitch, slot) {
         if hp <= 0 { return }
         if human { host_look(id, held, yaw, pitch) }
-        if stun > 0 {
+        if stun > 0 or frozen > 0 {
             parry = 0
             host_action(id, 0, 0, 0)
         } else {
@@ -195,7 +216,7 @@ actor Fighter[72] inbox 1 {
     // A fresh press opens a ten-tick parry window with a 34-tick cooldown.
     message defend(edge: bool, held: bool, sphere: bool, ward: bool) -> i32
     on defend(edge, held, sphere, ward) {
-        if stun > 0 or hp <= 0 {
+        if stun > 0 or frozen > 0 or hp <= 0 {
             parry = 0
             guard = 0
             return 0
@@ -245,6 +266,8 @@ fn actor_hp(id: i32) -> i32 { return Fighter[id].hp }
 fn actor_mana(id: i32) -> i32 { return Fighter[id].mana }
 fn actor_immunity(id: i32) -> i32 { return Fighter[id].immunity }
 fn actor_stun(id: i32) -> i32 { return Fighter[id].stun }
+fn actor_frozen(id: i32) -> i32 { return Fighter[id].frozen }
+fn frost_duration() -> i32 { return 120 }
 fn wand_duration() -> i32 { return 46 }
 fn actor_tumble(id: i32) -> i32 { return Fighter[id].toppled ? Fighter[id].stun : 0 }
 fn actor_guard(id: i32) -> i32 { return Fighter[id].guard }
@@ -298,6 +321,9 @@ fn actor_protect(id: i32, ticks: i32) -> i32 { return ask Fighter[id].protect(ti
 fn actor_begin(id: i32, boosted: bool) -> i32 { return ask Fighter[id].begin_turn(boosted) }
 fn actor_on_stun(address: i32, ticks: i32) -> bool {
     return actor_accepts(address) and ask Fighter[address % actor_capacity()].stagger(ticks)
+}
+fn actor_ice(address: i32, freeze: bool) -> bool {
+    return actor_accepts(address) and ask Fighter[address % actor_capacity()].ice(freeze)
 }
 fn actor_topple(address: i32, dx: i32, dy: i32, dz: i32) -> bool {
     return actor_accepts(address) and ask Fighter[address % actor_capacity()].topple(dx, dy, dz)

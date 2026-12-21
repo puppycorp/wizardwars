@@ -15,6 +15,7 @@ target/webgpu-fixture slash >target/slash.bin
 target/webgpu-fixture tumble >target/tumble.bin
 target/webgpu-fixture hunt >target/hunt.bin
 target/webgpu-fixture ward >target/ward.bin
+target/webgpu-fixture frost >target/frost.bin
 target/webgpu-fixture dungeon >target/dungeon.bin
 target/webgpu-fixture cut >target/cut.bin
 target/webgpu-fixture nick >target/nick.bin
@@ -25,6 +26,7 @@ node "$dir/webgpu.mjs" slash
 node "$dir/webgpu.mjs" tumble
 node "$dir/webgpu.mjs" hunt
 node "$dir/webgpu.mjs" ward
+node "$dir/webgpu.mjs" frost
 node "$dir/webgpu.mjs" dungeon
 node "$dir/webgpu.mjs" cut
 node "$dir/webgpu.mjs" nick
@@ -32,7 +34,7 @@ python3 - <<'PY'
 from PIL import Image
 import numpy as np
 
-for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward", "dungeon", "cut", "nick"):
+for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward", "frost", "dungeon", "cut", "nick"):
     gl = np.asarray(Image.open(f"target/{sample}-gl.png").convert("RGB"), dtype=np.int16)
     wgpu = np.fromfile(f"target/{sample}-wgpu.rgba", dtype=np.uint8).reshape((720, 1280, 4))
     Image.fromarray(wgpu).convert("RGB").save(f"target/{sample}-wgpu.png")
@@ -58,6 +60,10 @@ for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward", "dungeon", "cu
         assert error[130:610, 190:1110].mean() < 4, "Boss or debris mismatch"
         r, g, b = wgpu[410:578, 180:1130, :3].astype(np.int16).transpose(2, 0, 1)
         assert ((r > 235) & (g > 151) & (b < 155)).sum() > 6100, "Missing shockwave"
+    elif sample == "frost":
+        assert error[270:520, 545:750].mean() < 4, "Ice shell mismatch"
+        r, g, b = wgpu[300:490, 565:730, :3].astype(np.int16).transpose(2, 0, 1)
+        assert ((b - r > 75) & (g > 135)).sum() > 3200, "Missing ice shell"
     elif sample == "dungeon":
         assert error[40:160, 340:940].mean() < 3, "Dungeon ceiling mismatch"
         assert error[160:610, 200:1080].mean() < 4, "Dungeon masonry mismatch"

@@ -1,7 +1,7 @@
 // Synthesized stereo cues shared by SDL and Web Audio.
 global pcm=0;
 global voices=0;
-global voice_count=25;
+global voice_count=27;
 global voice_size=32;
 fn cue(i,p,t) {
     if i==0 {return (as_noise()/3+as_bell(p,1,80+as_decay(t,900)/4,t,2100)/4)*as_decay(t,2300)/1000;}
@@ -97,6 +97,17 @@ fn cue(i,p,t) {
         // the plated bracer. Keep it shorter and lighter than a parry.
         let rasp=as_lp(p,1,as_noise(),1800+as_decay(t,1600)*4);
         return rasp*as_decay(t,1750)/3100+as_bell(p,2,1835,t,4300)/7+as_bell(p,3,3083,t,2500)/10;
+    }
+    if i==25 {
+        // A low impact followed by a rising, glassy ring as the ice grows.
+        let snap=as_lp(p,1,as_noise(),1300+as_decay(t,2200)*5);
+        return snap*as_decay(t,3300)/2400+as_bell(p,2,103+as_decay(t,1000)/5,t,4200)/5+
+            as_bell(p,3,950+as_min(t,3800)/5,t,9700)/9;
+    }
+    if i==26 {
+        let chips=as_decay(t%1097,300)+as_decay(t%743,187);
+        return as_noise()*chips*as_decay(t,6200)/2700000+
+            as_bell(p,1,2313,t,3600)/9+as_bell(p,2,1516,t,6600)/8;
     }
     return as_bell(p,1,690+t/12,t,5900)/9+as_bell(p,2,1035,t,4100)/11;
 }

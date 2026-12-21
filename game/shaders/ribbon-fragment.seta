@@ -118,6 +118,18 @@ shader fragment {
             let rays = pow(max(0.0, 0.5 + 0.5 * cos(ang * 8.0 + world.x * 0.7)), 8.0) * exp(-r * 3.6) * 0.35
             light = mix(vec3f(1.42, 0.66, 0.10), vec3f(2.15, 1.72, 0.92), clamp(coreGlow * 1.2 + rays * 0.4, 0.0, 1.0))
             alpha = bound * flash * clamp(coreGlow * 0.92 + haloGlow * 0.32 + rays * 0.35, 0.0, 0.88)
+        } else if stroke.z >= 15.5 {
+            let face = stroke.z - 16.0
+            let seam = min(min(t, d), 1.0 - t - d)
+            let uv = world.xz * 3.2 + world.y * vec2f(1.9, -2.7)
+            let frost = rfbm(uv)
+            let grain = rnoise(uv * 16.3)
+            let ridge = 1.0 - smoothstep(0.002, 0.017 + aa * 0.45, seam + 0.01 * grain)
+            let cloud = smoothstep(0.47, 0.82, frost + grain * 0.13)
+            let split = 1.0 - smoothstep(0.001, 0.017 + aa * 0.3, abs(frost - 0.54))
+            light = mix(vec3f(0.013, 0.21, 0.59), vec3f(0.46, 0.97, 1.37), face)
+            light += vec3f(0.62, 0.84, 0.95) * (0.45 * ridge + 0.6 * cloud + 0.29 * split)
+            alpha = 0.24 + face * 0.2 + ridge * 0.22 + cloud * 0.34 + split * 0.13
         } else if stroke.z >= 13.5 {
             // Electric Arc overload burst & crackling shock ring (tag 0x99).
             let charge = clamp(stroke.z - 14.0, 0.0, 1.0)

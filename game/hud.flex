@@ -204,6 +204,7 @@ fn slot_ui(p,x,y,n) {
         else if hz==HOLSTER_RIGHT {right_label(x+59,y+15,"R",10,gold);}
     }
     let cd=as_max(load64(s+WAIT),load64(s+LOADING));
+    if k==FROST {cd=as_max(cd,load64(s+POWER_CD));}
     if cd>0 {
         rect(x+2,y+2,60,55,0x96140f25);
         if cd>=15 {center(x+32,y+33,digits((cd+59)/60,1),18,0,0,ivory);}
@@ -215,7 +216,7 @@ fn hint(k) {
     if k==WARD {return "Front  /  All sides";}
     if k==BLINK {return "Blink within sight";}
     if k==FLIGHT {return "Fly  /  Descend";}
-    if k==FROST {return "Freeze  /  Melt";}
+    if k==FROST {return "Ice bolt  /  Melt terrain";}
     if k==VEIL {return "Hold to vanish";}
     if k==GRAVITY {return "Grab  /  Throw  /  Lift";}
     if k==LASSO {return "Reel  /  Slack  /  Bind";}
@@ -266,6 +267,7 @@ fn skill_help(p) {
         label(right+12,y+11,digits((load64(s+POWER_CD)+59)/60,1),16,0,0,red);
     }
     let action=hint(k);
+    if k==FROST && load64(s+POWER_CD) && !load64(s+WAIT) {action="Recharging  /  Melt terrain";}
     if k==CAST_FLAME && actor_fire_ticks(seat(p)) {action="Release to cast  /  Q cancels";}
     if guide_active {
         if ability(p)==STAFF {
@@ -511,6 +513,21 @@ fn label_visible(p,q,i,priority) {
     return projected_depth>1100 && projected_y>101 && projected_y<sh-72 &&
         projected_x>=0 && projected_x<=sw && (priority<0 || label_space(projected_x,projected_y)) && see(p,q);
 }
+fn effect_label(q,x,y,w) {
+    if frozen(q) {
+        rect(x-30,y-21,60,17,ink);
+        center(x,y-8,"FROZEN",11,0,1,0xffa4f6ff);
+        rect(x-w/2,y+5,w*frozen(q)/frost_duration(),3,0xff48dfff);
+    }else if tumbling(q) {
+        center(x,y-8,"STUN",11,0,1,0xffe6cfff);
+        rect(x-w/2,y+5,w*tumbling(q)/wand_duration(),3,0xffbc87ff);
+    }else if load64(q+LEVITATING) {
+        center(x,y-8,"LEVITATE",11,0,1,0xff7affc8);
+        rect(x-w/2,y+5,w*load64(q+LEVITATING)/levitate_duration,3,0xff48f2a8);
+    }else if stunned(q) {center(x,y-8,"STUN",11,0,1,gold);}
+    else {return 0;}
+    return 1;
+}
 fn actor_bars(p,priority) {
     let i=0;
     while i<max_fighters {
@@ -540,14 +557,7 @@ fn actor_bars(p,priority) {
                 rect(x-w/2-2,y-2,w+4,8,ink);
                 rect(x-w/2,y,w*health(q)/maxhp,4,col);
             }
-            if tumbling(q) {
-                center(x,y-8,"STUN",11,0,1,0xffe6cfff);
-                rect(x-w/2,y+5,w*tumbling(q)/wand_duration(),3,0xffbc87ff);
-            }else if load64(q+LEVITATING) {
-                center(x,y-8,"LEVITATE",11,0,1,0xff7affc8);
-                rect(x-w/2,y+5,w*load64(q+LEVITATING)/levitate_duration,3,0xff48f2a8);
-            }else if stunned(q) {center(x,y-8,"STUN",11,0,1,gold);}
-            else if humans>1 && player_present(i) && !far {
+            if !effect_label(q,x,y,w) && humans>1 && player_present(i) && !far {
                 let name="";
                 if replay_playing {name=replay_name(i);}
                 else if room_stage==LIVE {name=room_name(i);}
@@ -654,7 +664,10 @@ fn status() {
         toast(sh-205,holster_toast_msg,gold);
         holster_toast=holster_toast-1;
     }
-    if tumbling(p) {
+    if frozen(p) {
+        toast(117,"FROZEN",0xffa4f6ff);
+        gradient(x-48,121,frozen(p)*96/frost_duration(),3,0xff2889fd,0xffa4f6ff);
+    }else if tumbling(p) {
         toast(117,"STUNNED",0xffe6cfff);
         gradient(x-48,121,tumbling(p)*96/wand_duration(),3,0xff9555e6,0xffe7c2ff);
     }else if stunned(p) {toast(117,"STUNNED",red);}
@@ -874,14 +887,7 @@ fn replay_spectator_bars() {
             let maxhp=as_max(1,load64(q+MAX_HP));
             rect(x-w/2-2,y-2,w+4,8,ink);
             rect(x-w/2,y,w*health(q)/maxhp,4,col);
-            if tumbling(q) {
-                center(x,y-8,"STUN",11,0,1,0xffe6cfff);
-                rect(x-w/2,y+5,w*tumbling(q)/wand_duration(),3,0xffbc87ff);
-            }else if load64(q+LEVITATING) {
-                center(x,y-8,"LEVITATE",11,0,1,0xff7affc8);
-                rect(x-w/2,y+5,w*load64(q+LEVITATING)/levitate_duration,3,0xff48f2a8);
-            }else if stunned(q) {center(x,y-8,"STUN",11,0,1,gold);}
-            else {
+            if !effect_label(q,x,y,w) {
                 let name="";
                 if i<humans {name=replay_name(i);}
                 let width=32;if load8(name) {width=width+measure(name,11,0,0)+6;}

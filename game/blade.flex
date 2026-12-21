@@ -344,6 +344,7 @@ fn blade_impact(p,b,hit,amount,n,steps) {
             blade_sparks(b,t,0x68eaff);return 1;
         }
     }
+    if ability(p)==METHUSELAH && frozen(q) {shatter_ice(q);}
     let link=load64(hit+H_LINK);
     if !link {
         if hurt_player(q,p,amount) {

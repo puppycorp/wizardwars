@@ -229,7 +229,8 @@ fn material_checks() {
     affect_cell(anchor,400,0);world_materials();
     check(!load8(upper) && !load8(beam) && !load8(occupied+cell(0,-6)) && trace(p,12000)>=12000,"collapse updates collision and navigation");
     let water=put_cell(0,0,-6,WATER);rebuild();set_angles(p,0,-15000);
-    tap(FIRE,4);check(load8(water)==ICE && load8(occupied+cell(0,-6)),"freeze water into solid cover");
+    tap(FIRE,4);check(load8(water)==WATER,"water stays liquid while Frost travels");
+    steps(10);check(load8(water)==ICE && load8(occupied+cell(0,-6)),"freeze water into solid cover");
     steps(21);tap(ALT,4);check(load8(water)==WATER && !load8(occupied+cell(0,-6)),"melt ice");
     put_cell(0,0,-6,ICE);affect_cell(water,1,1);rebuild();check(load8(water)==WATER,"hot spell melts ice");
     restart(235);

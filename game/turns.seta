@@ -220,7 +220,7 @@ fn actors_tick(players: i32, departed: i32, clock: i32, waves: bool) -> bool {
             let kind = Fighter[id].kind
             if kind == state.king { ask Brain[id].siege() }
             else if (lane or state.dungeon) and (kind == state.core or kind == state.tower) { ask Brain[id].fort_turn() }
-            else if lane and kind == state.creep { ask Brain[id].creep_turn() }
+            else if lane and kind == state.creep and Fighter[id].frozen == 0 { ask Brain[id].creep_turn() }
             else if waves and (kind == state.troll or kind == state.spider or kind == state.zombie) { host_chase(id) }
         }
     }

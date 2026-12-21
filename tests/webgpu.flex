@@ -210,10 +210,11 @@ fn run_game() {
     let args=process_args();let name=load64(args+load64(args)*8);
     let skinned=same(name,"orc");let slash=same(name,"slash");let fall=same(name,"tumble");
     let hunt=same(name,"hunt");let ward=same(name,"ward");let dungeon=same(name,"dungeon");
-    let cut=same(name,"cut");let nick=same(name,"nick");
+    let cut=same(name,"cut");let nick=same(name,"nick");let frost=same(name,"frost");
     start_slot=8;mode=PLAY;capture="target/blade-gl.png";
     if hunt {rules=RAID;capture="target/hunt-gl.png";}
     if ward {rules=SANDBOX;capture="target/ward-gl.png";}
+    if frost {rules=DUEL;humans=2;start_slot=4;capture="target/frost-gl.png";}
     if dungeon {rules=DUNGEON;start_slot=1;capture="target/dungeon-gl.png";}
     if skinned {rules=SURVIVAL;start_slot=1;capture="target/orc-gl.png";}
     if slash {rules=SURVIVAL;capture="target/slash-gl.png";}
@@ -225,6 +226,11 @@ fn run_game() {
     if hunt {
         while tick<183 {step_world();}
         require(crater_cells && rubble_next,"Missing excavation");
+    }else if frost {
+        game_place(actor(1),0,0,5300);bounds(actor(1));equip(actor(1),8);
+        game_input_sample(input,FIRE);step_world();game_input_sample(input,0);
+        while tick<27 {step_world();}
+        require(frozen(actor(1)),"Missing ice around the opponent");
     }else if ward {
         set_angles(self(),0,-6000);game_input_sample(input,BLOCK);step_world();
         require(parrying(self()),"Missing parry window");
@@ -299,7 +305,7 @@ fn run_game() {
         screenshot();
     }
     let casters=effects();
-    require((trail_start<game_count(scene))==(slash || hunt),"Unexpected translucent geometry");
+    require((trail_start<game_count(scene))==(slash || hunt || frost),"Unexpected translucent geometry");
     let rigids=!dungeon;
     let i=0;
     while i<max_fighters {

@@ -4,6 +4,7 @@ import "landscape.flex";
 import "king-model.flex";
 import "king-fx.flex";
 import "breakage.flex";
+import "frost.flex";
 
 global cached_scenery= -1;
 global floor_vertices=0;
@@ -453,6 +454,7 @@ fn projectiles() {
     while i<shot_max {
         let b=bolt(i);
         if load64(b) && (load64(b+KIND)==BOW || load64(b+KIND)==CROSSBOW) {flying_arrow(b);}
+        else if load64(b) && load64(b+KIND)==FROST {frost_bolt(b);}
         else if load64(b) && (load64(b+KIND)==STAFF || load64(b+KIND)==WAND_BOLT || load64(b+KIND)==LEVITATE) {stun_bolt(b);}
         else if load64(b) {
             let x=load64(b+8);let y=load64(b+16);let z=load64(b+24);
@@ -494,7 +496,8 @@ fn projectiles() {
     i=0;
     while i<32 {
         let p=spark(i);
-        if load64(p) && (load64(p+32)&0x01000000) {
+        if load64(p) && load64(p+32)==frost_shatter {frost_shards(p,17-load64(p));}
+        else if load64(p) && (load64(p+32)&0x01000000) {
             impact_streaks(p,17-load64(p));
         }else if load64(p) {
             let age=17-load64(p);let j=0;
@@ -847,6 +850,7 @@ fn effects() {
     trail_start=game_count(scene);dust_clouds();blast_clouds();i=0;
     while i<max_fighters {
         let p=actor(i);
+        if living(p) && frozen(p) {frost_shell(p);}
         if living(p) && species(p)==WIZARD && !load64(p+HIDDEN) && !tumbling(p) {blade_trail(p);}
         i=i+1;
     }
@@ -880,6 +884,7 @@ fn magic_fx(p) {
             rod(x,-back/3,z+back,x*3/2,-232-back/3,z+back+400,24,1,4,0x0395faff);i=i+1;
         }
     }
+    if frozen(p) {return frost_crystals(p);}
     if tumbling(p) {return stun_sparks(p);}
     if load64(p+ARC_HEAT)>5 || (stunned(p) && !load64(p+IMPALE) && !load64(p+SEVERED)) {
         basis(game_x(p),eye(p)+238,game_z(p),0,0);

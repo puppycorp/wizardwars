@@ -7,6 +7,7 @@ import "room.flex";
 global REPLAY_CAM_PLAYER=0;
 global REPLAY_CAM_GOD=1;
 global REPLAY_CAM_OVERHEAD=2;
+global protocol_instant_frost=0x575A575300000012;
 
 global replay_record_path=0;
 global replay_rec=0;
@@ -110,6 +111,8 @@ fn replay_record_tick() {
 }
 fn replay_load_buffer(buf,size) {
     let p=game_replay_open(buf,size,protocol);
+    // Pre-bolt recordings encode the same controls but resolve Frost on cast.
+    if !p {p=game_replay_open(buf,size,protocol_instant_frost);}
     if !p || game_replay_hz(p)!=60 || game_replay_header_bytes(p)!=136 {return 0;}
     let h=game_replay_header(p);
     let m=load64(h);

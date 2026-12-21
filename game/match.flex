@@ -101,8 +101,9 @@ fn restart(value) {
 }
 fn host_begin(id) {
     let p=actor(id);
-    if load64(p+CUT_RECOVERY) && (stunned(p)<=1 || tumbling(p)) {store64(p+CUT_RECOVERY,0);}
-    if tumbling(p) {
+    if frozen(p)==1 {shatter_ice(p);}
+    if load64(p+CUT_RECOVERY) && (actor_stun(id)<=1 || tumbling(p)) {store64(p+CUT_RECOVERY,0);}
+    if tumbling(p) || frozen(p) {
         if load64(p+LEV_OWNER) {
             let cid=actor_resolve(load64(p+LEV_OWNER));
             if cid>=0 && load64(actor(cid)+LEV_TARGET)==actor_address(seat(p)) {
@@ -166,6 +167,11 @@ fn construct(p,pressed) {
 fn host_action(id,held,pressed,n) {
     let p=actor(id);
     if tumbling(p) {inventory_tick(p,0,0);return 0;}
+    if frozen(p) {
+        inventory_tick(p,0,0);
+        walk_world(p,0,0,0,6);bounds(p);
+        return 0;
+    }
     if stunned(p) {
         release_grab(p);
         cancel_blade(p);store64(p+CHARGE,0);
@@ -268,7 +274,10 @@ fn royale_rules() {
     let left=0;let last= -1;let i=0;
     while i<8 {
         let p=actor(i);
-        if living(p) && tick%20==0 && dist2(game_x(p),game_z(p))>=ring*ring {hurt_player(p,0,12);}
+        if living(p) && tick%20==0 && dist2(game_x(p),game_z(p))>=ring*ring {
+            if frozen(p) {shatter_ice(p);}
+            hurt_player(p,0,12);
+        }
         if living(p) {left=left+1;last=team(p);}
         i=i+1;
     }

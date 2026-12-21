@@ -128,13 +128,15 @@ Slots 9 and 0 start empty except for the bound Sandbox tool in slot 0. Spells st
 | Fire | Tap or hold and release Firebolt, 14–32 mana | Hold for a short flame jet | |
 | Shield | Hold for a frontal shield | Hold for all-around protection at higher cost | |
 | Blink | Move up to 12.5 metres in sight | | |
-| Frost | Freeze water or raise an ice block | Melt ice into water | |
+| Frost | Fire an ice bolt for 14 mana | Melt ice into water | |
 | Flight | Fly toward your aim | Descend | |
 | Veil | Hold to become invisible. Faster motion costs more. | | |
 | Gravity | Hold to pull debris, pickups or a piece of cover | Throw what you hold | Reverse its gravity |
 | Lasso | Hold to attach and reel in | Hold while attached to give slack | Bind the endpoint to a second target. Tap again while detached to cut the link. |
 
 Firebolt reaches full charge in 1.5 seconds. Direct damage rises from 35 to 85 before armour and upgrades. The blast radius grows from 2 to almost 6 metres. Charge is limited by available mana, which you spend on release. Guarding, changing slots or switching to the flame jet cancels the charge. A reflected bolt keeps its power.
+
+Ember's Frost bolt freezes an enemy for 2 seconds on a direct hit. You can still look around while frozen, but you can't move, cast or guard. Fire breaks the ice early. Shoot a frozen teammate with Firebolt or the flame jet to free them safely. Enemy fire still deals damage. You can dodge, block or reflect the bolt. It recharges in 3 seconds. Aim at water to freeze it or at the ground to raise ice cover.
 
 Aim at exposed paving to blast out an uneven crater. A full charge can dig 90 cm deep. You can walk down the scorched steps, fight in the hollow and climb back out. Grenades also chip the ground. Only newly broken paving throws up fresh stones. The ground resets with the arena.
 

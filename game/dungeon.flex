@@ -954,6 +954,7 @@ fn dungeon_rules() {
             if living(p) && !load64(p+HIDDEN) && species(p)!=KING {
                 let px=game_x(p);let pz=game_z(p);let py=game_y(p);
                 if ground_y(px,pz)<= -7*ledge && py<= -7*ledge+180 {
+                    if frozen(p) {shatter_ice(p);}
                     if i<humans {
                         if !actor_immunity(i) {
                             hurt_player(p,0,8);actor_protect(i,12);

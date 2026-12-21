@@ -35,6 +35,7 @@ fn mix_fighter(h,id) {
     h=mix_word(h,load64(p+YAW));h=mix_word(h,load64(p+PITCH));
     h=mix_word(h,side);h=mix_word(h,actor_kind(id));h=mix_word(h,load64(p+ACTIVE));
     h=mix_word(h,actor_stun(id));h=mix_word(h,actor_guard(id));
+    if actor_frozen(id) {h=mix_word(h,actor_frozen(id));}
     // Include both samples, rig, impulse scale and clock. The transient
     // physics arena is rebuilt from these words and the world each tick.
     if actor_tumble(id) {h=mix_record(h,ragdoll(id),game_ragdoll_state_bytes());}
@@ -98,6 +99,8 @@ fn mix_fighter(h,id) {
 // viewer, rendering caches, input queue and audio state are local only.
 fn checksum() {
     let h=mix_word(2166136261,tick);h=mix_word(h,random_state);
+    // Browser rooms compare this initial digest before sending any turns.
+    if !tick {h=mix_word(h,protocol);}
     h=mix_word(h,rules);h=mix_word(h,round_no);h=mix_word(h,round_wait);
     h=mix_word(h,score_a);h=mix_word(h,score_b);h=mix_word(h,result);
     h=mix_word(h,chapter);h=mix_word(h,lane_waves);

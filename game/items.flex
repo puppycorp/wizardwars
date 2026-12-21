@@ -274,26 +274,32 @@ fn blink(p) {
     }
     notice(p,"No clear landing");return 0;
 }
-fn change_state(p,melt) {
+fn frost_touch(p,melt) {
     let d=trace(p,16000);
-    let x=game_x(p)+load64(p+AIM_X)*d/1000000;
-    let z=game_z(p)+load64(p+AIM_Z)*d/1000000;
+    return ice_terrain(last_cell,game_x(p)+load64(p+AIM_X)*d/1000000,
+        game_z(p)+load64(p+AIM_Z)*d/1000000,p,melt);
+}
+// A travelling bolt is prepaid. Only a touch (Melt or a legacy recording)
+// charges the caster here, after the cell has been validated.
+fn ice_terrain(hit,x,z,caster,melt) {
     let y=0;
-    if last_cell {
-        x=cx(last_cell);z=cz(last_cell);y=cy(last_cell)/1000;
-        if load8(last_cell)!=ICE && !melt {y=y+1;}
+    if hit {
+        x=cx(hit);z=cz(hit);y=cy(hit)/1000;
+        if load8(hit)!=ICE && !melt {y=y+1;}
     }
     x=(x+50500)/1000-50;z=(z+50500)/1000-50;
     let c=site(x,y,z);
     if !c || game_abs(x)>48 || game_abs(z)>48 || inside_fighter(x*1000,y*1000,z*1000) {return 0;}
     if melt {
-        if load8(c)!=ICE || !spend(p,spell_cost(p,500)) {return 0;}
+        if load8(c)!=ICE || !spend(caster,spell_cost(caster,500)) {return 0;}
         put_cell(x,y,z,WATER);
     }else {
-        if (load8(c) && load8(c)!=WATER) || (!load8(c) && piece_count>=2048) || !spend(p,spell_cost(p,1400)) {return 0;}
+        if (load8(c) && load8(c)!=WATER) || (!load8(c) && piece_count>=2048) ||
+            (caster && !spend(caster,spell_cost(caster,1400))) {return 0;}
         put_cell(x,y,z,ICE);
     }
-    burst(x*1000,y*1000+700,z*1000,0x89faff);rebuild();return 1;
+    if caster {burst(x*1000,y*1000+700,z*1000,0x89faff);}
+    rebuild();return 1;
 }
 fn ground_tick() {
     let i=0;

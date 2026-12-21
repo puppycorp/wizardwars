@@ -142,6 +142,43 @@ function checkModes(module) {
   }
 }
 
+function checkFrost(module) {
+  const host = new Game(module);
+  const peers = [new Game(module), new Game(module)];
+  const config = {mode: 0, seed: 235, players: [{name: 'ICE', build: 0}, {name: 'FIRE', build: 1}]};
+  let digest = host.start(config);
+  for (const [seat, game] of peers.entries()) assert.equal(game.start(config, seat), digest);
+  for (let t = 0; t <= 100; t++) {
+    for (const [seat, game] of peers.entries()) {
+      const w = game.wasm;
+      assert.equal(game.receive(host.snapshot(seat, digest), t * 17), 0);
+      assert.equal(Number(w.checksum()), digest);
+      if (!seat && (t === 0 || t === 50)) {
+        const key = t === 0 ? 33n : 30n;
+        w.play_key(key, 1n);
+        w.play_key(key, 0n);
+        w.play_mouse(1n, 1n);
+        w.play_mouse(1n, 0n);
+      }
+      if (seat && t === 40) w.play_key(26n, 1n);
+      if (t === 29) assert.equal(w.actor_frozen(1n), 0n);
+      if (t === 30) assert.equal(w.actor_frozen(1n), 120n);
+      if (t === 90) {
+        assert.equal(w.actor_frozen(1n), 60n);
+        assert.equal(w.game_z(w.actor(1n)), -9000n);
+      }
+      if (t === 100) {
+        assert.equal(w.actor_frozen(1n), 0n);
+        assert.equal(w.actor_hp(1n), 65n);
+        assert(w.game_z(w.actor(1n)) > -9000n);
+      }
+      assert(host.accept(seat, game.input(t * 17)));
+    }
+    digest = host.step(3);
+  }
+  console.log('Both browser seats matched the host through Frost, fire and movement recovery.');
+}
+
 async function checkNetworkBoundary() {
   assert.throws(() => lanConfig('no-such-interface'), /private LAN/);
   const subnet = new BlockList();
@@ -199,6 +236,7 @@ try {
   assert.equal(wasm.headers.get('content-type'), 'application/wasm');
   const module = await WebAssembly.compileStreaming(wasm);
   checkModes(module);
+  checkFrost(module);
 
   const host = new Client(), guest = new Client();
   const first = await host.enter({type: 'create', mode: 0, slots: 2, name: 'Birch', build: 1});

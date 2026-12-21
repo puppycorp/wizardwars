@@ -523,6 +523,7 @@ fn scene_lights() {
             if k==CAST_FLAME || k==BOMB {power=3470+load64(b+FIRE_POWER)*29;}
             if k==FLAME_JET {power=1540;}
             if k==STAFF {wand_light(load64(b+8),load64(b+16),load64(b+24),2210);}
+            else if k==FROST {emit_color(load64(b+8),load64(b+16),load64(b+24),2360,23,81,100);}
             else if k==WAND_BOLT {emit_color(load64(b+8),load64(b+16),load64(b+24),2100,48,74,100);}
             else if k==LEVITATE {emit_color(load64(b+8),load64(b+16),load64(b+24),2150,35,100,68);}
             else if k==PULSE {emit_color(load64(b+8),load64(b+16),load64(b+24),2350,100,24,28);}
@@ -547,7 +548,9 @@ fn scene_lights() {
     while i<max_fighters && emitters<6 {
         let p=actor(i);
         if living(p) && !load64(p+HIDDEN) {
-            if load64(p+LEVITATING)>0 {
+            if frozen(p) {
+                emit_color(game_x(p),game_y(p)+load64(p+32)/2,game_z(p),2310,18,72,100);
+            }else if load64(p+LEVITATING)>0 {
                 emit_color(game_x(p),game_y(p)+600,game_z(p),1650,35,100,68);
             }else if tumbling(p) {
                 let v=game_ragdoll_chest(sampled_rag(p));

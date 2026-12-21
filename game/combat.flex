@@ -24,6 +24,9 @@ global levitate_cost=600;
 global levitate_speed=700;
 global levitate_life=68;
 global levitate_duration=150;
+global frost_life=72;
+global frost_cooldown=180;
+global frost_shatter=0x027dedff;
 global FLAME_JET=25;
 global reflected=0;
 global shield_ticks=18;
@@ -37,8 +40,10 @@ fn source_actor(address) {
     return actor(id);
 }
 fn bolt_owner(b) {return source_actor(load64(b+SOURCE));}
+fn hot_shot(k) {return k==CAST_FLAME || k==FLAME_JET || k==BOMB;}
 fn bolt_color(k) {
     if k==CAST_FLAME || k==FLAME_JET {return 0xff7629;}
+    if k==FROST {return 0x7dedff;}
     if k==ARC {return 0x4efffa;}
     if k==PULSE {return 0xff2e3b;}
     if k==DISARM {return 0xf96cff;}
@@ -160,7 +165,7 @@ fn launch(p,k,speed,amount,mass,life,dx,dy,dz) {
     store64(b+MASS,mass);store64(b+BOUNCES,0);store64(b+FIRE_POWER,0);
     store64(p+CAST,12);
     if p==self() || range2(p,self())<625000000 {
-        if k==STAFF || k==WAND_BOLT {sounds=sounds|16384;}
+        if k==STAFF || k==WAND_BOLT || k==FROST {sounds=sounds|16384;}
         else if k==LEVITATE {sounds=sounds|16384|512;}
         else if k==CAST_FLAME || k==DISARM {sounds=sounds|256;}
         else {sounds=sounds|1;}
@@ -170,15 +175,33 @@ fn launch(p,k,speed,amount,mass,life,dx,dy,dz) {
 fn cast(p,k,speed,amount,mass,life) {
     return launch(p,k,speed,amount,mass,life,load64(p+AIM_X),load64(p+AIM_Y),load64(p+AIM_Z));
 }
+fn freeze_fighter(p,owner) {
+    if !actor_ice(actor_address(seat(p)),1) {return 0;}
+    release_grab(p);stop_tracking(p);clear_cuts(seat(p));
+    store64(p+ROPE,0);store64(p+CHARGE,0);store64(p+HIDDEN,0);
+    store64(p+CHANNEL,0);store64(p+CAST,0);store64(p+HELD,0);
+    store64(p+WAND_FLICK,0);store64(p+WAND_FLICK_POWER,0);
+    store64(p+VX,0);store64(p+VZ,0);
+    store64(owner+HIT,9);
+    if range2(p,self())<625000000 {sounds=sounds|(1<<25);}
+    return 1;
+}
+fn shatter_ice(p) {
+    if !actor_ice(actor_address(seat(p)),0) {return 0;}
+    burst(game_x(p),game_y(p)+load64(p+32)/2,game_z(p),frost_shatter);
+    if range2(p,self())<625000000 {sounds=sounds|(1<<26);}
+    return 1;
+}
 fn area(p,x,y,z,r,amount,hot,exclude) {
     let i=0;
     while i<max_fighters {
         let q=actor(i);
-        if q!=exclude && living(q) && hostile(p,q) {
+        if q!=exclude && living(q) && (hostile(p,q) || (hot && frozen(q))) {
             let dx=game_x(q)-x;let dz=game_z(q)-z;let dy=eye(q)-y;
             let d=render_root(dist2(dx,dz)+dy*dy);
             if d<r && scenery_hit(x,y,z,dx,dy,dz)>1000000 && !defend(q,-dx,-dz,amount*28,0) {
-                hurt_player(q,p,as_max(1,amount*(r-d)/r));
+                if hot && frozen(q) {shatter_ice(q);}
+                if hostile(p,q) {hurt_player(q,p,as_max(1,amount*(r-d)/r));}
             }
         }
         i=i+1;
@@ -365,6 +388,11 @@ fn apply_hit(b,q,owner) {
     let dx=load64(b+32);let dy=load64(b+40);let dz=load64(b+48);
     // The full dome can still absorb an attack that missed the front.
     if guarding(q)==2 && guard_bolt(b,q,0,0,0) {return 1;}
+    if k==FROST {freeze_fighter(q,owner);return 0;}
+    if hot_shot(k) && frozen(q) {
+        shatter_ice(q);
+        if !hostile(q,owner) {return 0;}
+    }
     let damaged=hurt_player(q,owner,load64(b+DAMAGE));
     if k==STAFF && damaged && living(q) {wand_impact(q,dx,dy,dz);}
     if k==LEVITATE && damaged && living(q) {
@@ -432,7 +460,7 @@ fn fly(b) {
         let i=0;let first=cover;let panel=0;let panel_kind=0;
         while i<max_fighters {
             let p=actor(i);
-            if living(p) && hostile(p,owner) {
+            if living(p) && (hostile(p,owner) || (p!=owner && hot_shot(k) && frozen(p))) {
                 if ability(p)==STAFF && load64(p+WAND_FLICK)>0 {
                     let at=wand_contact(p,x,y,z,dx,dy,dz,radius);
                     if at<first {first=at;panel=p;panel_kind=2;}
@@ -494,10 +522,18 @@ fn fly(b) {
         }
     }
     if t<=1000000 || load64(b)==1 {
+        let contact_time=t;
         t=as_min(1000000,t);
         let back=as_max(0,t-8000);
         x=x+dx*back/1000000;y=y+dy*back/1000000;z=z+dz*back/1000000;
         if target && apply_hit(b,target,owner) {burst(x,y,z,0x016ceeff);store64(b,0);return 0;}
+        if k==FROST {
+            if contact_time<=1000000 {
+                if !target {ice_terrain(c,x,z,0,0);}
+                burst(x,y,z,bolt_color(k));
+            }
+            store64(b,0);return 0;
+        }
         if c {strike_cell(c,load64(b+DAMAGE)*2,k==CAST_FLAME || k==FLAME_JET,dx,dz);}
         if k==LEVITATE && !target {
             if !hit_obj {
@@ -641,8 +677,15 @@ fn weapon(p,held,pressed,spell_btn) {
     let primary=(held|pressed)&FIRE;let alt=(held|pressed)&ALT;let third=(held|pressed)&THIRD;let reload=(held|pressed)&RELOAD;
     if k==BLINK && pressed&FIRE {
         if blink(p) {store64(s+WAIT,80);sounds=sounds|4;}
-    }else if k==FROST && (primary || alt) {
-        if change_state(p,alt) {store64(s+WAIT,20);sounds=sounds|4;}
+    }else if k==FROST && (alt || (primary && replay_playing && game_replay_protocol(replay_player)==protocol_instant_frost)) {
+        if frost_touch(p,alt) {store64(s+WAIT,20);sounds=sounds|4;}
+    }else if k==FROST && primary && !load64(s+POWER_CD) {
+        let cost=spell_cost(p,1400);
+        if spend(p,cost) {
+            if cast(p,FROST,600,0,2,frost_life) {
+                store64(s+POWER_CD,frost_cooldown);store64(s+WAIT,20);
+            }else {set_mana(p,mana(p)+cost);}
+        }else if pressed&FIRE {notice(p,"Need more mana");}
     }else if k==STAFF && (primary || third || reload || spell_btn) {
         let effect=WAND_BOLT;let cost=wand_bolt_cost;let speed=wand_bolt_speed;let life=wand_bolt_life;let wait=14;let dmg=15;
         if spell_btn {
@@ -800,8 +843,9 @@ fn fire_hazard(c) {
     while i<max_fighters {
         let p=actor(i);
         if living(p) && game_abs(game_x(p)-cx(c))<1160 && game_abs(game_z(p)-cz(c))<1160 &&
-            eye(p)>cy(c)-150 && game_y(p)<=cy(c)+1280 && !actor_immunity(i) {
-            hurt_player(p,0,6);actor_protect(i,15);
+            eye(p)>cy(c)-150 && game_y(p)<=cy(c)+1280 {
+            if frozen(p) {shatter_ice(p);}
+            if !actor_immunity(i) {hurt_player(p,0,6);actor_protect(i,15);}
         }
         i=i+1;
     }

@@ -218,7 +218,8 @@ fn mana(p) {return actor_mana(seat(p));}
 fn set_mana(p,value) {return actor_set_mana(seat(p),value);}
 fn team(p) {return actor_team(seat(p));}
 fn species(p) {return actor_kind(seat(p));}
-fn stunned(p) {return actor_stun(seat(p));}
+fn frozen(p) {return actor_frozen(seat(p));}
+fn stunned(p) {return as_max(actor_stun(seat(p)),frozen(p));}
 fn tumbling(p) {return actor_tumble(seat(p));}
 fn stun(p,ticks) {return actor_on_stun(actor_address(seat(p)),ticks);}
 fn guarding(p) {return actor_guard(seat(p));}

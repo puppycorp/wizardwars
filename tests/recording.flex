@@ -141,7 +141,27 @@ fn run_game() {
     replay_seek(120);
     require(departed==2 && checksum()==sc120 && !replay_desync,"Survival disconnect replay mismatch");
 
-    // 7. Reject malformed and wrong-protocol buffers.
+    // 7. Seek across the travelling ice bolt, the freeze and a fiery rescue.
+    replay_playing=0;replay_rec=0;rules=DUEL;restart(235);
+    require(replay_start_recording(),"Start Frost recording");
+    while tick<120 {
+        let edge=0;let slot=0;
+        if tick==0 {edge=FIRE;slot=4;}
+        if tick==50 {edge=FIRE;slot=1;}
+        write_command(command(0),0,edge,0,0,slot);write_command(command(1),0,0,0,0,0);
+        step_pair();
+    }
+    let data=game_replay_bytes(replay_rec);let size=game_replay_size(replay_rec);
+    require(replay_load_buffer(data,size),"Load Frost duel");
+    replay_seek(120);require(!frozen(actor(1)) && actor_hp(1)==65 && !replay_desync,"Replay thaw");
+    replay_seek(60);require(actor_frozen(1)==90 && !replay_desync,"Seek into ice");
+    replay_seek(12);require(load64(bolt(0)) && !actor_frozen(1),"Seek to Frost flight");
+    // Same opening controls under the previous protocol placed terrain instantly.
+    store64(data+8,protocol_instant_frost);
+    require(replay_load_buffer(data,size),"Load pre-bolt rules");
+    replay_seek(1);require(!load64(bolt(0)) && load8(site(0,0,-7))==ICE,"Legacy instant Frost");
+
+    // 8. Reject malformed and wrong-protocol buffers.
     let bad=alloc(256);bytes_fill(bad,0,256);
     require(!replay_load_buffer(bad,256),"Accepted zeroed replay buffer");
     store64(bad,GAME_REPLAY_MAGIC);store64(bad+8,protocol+1);
