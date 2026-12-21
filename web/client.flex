@@ -93,7 +93,8 @@ fn web_tap(u,v) {
     if x<0 || x>=680 || v*sh/10000<sh-90 {return 0;}
     return play_key(30+x/68,1);
 }
-fn web_menu(w,h,now) {
+fn web_menu(w,h,now,arena) {
+    if arena_id!=arena && valid_arena(DUEL,arena) {arena_id=arena;web_reset();}
     width=w;height=h;menu_tick=now/16667%36000;mode=MENU;
     draw_world();
 }

@@ -547,6 +547,7 @@ fn wizard(p) {
     let stance=load64(p+STANCE);let bend=0;let tilt=0;
     let x=game_x(p);let y=game_y(p);let z=game_z(p);let yaw=load64(p+YAW);
     if stance==1 {bend=466;}
+    bend=bend+vault_stair_bend(p);
     if stance==2 {
         tilt=87500;y=y+327;
         x=x-render__sin(yaw)/1150;z=z+render__cos(yaw)/1150;
@@ -674,7 +675,7 @@ fn wizard_holsters_fp(p,byaw) {
     let rk=holster_kind(p,HOLSTER_RIGHT);
     let hv=holster_hover;
     if !bk && !lk && !rk && hv<0 {return 0;}
-    let rx=game_x(p);let ry=eye(p);let rz=game_z(p);
+    let rx=game_x(p);let ry=view_eye(p);let rz=game_z(p);
     basis(rx,ry,rz,byaw,0);
     let lp=point(0,-215,-385,-245);let lhx=load64(lp)*2;let lhy=load64(lp+8)*2;let lhz=load64(lp+16)*2;
     let rp=point(0,215,-385,-245);let rhx=load64(rp)*2;let rhy=load64(rp+8)*2;let rhz=load64(rp+16)*2;
@@ -883,7 +884,7 @@ fn wizard_viewmodel(p) {
     let bob_x=walk/4;let bob_y=game_abs(walk)/3;
     let cast_amt=as_min(12,load64(p+CAST))*55;
     if actor_fire_ticks(seat(p)) {cast_amt=95+actor_fire_ticks(seat(p))*4;}
-    let rx=game_x(p);let ry=eye(p);let rz=game_z(p);
+    let rx=game_x(p);let ry=view_eye(p);let rz=game_z(p);
     basis(rx,ry,rz,load64(p+YAW),-load64(p+PITCH));
     palette(p);ghost=load64(p+HIDDEN);
     shoulder_y= -260;body_turn=0;

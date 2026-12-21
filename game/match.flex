@@ -28,24 +28,31 @@ fn survival_init() {
     tethers=alloc(max_fighters*cord_bytes);endpoint_tmp=alloc(40);
     shots=alloc(shot_max*shot_bytes);explosions=alloc(explosion_max*explosion_bytes);
     ward_sample=alloc(48);
-    extra_routes=alloc(7*10201*8);route_goals=alloc(7*16);
+    extra_routes=alloc(7*2*10201*8);route_goals=alloc(7*16);
 }
 fn enter_arena(i,class) {
     let side=1;let x=0;let z=9000;let yaw=0;
     if rules==DUEL || rules==ROYALE {side=i+1;}
-    if rules==DUEL && i==1 {z= -9000;yaw=180000;}
+    if rules==DUEL {
+        if vault_upstairs {z=15000;}
+        if i==1 {z= -z;yaw=180000;}
+    }
+    if vault_upstairs && rules==SANDBOX {z=14500;}
     if rules==ESCAPE {z=37500;}
     if rules==SURVIVAL {z=0;}
     if rules==ROYALE {
         yaw=i*45000;
-        x= -render__sin(yaw)*32000/1000000;z=render__cos(yaw)*32000/1000000;
+        let radius=32000;if arena_id==VAULT {radius=14000;}
+        x= -render__sin(yaw)*radius/1000000;z=render__cos(yaw)*radius/1000000;
         while load8(occupied+world_cell(x,z)) && game_abs(z)<45000 {z=z+1000;}
     }else if humans>1 && rules!=DUEL {
         // Two centred ranks within the clear spawn lane.
         let columns=as_min(4,humans-i/4*4);
         x=(2*(i%4)-columns+1)*1200;z=z+i/4*2400;
     }
-    let p=init_fighter(i,WIZARD,side,class,x,0,z,yaw);
+    let y=0;
+    if vault_upstairs && rules==ROYALE && i%2 {y=vault_deck_y;}
+    let p=init_fighter(i,WIZARD,side,class,x,y,z,yaw);
     if i<humans {
         if rules==SANDBOX {
             make_item(bag(p,10),BUILD_TOOL);store64(bag(p,10)+LOCKED,1);store64(p+BLOCK_TYPE,WOOD);
@@ -88,6 +95,10 @@ fn reset_round() {
 }
 fn restart(value) {
     require(humans>=1 && humans<=player_limit(rules) && local_id>=0 && local_id<humans,"Invalid player seats");
+    // The first Vault recording used the same arena ID on a single level.
+    vault_upstairs=arena_id==VAULT && (!replay_playing || game_replay_protocol(replay_player)!=protocol_flat_vault);
+    vault_height=6000;vault_depth=vault_bound;route_cells=10201;
+    if vault_upstairs {vault_height=9000;vault_depth=19500;route_cells=2*10201;}
     seed=value;clear_input();bytes_fill(commands,0,max_players*40);departed=0;
     bytes_fill(hand_commands,0,max_players*hand_bytes);
     bytes_fill(tracking,0,max_players*tracking_bytes);
@@ -95,6 +106,7 @@ fn restart(value) {
     tick=0;round_no=1;score_a=0;score_b=0;result=0;
     chapter=0;regent=0;lane_waves=0;market_open=0;
     mission=0;banished=0;capture_ticks=0;ring=49000;reflected=0;
+    if rules==ROYALE && arena_id==VAULT {ring=24500;}
     wave=1;quota=wave_size(wave);spawned=0;spawn_in=120;
     if rules==ESCAPE {spawn_in=15;}
     intermission=0;sounds=0;reset_round();
@@ -159,7 +171,8 @@ fn construct(p,pressed) {
     if !last_cell {y=0;}
     let c=site(x,y,z);
     if c && (!load8(c) || load8(c)==WATER) && !inside_fighter(x*1000,y*1000,z*1000) {
-        put_cell(x,y,z,load64(p+BLOCK_TYPE));rebuild();
+        if !put_cell(x,y,z,load64(p+BLOCK_TYPE)) {return 0;}
+        rebuild();
         return 1;
     }
     return 0;
@@ -225,8 +238,33 @@ fn host_target(id,lane) {
     if !q {return -1;}
     return seat(q);
 }
-fn host_distance(id,target) {return as_max(1,render_root(range2(actor(id),actor(target))));}
+fn host_distance(id,target) {
+    let a=actor(id);let b=actor(target);let d=range2(a,b);
+    // A close horizontal target can still be a floor out of sword reach.
+    if vault_upstairs {let dy=game_y(a)-game_y(b);d=d+dy*dy;}
+    return as_max(1,render_root(d));
+}
 fn host_visible(id,target) {return see(actor(id),actor(target));}
+// With no sightline, use the same flood as the survival enemies. A new
+// opening invalidates the path as soon as the fracture grid is rebuilt.
+fn host_vault_path(id,target) {
+    if arena_id!=VAULT {return -1;}
+    let p=actor(id);let q=actor(target);
+    // Keep moving through the doorway until a firebolt clears the jamb.
+    if scenery_radius(game_x(p),eye(p),game_z(p),game_x(q)-game_x(p),
+        eye(q)-eye(p),game_z(q)-game_z(p),220)>1000000 {return -1;}
+    let path=route_to(target);
+    let here=path_cell(p);
+    let next=load64(path+here*8);
+    if !next || next==here {return -1;}
+    next=next%10201;here=here%10201;
+    let dx=cell_x(next)-game_x(p);let dz=cell_z(next)-game_z(p);
+    if game_abs(next-here)==1 && game_abs(dz)>95 {dx=0;}
+    if game_abs(next-here)==101 && game_abs(dx)>95 {dz=0;}
+    let heading=angle_toward(dx,-dz);
+    turn_to(p,heading,0,12000);
+    return game_abs(angle_delta(heading,load64(p+YAW)))<17000;
+}
 fn host_incoming(id) {return incoming(actor(id));}
 fn host_empty(id) {return !load64(bag(actor(id),7)+AMMO);}
 fn host_aim(id,target,d,phase,spread,lane) {
@@ -237,7 +275,7 @@ fn host_aim(id,target,d,phase,spread,lane) {
     if lane {y=game_y(q)+load64(q+32)*2/3-eye(p);speed=6500;}
     if rules==DUNGEON && id>=humans && !see(p,q) {
         let here=world_cell(game_x(p),game_z(p));
-        let path=route;if target>0 {path=extra_routes+(target-1)*10201*8;}
+        let path=route;if target>0 {path=extra_routes+(target-1)*route_cells*8;}
         let next=load64(path+here*8);
         if next && next!=here {
             let wx=cell_x(next)-game_x(p);let wz=cell_z(next)-game_z(p);
@@ -251,6 +289,7 @@ fn host_aim(id,target,d,phase,spread,lane) {
         y=game_y(q)-game_y(p);
         if load64(q+32)<1100 {y=y-180;}
     }
+    if vault_upstairs {d=as_max(1,render_root(range2(p,q)));}
     turn_to(p,heading+err,angle_toward(y,d),speed);
     return game_abs(angle_delta(heading,load64(p+YAW)))<5800;
 }
@@ -271,6 +310,7 @@ fn duel_rules() {
 }
 fn royale_rules() {
     ring=as_max(0,49000-as_max(0,tick-120)*12);
+    if arena_id==VAULT {ring=as_max(0,24500-as_max(0,tick-120)*6);}
     let left=0;let last= -1;let i=0;
     while i<8 {
         let p=actor(i);

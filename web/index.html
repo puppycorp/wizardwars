@@ -53,6 +53,14 @@
           <span class="select"><svg><use href="#people"/></svg><select id="slots" aria-label="Max players"></select><svg><use href="#down"/></svg></span>
         </label>
       </div>
+      <div id="arena" role="radiogroup" aria-label="Map">
+        <label><input id="courtyard" name="arena" type="radio" value="0" checked>
+          <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 20V9L3 7V3h4v3h3V3h4v3h3V3h4v4l-2 2v11M5 10h14M10 20v-4a2 2 0 0 1 4 0v4"/></svg>Courtyard</span>
+        </label>
+        <label><input id="vault" name="arena" type="radio" value="1">
+          <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h20M4 21V10c0-4 4-6 8-8 4 2 8 4 8 8v11m-12 0V11c0-2 2-4 4-5 2 1 4 3 4 5v10M2 12h5m10 0h5m-10 0 1.6 2.5L12 17l-1.6-2.5Z"/></svg>The Vault</span>
+        </label>
+      </div>
       <p class="hint" id="description"></p>
       <button class="gold" type="submit" id="createServer"><span>Create Server</span></button>
       <p class="caption" id="createHint"></p>

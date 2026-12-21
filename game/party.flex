@@ -46,6 +46,7 @@ fn room_form(x,y) {
     room_field(x-25,y-38,249,local_name(),"Optional",lobby_field==2);
     if lobby==1 {
         label(x-224,y+55,mode_name(rules),17,1,1,ivory);
+        if valid_arena(rules,VAULT) {label(x-224,y+74,arena_name(arena_id),13,0,1,cyan);}
         let c=muted;
         if requested_players>2 {c=gold;}
         panel(x+46,y+27,48,44,0xff493657);center(x+70,y+55,"-",22,0,0,c);
@@ -76,7 +77,8 @@ fn waiting_room(x,y) {
     label(label(at,y-158,":",17,0,0,cyan),y-158,room_port,17,0,0,cyan);
     flourish(x,y-134,208);
     if !room_mask {center(x,y+16,"Requesting a seat",16,0,1,muted);return 0;}
-    label(x-230,y-96,mode_name(room_mode),16,1,1,gold);
+    let edge=label(x-230,y-96,mode_name(room_mode),16,1,1,gold);
+    if valid_arena(room_mode,VAULT) {label(edge+16,y-96,arena_name(room_arena),14,0,1,cyan);}
     at=label(x+102,y-96,digits(room_count(),1),15,0,0,ivory);
     at=label(at,y-96," / ",15,0,0,muted);
     at=label(at,y-96,digits(room_size,1),15,0,0,ivory);

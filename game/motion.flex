@@ -199,7 +199,8 @@ fn move_body(p,held,pressed,preview) {
     if lev_held {drag=100;}
     if load64(p+FLUNG) && game_grounded(p) && load64(p+40)<=0 {store64(p+FLUNG,0);drag=85;}
     store64(p+VX,vx*drag/100);store64(p+VZ,vz*drag/100);
-    if game_grounded(p) && (dx || dz) {store64(p+WALK,(load64(p+WALK)+speed*80)%360000);}
+    let phase=load64(p+WALK);
+    if game_grounded(p) && (dx || dz) {store64(p+WALK,(phase+speed*80)%360000);}
     if preview {return 1;}
     let moving=dx || dz || vx || vz || !game_grounded(p);
     let hidden=load64(p+ROBE)==CLOAK && !moving && !(held&(FIRE|ALT|THIRD)) && !load64(p+HURT);
@@ -207,5 +208,8 @@ fn move_body(p,held,pressed,preview) {
         hidden=1;store64(p+CHANNEL,VEIL);
     }
     store64(p+HIDDEN,hidden);
+    if vault_upstairs && phase/180000!=load64(p+WALK)/180000 && (game_x(p)!=ox || game_z(p)!=oz) {
+        sounds=sounds|vault_footstep(p);
+    }
     bounds(p);
 }

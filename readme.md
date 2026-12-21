@@ -6,6 +6,8 @@ WizardWars is a third-person arena game built in Flexscript for browsers and x86
 
 Choose a mode and set **Max players** to **1** for **Play solo**. A solo Duel pits you against a bot.
 
+In Duel, Survival, Sandbox and Battle Royale, pick **Courtyard** for open ground or [**The Vault**](PLAY.md#the-vault) for a two-storey hall with breakable walls, balconies and a collapsible bridge. Add `?arena=vault` to the home page URL to preselect it. Room invites always use the host's map. Older Vault recordings retain their original single-floor layout.
+
 For a shared room, select **Create Server**, then **Copy Link**. Send the link to friends on your network. Opening it assigns a seat and loads the game immediately. The host can choose **Start solo** or **Start match** with the players already there. A full room starts as soon as everyone is ready. Friends can join before the match or between rematches. See the [browser controls](PLAY.md#browser-rooms).
 
 ### Run a private room service
@@ -34,7 +36,7 @@ Run [run.sh](run.sh) to build and start the game. It forwards game options to th
 ./run.sh
 ```
 
-**Enter** starts a duel against a bot. **H** hosts a multiplayer room and **J** joins one. Use the arrows to choose a mode, **Tab** to change builds, and **V** for experimental modes. In a match, hold **Tab** for controls and the player roster.
+**Enter** starts a duel against a bot. **H** hosts a multiplayer room and **J** joins one. Use the arrows to choose a mode, **M** to switch maps, **Tab** to change builds, and **V** for experimental modes. In a match, hold **Tab** for controls and the player roster.
 
 See the [player guide](PLAY.md) for abilities, pickups, multiplayer instructions and objectives. The main modes are Duel, Survival, Sandbox, Battle Royale and Zombie Escape. Experimental modes include a three-encounter campaign, Nexus 5v5, [Boss Hunt](PLAY.md#boss-hunt) and [Dungeon](PLAY.md#dungeon).
 
@@ -85,6 +87,7 @@ The archive includes the native executable with embedded shaders, baked models, 
 
 ```sh
 ./run.sh --mode duel --build tempest --seed 235
+./run.sh --mode duel --arena vault
 ./run.sh --mode survival --blade --mute
 ./run.sh --mode survival --crossbow --fps
 ./run.sh --mode duel --wand --fps

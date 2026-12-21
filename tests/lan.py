@@ -85,17 +85,20 @@ def tracked():
     print("Tracked host and mouse-guided guest   opposite forearm cuts   state", checksum)
 
 
-def graphical():
+def graphical(vault=False):
     def command(index, port):
+        prefix = "vault-lan" if vault else "lan"
+        # A guest starts on Courtyard and must adopt the host's arena.
+        arena = ["--arena", "vault"] if vault and index == 0 else []
         return [GAME, ("--host", "--join")[index], "127.0.0.1", "--port", port,
                 "--seed", str(235 + index), "--build", ("ember", "tempest")[index],
                 "--name", ("Solar", "Lumen7")[index],
-                "--capture", f"target/lan-{index}.png", "--ticks", "480"]
+                "--capture", f"target/{prefix}-{index}.png", "--ticks", "480", *arena]
 
     with room(lambda port: command(0, port)) as (players, port):
         players.append(start(command(1, port)))
         _, checksum = finish(players, 480)
-        print("Graphical duel   480 ticks   state", checksum)
+        print("Graphical duel", "Vault" if vault else "Courtyard", "  480 ticks   state", checksum)
 
 
 def menu():
@@ -144,6 +147,8 @@ def headless():
 
 def invalid_options():
     for args in (
+        ["--arena", "unknown"],
+        ["--mode", "dungeon", "--arena", "vault"],
         ["--server", "127.0.0.1", "--mode", "duel", "--players", "3"],
         ["--host", "127.0.0.1", "--mode", "survival", "--players", "9"],
         ["--host", "127.0.0.1", "--mode", "moba", "--players", "11"],
@@ -173,3 +178,4 @@ if __name__ == "__main__":
         for report in pool.map(match, cases):
             print(report, flush=True)
     graphical()
+    graphical(vault=True)

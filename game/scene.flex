@@ -370,6 +370,7 @@ fn draw_loot(d,i) {
     if k==CROSSBOW {col=0x03ffd079;}
     let gy=0;
     if rules==DUNGEON {gy=ground_y(x,z);}
+    if vault_upstairs {gy=load64(d+64);}
     let h=load64(d+64)+408+render__sin(a)/14700;
     basis(x,h,z,a,0);
     if load64(d+64)==gy {
@@ -736,8 +737,25 @@ fn draw_dungeon_gate() {
         band(0,h-1089,0,27,461,461,brass);
     }
 }
-// Keep the floor and intact structures at the front of the
-// batch. Only a change to the arena or the spread of fire replaces them.
+// Reveal the galleries once a wizard climbs up. Spectators can lock the
+// cutaway to either level without changing simulation or replay state.
+fn vault_upper_view() {
+    if !vault_upstairs {return 0;}
+    if overview || replay_cam==REPLAY_CAM_GOD {return 1;}
+    if replay_floor {return replay_floor==2;}
+    let i=0;
+    while i<max_fighters {
+        let p=actor(i);
+        if living(p) && species(p)==WIZARD && game_y(p)>=vault_deck_y-500 {return 1;}
+        i=i+1;
+    }
+    return 0;
+}
+// Distinct negative keys for the two cutaways avoid invalidating bot paths.
+fn scenery_key() {
+    if arena_id==VAULT && camera_y>=vault_height {return -2-2*scenery_revision-vault_upper_view();}
+    return scenery_revision;
+}
 fn build_arena() {
     store64(scene,0);
     let i=0;
@@ -747,28 +765,40 @@ fn build_arena() {
         if load64(floor+32)<0 && rules!=DUNGEON {col=0x183f3345;}
         let x0=game_x(floor);let z0=game_z(floor);
         let x1=load64(floor+24);let z1=load64(floor+40);
-        if rules==DUNGEON {
+        if rules==DUNGEON || arena_id==VAULT {
             let cap=dungeon_bound+1000;
-            x0=as_max(x0,-cap);z0=as_max(z0,-cap);
-            x1=as_min(x1,cap);z1=as_min(z1,cap);
+            if arena_id==VAULT {cap=vault_bound;}
+            x0=as_max(x0,-cap);x1=as_min(x1,cap);
+            if arena_id==VAULT {cap=vault_depth;}
+            z0=as_max(z0,-cap);z1=as_min(z1,cap);
         }
         if x0<x1 && z0<z1 {
             stone(x0,game_y(floor),z0,x1,load64(floor+32),z1,col);
         }
         i=i+1;
     }
+    if arena_id==VAULT {vault_floor();}
     floor_vertices=game_count(scene);draw_fractures();
+    if vault_upstairs {vault_stair_art();}
     i=0;
-    while i<piece_count {draw_piece(piece(i));i=i+1;}
+    let cutaway=scenery_key()<0;
+    let limit=2000;
+    if cutaway && vault_upper_view() {limit=limit+vault_deck_y;}
+    while i<piece_count {
+        let c=piece(i);
+        if !cutaway || cy(c)<limit {draw_piece(c);}
+        i=i+1;
+    }
     if rules==DUNGEON {draw_dungeon_walls();}
+    else if arena_id==VAULT {vault_walls(cutaway);}
     else {ground_cover();}
     game_scene_mark(scene);
-    cached_scenery=scenery_revision;
+    cached_scenery=scenery_key();
     return game_scene_ok(scene);
 }
 fn effects() {
     game_scene_reset(scene);
-    if cached_scenery!=scenery_revision {require(build_arena(),"Arena geometry exceeded its limits");}
+    if cached_scenery!=scenery_key() {require(build_arena(),"Arena geometry exceeded its limits");}
     draw_debris();
     let i=0;
     while i<max_fighters {
@@ -783,6 +813,8 @@ fn effects() {
     }
     if has_king() {draw_king();}
     let casters=game_count(scene);
+    // Let overhead and free replay cameras look through the roof.
+    if arena_id==VAULT && camera_y<vault_height {vault_roof();}
     if (first_person || vr_mode) && hide_body && observed && living(observed) &&
         !load64(observed+HIDDEN) && species(observed)==WIZARD && !tumbling(observed) {
         wizard_viewmodel(observed);
@@ -796,7 +828,8 @@ fn effects() {
     while i<max_fighters {
         let p=actor(i);
         if living(p) && !load64(p+HIDDEN) {
-            if game_y(p)<=500 {decal(game_x(p),game_z(p),854,0x04000000);}
+            if vault_upstairs && game_grounded(p) {decal_at(game_x(p),game_y(p),game_z(p),854,0x04000000);}
+            else if game_y(p)<=500 {decal(game_x(p),game_z(p),854,0x04000000);}
             else if game_y(p)>2200 {decal(game_x(p),game_z(p),1100,0x07000000);}
             draw_guard(p);draw_tether(p);draw_pull(p);magic_fx(p);
             if species(p)==TROLL {orc_mark(p);}

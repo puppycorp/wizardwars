@@ -47,7 +47,7 @@ fn draw_shard(p,i) {
     if !flying {spin=h%28000-14000;}
     basis(game_x(p),game_y(p)+r,game_z(p),h%360000+spin/2,spin);
     roll_sin=render__sin(spin/3);roll_cos=render__cos(spin/3);
-    if k==WOOD {
+    if k==WOOD || k==PIER || k==BRIDGE || k==DECK {
         // A sawn end and two long splinters on the torn end.
         let w=r*3/5;
         loft(0,-r,0,0,0,0,-r+18,0,w,w,4,0x0aba8752);
@@ -56,6 +56,7 @@ fn draw_shard(p,i) {
         loft(-w/2,r/3,0,w/2,w/2,-w,r,0,0,0,4,0x0ad59f63);
     }else {
         let face=0x318e7361;let cut=0x31524448;let edge=0x31a6947c;
+        if k==BRICK {face=0x31cdaa82;edge=0x31f4d5a9;cut=0x31805d43;}
         if k==ICE {face=0x0ca6f5ff;edge=0x0ce4f8ff;cut=0x0c79bade;}
         let sides=4+h%3;let width=r*(70+h/31%40)/100;
         loft(r/4,-r,0,0,0,0,-r/3,0,r,width,sides,cut);

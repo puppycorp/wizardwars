@@ -161,7 +161,63 @@ fn run_game() {
     require(replay_load_buffer(data,size),"Load pre-bolt rules");
     replay_seek(1);require(!load64(bolt(0)) && load8(site(0,0,-7))==ICE,"Legacy instant Frost");
 
-    // 8. Reject malformed and wrong-protocol buffers.
+    // 8. The arena travels in the recording. Seeking regenerates the
+    // original screen, then removes the same cells on the same ticks.
+    replay_playing=0;replay_rec=0;arena_id=VAULT;restart(235);
+    require(replay_start_recording(),"Start Vault recording");
+    while tick<250 {
+        let held=0;let edge=0;
+        if tick==0 || tick==40 {edge=FIRE;}
+        if tick>=40 && tick<120 {held=FIRE;}
+        if tick>=135 {held=1;}
+        write_command(command(0),held,edge,0,0,1);write_command(command(1),0,0,0,0,0);
+        step_pair();
+    }
+    let end=checksum();
+    require(!load8(site(0,0,5)) && game_z(self())<5000,"Recorded a walk through the wall");
+    data=game_replay_bytes(replay_rec);size=game_replay_size(replay_rec);
+    arena_id=COURTYARD;
+    require(replay_load_buffer(data,size) && arena_id==VAULT,"Replay selects The Vault");
+    replay_seek(250);require(!replay_desync && checksum()==end,"Replay through the breach");
+    replay_seek(30);require(!load8(site(0,1,5)) && load8(site(0,0,5)),"Seek to firing port");
+    replay_seek(0);require(load8(site(0,1,5))==BRICK,"Seek to intact screen");
+    replay_seek(250);require(!replay_desync && checksum()==end,"Second breach is identical");
+    let header=game_replay_header(replay_player);
+    store64(header,match_code(DUNGEON,VAULT));
+    require(!replay_load_buffer(data,size),"Accepted invalid Vault mode");
+    store64(header,match_code(DUEL,VAULT));store64(data+8,protocol_flat_vault);
+    require(replay_load_buffer(data,size) && !vault_upstairs && game_z(self())==9000 &&
+        !load8(site(0,3,0)) && vault_height==6000,"Old recordings keep the single-storey Vault");
+    store64(data+8,protocol_instant_frost);
+    require(!replay_load_buffer(data,size),"Accepted Vault under legacy rules");
+
+    // 9. Both players travel from spawn. One crosses the gallery while
+    // the other goes underneath and shoots the supporting post.
+    replay_playing=0;replay_rec=0;restart(235);
+    require(replay_start_recording(),"Start bridge recording");
+    while tick<360 {
+        let a=0;let b=0;
+        if tick<57 {a=8;}else if tick<200 {a=1;}else if tick<267 {a=4;}
+        if tick<38 {b=8;}else if tick<140 {b=1;}else if tick<150 {b=4;}
+        if tick==276 {b=FIRE;}
+        write_command(command(0),a,0,0,0,1);write_command(command(1),b,b&FIRE,0,0,1);
+        step_pair();
+    }
+    end=checksum();
+    data=game_replay_bytes(replay_rec);size=game_replay_size(replay_rec);
+    require(replay_load_buffer(data,size) && vault_upstairs,"Load bridge duel");
+    replay_enter_overhead();replay_seek(270);
+    require(vault_upper_view() && game_y(self())==4000 && load8(site(-1,3,0))==BRIDGE,"Overhead follows the crossing");
+    let e=alloc(128);bytes_fill(e,0,128);store64(e,GUI_KEY_DOWN);store64(e+16,15);
+    replay_handle_event(e);require(!vault_upper_view(),"Reveal both levels with L");
+    replay_handle_event(e);require(vault_upper_view(),"Return to the bridge");
+    replay_seek(300);
+    require(!load8(site(-1,3,0)) && game_y(self())<4000 && game_y(self())>0 && vault_upper_view(),"Pause in midair");
+    replay_enter_overhead();require(!vault_upper_view(),"Automatic camera follows the fall");
+    replay_seek(0);replay_seek(360);
+    require(!replay_desync && checksum()==end && !game_y(self()),"Recreate collapse from the beginning");
+
+    // 10. Reject malformed and wrong-protocol buffers.
     let bad=alloc(256);bytes_fill(bad,0,256);
     require(!replay_load_buffer(bad,256),"Accepted zeroed replay buffer");
     store64(bad,GAME_REPLAY_MAGIC);store64(bad+8,protocol+1);

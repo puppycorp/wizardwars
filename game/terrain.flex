@@ -37,6 +37,7 @@ fn fracture_hash(n) {
     return n^(n>>16);
 }
 fn carve_ground(x,y,z,power) {
+    if arena_id==VAULT {return 0;}
     power=as_clamp(power,0,90);
     let radius=760+power*42;
     if y>=radius {return 0;}
@@ -113,11 +114,14 @@ fn terrain_solids() {
         }
     }
     terrain_tiles=load64(solids);
-    bytes_fill(solid_cells,0,(terrain_tiles+4)*8);
+    bytes_fill(solid_cells,0,(terrain_tiles+5+4*vault_steps)*8);
 }
 // Step up the crater rim without letting the controller climb walls.
 // The normal swept controller still checks headroom and the landing.
 fn walk_world(p,dx,dz,jump,gravity) {
+    if vault_upstairs && game_grounded(p) && (dx || dz) && !jump && !load64(p+40) {
+        return vault_walk(p,dx,dz,gravity);
+    }
     if game_y(p)<0 && game_grounded(p) && (dx || dz) && !jump {
         let rise=footing(game_x(p)+dx,game_z(p)+dz,load64(p+24))-game_y(p);
         if rise>0 && rise<=ledge*2 {game_sweep(p,solids,8,rise);}

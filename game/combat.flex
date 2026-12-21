@@ -208,9 +208,15 @@ fn area(p,x,y,z,r,amount,hot,exclude) {
     }
     i=0;
     while i<piece_count {
-        let c=piece(i);let dy=cy(c)+500-y;
-        if dist2(cx(c)-x,cz(c)-z)+dy*dy<r*r {
-            strike_cell(c,amount,hot,cx(c)-x,cz(c)-z);
+        let c=piece(i);let k=load8(c);let dy=cy(c)+500-y;
+        if k==DECK || k==BRIDGE {dy=cy(c)+1000-vault_deck_thickness/2-y;}
+        let d2=dist2(cx(c)-x,cz(c)-z)+dy*dy;
+        if d2<r*r {
+            // A direct tap punches one brick. Larger blasts cut a
+            // rounded opening, leaving damaged masonry around the edge.
+            let hit=amount;
+            if k==BRICK || k==DECK || k==BRIDGE || k==PIER {hit=amount*2*(r-render_root(d2))/r;}
+            if hit {strike_cell(c,hit,hot,cx(c)-x,cz(c)-z);}
         }
         i=i+1;
     }

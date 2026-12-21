@@ -101,7 +101,7 @@ fn checksum() {
     let h=mix_word(2166136261,tick);h=mix_word(h,random_state);
     // Browser rooms compare this initial digest before sending any turns.
     if !tick {h=mix_word(h,protocol);}
-    h=mix_word(h,rules);h=mix_word(h,round_no);h=mix_word(h,round_wait);
+    h=mix_word(h,match_code(rules,arena_id));h=mix_word(h,round_no);h=mix_word(h,round_wait);
     h=mix_word(h,score_a);h=mix_word(h,score_b);h=mix_word(h,result);
     h=mix_word(h,chapter);h=mix_word(h,lane_waves);
     h=mix_word(h,wave);h=mix_word(h,spawned);h=mix_word(h,spawn_in);

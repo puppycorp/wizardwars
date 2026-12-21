@@ -13,6 +13,7 @@ global room_mask=0;
 global ready_mask=0;
 global room_builds=0;
 global room_mode=0;
+global room_arena=0;
 global room_seed=0;
 global room_slot=0;
 global room_info=0;
@@ -21,6 +22,7 @@ global room_dirty=0;
 global connecting=0;
 global listening= -1;
 global old_mode=0;
+global old_arena=0;
 global old_slot=0;
 global old_seed=0;
 global address=0;
@@ -58,7 +60,7 @@ fn disconnect() {
 }
 fn restore_solo() {
     disconnect();
-    local_id=0;humans=1;rules=old_mode;start_slot=old_slot;
+    local_id=0;humans=1;rules=old_mode;arena_id=old_arena;start_slot=old_slot;
     address=0;joining=0;service=0;net_error=0;
     restart(old_seed);
 }
@@ -69,7 +71,7 @@ fn room_drop(i) {
     if room_stage==LIVE {say("Player ");write_number(i+1);say(" left\n");}
 }
 fn room_launch() {
-    humans=room_size;local_id=room_seat;rules=room_mode;start_slot=room_slot;
+    humans=room_size;local_id=room_seat;rules=room_mode;arena_id=room_arena;start_slot=room_slot;
     party_builds=room_builds;restart(room_seed);
     replay_start_recording();
     if room_host {authority_start();}
@@ -121,9 +123,9 @@ fn room_open(join,ip,port,count,map_seed) {
         room_names=alloc(max_players*16);
     }
     bytes_fill(room_names,0,max_players*16);
-    old_mode=rules;old_slot=start_slot;old_seed=map_seed;
+    old_mode=rules;old_arena=arena_id;old_slot=start_slot;old_seed=map_seed;
     room_host=!join;room_mask=0;ready_mask=0;room_builds=0;room_dirty=0;
-    room_mode=rules;room_seed=map_seed;room_size=count;room_slot=start_slot;
+    room_mode=rules;room_arena=arena_id;room_seed=map_seed;room_size=count;room_slot=start_slot;
     room_seat=0;net_error=0;connecting=0;
     let now=gui_monotonic_ns()/1000000;
     room_deadline=now+120000;
@@ -168,7 +170,7 @@ fn room_accept(now) {
 fn room_broadcast() {
     let p=room_info;
     store64(p,protocol);store64(p+8,room_stage);store64(p+16,room_size);
-    store64(p+32,room_mask);store64(p+40,room_builds);store64(p+48,room_mode);
+    store64(p+32,room_mask);store64(p+40,room_builds);store64(p+48,match_code(room_mode,room_arena));
     store64(p+56,room_seed);store64(p+64,room_slot);
     let i=0;
     while i<room_size {store64(p+72+i*8,load64(room_name(i)));i=i+1;}
@@ -232,9 +234,10 @@ fn host_wait(now) {
 fn accept_roster(p,n) {
     if n<88 || load64(p)!=protocol {return 0;}
     let stage=load64(p+8);let size=load64(p+16);let me=load64(p+24);
-    let mask=load64(p+32);let classes=load64(p+40);let id=load64(p+48);
+    let mask=load64(p+32);let classes=load64(p+40);let code=load64(p+48);
+    let id=code&255;let arena=code>>8;
     let map=load64(p+56);let slot=load64(p+64);
-    if (stage!=WAITING && stage!=SYNCING) || id<0 || id>DUNGEON || size<2 || size>player_limit(id) ||
+    if (stage!=WAITING && stage!=SYNCING) || !valid_arena(id,arena) || size<2 || size>player_limit(id) ||
         n!=72+size*8 || me<0 || me>=size || map<0 || map>4294967295 || (slot!=1 && slot!=8 && slot!=9) ||
         mask<1 || mask>=(1<<size) || !(mask&(1<<me)) || classes<0 || classes>=(1<<(2*size)) ||
         ((classes>>(2*me))&3)!=build || load64(p+72+me*8)!=load64(local_name()) ||
@@ -246,7 +249,7 @@ fn accept_roster(p,n) {
     }
     i=0;
     while i<size {store64(room_name(i),load64(p+72+i*8));i=i+1;}
-    room_stage=stage;room_size=size;room_seat=me;room_mode=id;room_seed=map;
+    room_stage=stage;room_size=size;room_seat=me;room_mode=id;room_arena=arena;room_seed=map;
     room_slot=slot;room_builds=classes;room_mask=mask;return 1;
 }
 fn guest_wait(now) {

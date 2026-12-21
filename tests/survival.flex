@@ -772,6 +772,14 @@ fn sound_checks() {
         let i=0;
         while i<2048 && !load8(samples+i) {i=i+1;}
         check(i<2048,"silent game cue");
+        if event_bit==(1<<28) || event_bit==(1<<30) {
+            let left=0;let right=0;i=0;
+            while i<2048 {
+                left=left+game_abs(signed_short(samples+i));right=right+game_abs(signed_short(samples+i+2));i=i+4;
+            }
+            if event_bit==(1<<28) {check(left>2*right,"upstairs footstep on the left");}
+            else {check(right>2*left,"upstairs footstep on the right");}
+        }
         event_bit=event_bit*2;
     }
 }

@@ -16,9 +16,9 @@ fn web_init() {
     room_names=alloc(max_players*16);
     return room_names;
 }
-fn web_start(id,count,me,map,classes) {
-    require(id>=DUEL && id<=DUNGEON && count>=1 && count<=player_limit(id) &&
-        me>= -1 && me<count && map>=0 && map<=4294967295 && classes>=0 &&
+fn web_start(id,count,me,map_seed,classes,arena) {
+    require(valid_arena(id,arena) && count>=1 && count<=player_limit(id) &&
+        me>= -1 && me<count && map_seed>=0 && map_seed<=4294967295 && classes>=0 &&
         classes<(1<<(count*2)),"Invalid match settings");
     let i=0;
     while i<count {
@@ -27,10 +27,10 @@ fn web_start(id,count,me,map,classes) {
     }
     replication_clear();net_error=0;
     room_host=me<0;room_stage=SYNCING;
-    rules=id;humans=count;local_id=as_max(0,me);party_builds=classes;
+    rules=id;arena_id=arena;humans=count;local_id=as_max(0,me);party_builds=classes;
     // Solo player_build reads build directly, so seed it from the roster too.
     build=(party_builds>>(2*local_id))&3;start_slot=1;
-    restart(map);
+    restart(map_seed);
     if room_host {authority_start();room_stage=LIVE;return publish_turn();}
     return checksum();
 }

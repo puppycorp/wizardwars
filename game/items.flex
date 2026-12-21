@@ -25,19 +25,42 @@ fn make_item(s,k) {
     bytes_fill(s,0,item_bytes);store64(s,k);store64(s+AMMO,capacity(k));
 }
 fn place_loot(x,z,k) {
+    let y=0;
+    if rules==DUNGEON {y=ground_y(x,z);}
+    return place_loot_at(x,y,z,k);
+}
+fn place_loot_at(x,y,z,k) {
     let i=0;
     while i<loot_max && load64(pickup(i)) {i=i+1;}
     if i==loot_max {return 0;}
     let s=pickup(i);
     bytes_fill(s,0,80);make_item(s,k);
     let q=loot_body(i);bytes_fill(q,0,chunk_size);
-    let y=0;
-    if rules==DUNGEON {y=ground_y(x,z);}
     game_place(q,x,y,z);store64(q+24,137);store64(q+32,760);store64(q+88,6);
     sync_loot(i);return s;
 }
 fn stock() {
     bytes_fill(loot,0,loot_max*80);bytes_fill(loot_bodies,0,loot_max*chunk_size);
+    if arena_id==VAULT {
+        let side= -1;
+        while side<=1 {
+            if vault_upstairs {
+                place_loot_at(6000*side,vault_deck_y,4900*side,POTION);
+                place_loot_at(-6000*side,vault_deck_y,4900*side,HELM);
+                place_loot_at(12400*side,vault_deck_y,11000*side,CROSSBOW);
+                place_loot_at(-11400*side,vault_deck_y,11000*side,BOMB);
+            }else {
+                place_loot(5200*side,10000*side,POTION);place_loot(-5200*side,10000*side,HELM);
+            }
+            let rear=14800;if vault_upstairs {rear=18200;}
+            place_loot(3400*side,rear*side,STAFF);place_loot(-3400*side,rear*side,KATANA);
+            place_loot(11100*side,12500*side,CROSSBOW);place_loot(-11100*side,12500*side,PULSE);
+            place_loot(15100*side,7400*side,BOMB);place_loot(-15100*side,7400*side,PLATE);
+            place_loot(10500*side,0,TONIC);place_loot(5700*side,0,ARC);
+            side=side+2;
+        }
+        return 1;
+    }
     let i=STAFF;
     while i<=POTION {
         let x=(i-STAFF)%7*2000-6000;
@@ -233,6 +256,7 @@ fn init_fighter(i,kind,side,class,x,y,z,yaw) {
 fn fits(p,x,y,z,h) {return clearance(x,y,z,load64(p+24),h);}
 fn clearance(x,y,z,r,h) {
     let i=0;
+    if arena_id==VAULT && y+h>vault_height {return 0;}
     if game_abs(x)>49100 || game_abs(z)>49100 || y< -max_terrain_depth()*ledge || y>11500 {return 0;}
     while i<load64(solids) {
         let b=solids+16+i*48;
@@ -289,6 +313,7 @@ fn ice_terrain(hit,x,z,caster,melt) {
     }
     x=(x+50500)/1000-50;z=(z+50500)/1000-50;
     let c=site(x,y,z);
+    if arena_id==VAULT && !inside_vault(x,y,z) {return 0;}
     if !c || game_abs(x)>48 || game_abs(z)>48 || inside_fighter(x*1000,y*1000,z*1000) {return 0;}
     if melt {
         if load8(c)!=ICE || !spend(caster,spell_cost(caster,500)) {return 0;}

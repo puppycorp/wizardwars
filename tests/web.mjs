@@ -58,7 +58,7 @@ class Client {
   }
 }
 
-async function start(peers, module, early = false) {
+async function start(peers, module, early = false, arena = 0) {
   for (const p of peers) p.send({type: 'ready'});
   if (early) {
     let latest;
@@ -71,6 +71,7 @@ async function start(peers, module, early = false) {
   for (const [i, p] of peers.entries()) {
     const config = configs[i];
     assert.equal(config.seed, configs[0].seed);
+    assert.equal(config.arena, arena);
     assert.equal(config.seat, i);
     assert.equal(config.players.length, peers.length);
     p.game ??= new Game(module);
@@ -117,11 +118,12 @@ function checkModes(module) {
   const viewer = new Game(module);
   for (const [mode, name] of modes.entries()) {
     for (const count of [1, limit(mode)]) checkMatch(name, mode, count);
+    if (mode <= 3) for (const count of [1, limit(mode)]) checkMatch(name + ' in The Vault', mode, count, 1);
   }
 
-  function checkMatch(name, mode, count) {
+  function checkMatch(name, mode, count, arena = 0) {
     const players = Array.from({length: count}, (_, i) => ({name: 'MAGE' + i, build: (i + 2) % 3}));
-    const config = {mode, players, seed: 235};
+    const config = {mode, arena, players, seed: 235};
     let checksum = host.start(config);
     assert.equal(viewer.start(config, count - 1), checksum);
     assert.equal(viewer.wasm.player_build(BigInt(count - 1)), BigInt(players[count - 1].build));
@@ -140,6 +142,63 @@ function checkModes(module) {
     if (soloDuel) assert.notEqual(w.game_z(w.actor(1n)), opponentZ, 'Solo opponent did not move');
     console.log(name, count === 1 ? 'solo' : count + ' seats', 'verified');
   }
+}
+
+function checkVault(module) {
+  const host = new Game(module);
+  const peers = [new Game(module), new Game(module)];
+  const config = {mode: 0, arena: 1, seed: 235, players: [{name: 'WEST', build: 0}, {name: 'EAST', build: 0}]};
+  const courtyard = host.start({...config, arena: 0});
+  let digest = host.start(config);
+  assert.notEqual(digest, courtyard);
+  for (const [seat, game] of peers.entries()) assert.equal(game.start(config, seat), digest);
+  for (let t = 0; t <= 315; t++) {
+    for (const [seat, game] of peers.entries()) {
+      const w = game.wasm;
+      assert.equal(game.receive(host.snapshot(seat, digest), t * 17), 0);
+      assert.equal(Number(w.checksum()), digest);
+      if (t === 0 || t === 25) assert.equal(w.see(w.actor(0n), w.actor(1n)), 0n);
+      if (t === 65) assert.equal(w.see(w.actor(0n), w.actor(1n)), 1n);
+      if (t === 150) assert.equal(w.actor_hp(1n), 65n);
+      if (t === 315) assert(w.game_z(w.actor(0n)) < 4000n, 'Player blocked by a breached wall');
+      if (t === seat * 35 || (!seat && t === 75)) {
+        w.play_mouse(1n, 1n);
+        w.play_mouse(1n, 0n);
+      }
+      if (!seat && (t === 110 || t === 188)) w.play_mouse(1n, BigInt(t === 110));
+      if (!seat && t === 198) w.play_key(26n, 1n);
+      assert(host.accept(seat, game.input(t * 17)));
+    }
+    digest = host.step(3);
+  }
+  digest = host.start(config);
+  for (const [seat, game] of peers.entries()) assert.equal(game.start(config, seat), digest);
+  // The host and the two independent clients must agree during the fall,
+  // including the tick when the bridge ceases to be solid.
+  for (let t = 0; t <= 340; t++) {
+    for (const [seat, game] of peers.entries()) {
+      const w = game.wasm;
+      assert.equal(game.receive(host.snapshot(seat, digest), t * 17), 0);
+      assert.equal(Number(w.checksum()), digest);
+      const height = w.game_y(w.actor(0n));
+      if (t === 100) assert(height > 0n && height < 4000n);
+      if (t === 270) assert.equal(height, 4000n);
+      if (t === 300) assert(height > 0n && height < 4000n);
+      if (t === 340) assert.equal(height, 0n);
+      const stairs = seat ? 38 : 57, bridge = seat ? 140 : 200;
+      if (t === 0 || t === stairs) w.play_key(7n, BigInt(t === 0));
+      if (t === stairs || t === bridge) w.play_key(26n, BigInt(t === stairs));
+      if (t === bridge || t === (seat ? 150 : 267)) w.play_key(4n, BigInt(t === bridge));
+      if (seat && t === 276) {
+        w.play_mouse(1n, 1n);
+        w.play_mouse(1n, 0n);
+      }
+      assert(host.accept(seat, game.input(t * 17)));
+    }
+    digest = host.step(3);
+  }
+  assert.equal(host.start({...config, arena: 0}), courtyard, 'Vault leaked into next match');
+  console.log('Both seats matched the host through wall breaches, stairs, bridge collapse and landing.');
 }
 
 function checkFrost(module) {
@@ -236,11 +295,13 @@ try {
   assert.equal(wasm.headers.get('content-type'), 'application/wasm');
   const module = await WebAssembly.compileStreaming(wasm);
   checkModes(module);
+  checkVault(module);
   checkFrost(module);
 
   const host = new Client(), guest = new Client();
   const first = await host.enter({type: 'create', mode: 0, slots: 2, name: 'Birch', build: 1});
   assert.equal(first.seat, 0);
+  assert.equal(first.arena, 0);
   assert.match(first.id, /^[A-Za-z0-9_-]{22}$/);
   assert.equal(await (await fetch(base + '/r/' + first.id)).text(), await (await fetch(base + '/')).text());
   const join = {type: 'join', id: first.id};
@@ -253,13 +314,17 @@ try {
   assert.match((await new Client().enter({type: 'create', mode: 0, slots: 0}, 'error')).message, /settings/);
   assert.match((await new Client().enter({type: 'create', mode: 0, slots: 3}, 'error')).message, /settings/);
   const group = [new Client(), new Client()];
-  const larger = await group[0].enter({type: 'create', mode: 2, slots: 4});
+  for (const [mode, arena] of [[4, 1], [8, 1], [0, 2], [1, '1'], [2, -1]]) {
+    assert.match((await new Client().enter({type: 'create', mode, arena, slots: 2}, 'error')).message, /settings/);
+  }
+  const larger = await group[0].enter({type: 'create', mode: 2, arena: 1, slots: 4});
   assert.notEqual(larger.id, first.id);
-  await group[1].enter({type: 'join', id: larger.id});
+  assert.equal(larger.arena, 1);
+  assert.equal((await group[1].enter({type: 'join', id: larger.id, arena: 0})).arena, 1);
   const solo = new Client();
   const single = await solo.enter({type: 'create', mode: 0, slots: 1, build: 2});
   assert.match((await new Client().enter({type: 'join', id: single.id}, 'error')).message, /full/);
-  await Promise.all([start([host, guest], module), start(group, module, true), start([solo], module)]);
+  await Promise.all([start([host, guest], module), start(group, module, true, 1), start([solo], module)]);
   const w = solo.game.wasm;
   assert.equal(w.player_build(0n), 2n);
   assert(w.living(w.actor(1n)), 'Missing solo opponent');

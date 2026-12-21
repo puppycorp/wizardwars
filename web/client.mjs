@@ -1,4 +1,4 @@
-import {modes, builds, limit} from './simulation.mjs';
+import {modes, builds, limit, arenas, validArena} from './simulation.mjs';
 import {loadGame} from './graphics.mjs';
 import {controls, audio} from './input.mjs';
 
@@ -13,6 +13,7 @@ let game, device, socket, room, phase = 'home', ready = false, announcement = ''
 let settings = {};
 try {settings = JSON.parse(localStorage.getItem('wizard') || '{}') || {};} catch {}
 const playing = () => phase === 'playing';
+const selectedArena = () => $('arena').hidden ? 0 : Number($('vault').checked);
 const resetInput = controls(world, playing, () => game?.wasm);
 audio(playing, () => game?.wasm);
 
@@ -45,6 +46,12 @@ function setup() {
   modes.forEach((mode, i) => $('mode').add(new Option(mode, i)));
   builds.forEach((build, i) => $('build').add(new Option(build, i)));
   const slots = $('slots');
+  $('vault').checked = new URLSearchParams(location.search).get('arena') === 'vault';
+  if (!$('vault').checked) $('courtyard').checked = true;
+  $('arena').onchange = () => {
+    $('description').textContent = selectedArena() ? 'Climb the stairs. Blast through walls and bridge supports.' : descriptions[Number($('mode').value)];
+    lastWasMenu = false;
+  };
   slots.onchange = () => {
     const solo = slots.value === '1';
     $('createServer').querySelector('span').textContent = solo ? 'Play solo' : 'Create Server';
@@ -58,7 +65,8 @@ function setup() {
     for (let n = 1; n <= limit(id); n++) slots.add(new Option(n, n));
     slots.value = capacity;
     slots.onchange();
-    $('description').textContent = descriptions[id];
+    $('arena').hidden = !validArena(id, 1);
+    $('arena').onchange();
   };
   $('mode').onchange();
   $('build').onchange = () => {$('spells').textContent = spells[Number($('build').value)];};
@@ -131,7 +139,7 @@ async function copyInvite() {
 }
 
 function renderRoom() {
-  const {players, slots, mode, seat} = room;
+  const {players, slots, mode, seat, arena} = room;
   const ended = phase === 'ended';
   const syncing = phase === 'syncing';
   const alone = players.length === 1;
@@ -139,7 +147,8 @@ function renderRoom() {
   const remaining = slots - players.length;
   const rematch = players.some(p => p.finished);
   const allReady = players.every(p => p.ready);
-  $('roomTitle').textContent = modes[mode] + ' · ' + (slots === 1 ? 'Solo' : players.length + ' of ' + slots + ' players');
+  $('roomTitle').textContent = modes[mode] + (arena ? ' · ' + arenas[arena] : '') +
+    ' · ' + (slots === 1 ? 'Solo' : players.length + ' of ' + slots + ' players');
   $('status').textContent = ended ? announcement : full || syncing ? 'Preparing the arena' :
     (slots === 2 ? 'Invite a friend' : 'Invite your party');
   $('roomHint').textContent = ended ? (slots === 1 ? 'Ready for another solo match?' : 'Play again with the same invite link.') :
@@ -211,6 +220,7 @@ function message(data) {
         $('copyNote').textContent = 'This address only works on this computer.';
       }
     }
+    if (room?.arena !== msg.arena) lastWasMenu = false;
     room = msg;
     if (phase === 'syncing') game.wasm.web_reset();
     if (phase !== 'ended') show('waiting');
@@ -239,7 +249,7 @@ function openRoom() {
   socket.binaryType = 'arraybuffer';
   socket.onopen = () => {
     if (inviteId) send({type: 'join', id: inviteId, name: settings.name, build: settings.build});
-    else send({type: 'create', mode: Number($('mode').value), slots: Number($('slots').value),
+    else send({type: 'create', mode: Number($('mode').value), arena: selectedArena(), slots: Number($('slots').value),
       name: settings.name, build: settings.build});
   };
   socket.onmessage = event => {
@@ -277,8 +287,9 @@ function draw(now) {
       world.height = height;
     }
     try {
-      const render = play ? game.wasm.web_draw : game.wasm.web_menu;
-      render(BigInt(width), BigInt(height), BigInt(Math.floor(performance.now() * 1000)));
+      const time = BigInt(Math.floor(performance.now() * 1000));
+      if (play) game.wasm.web_draw(BigInt(width), BigInt(height), time);
+      else game.wasm.web_menu(BigInt(width), BigInt(height), time, BigInt(room?.arena ?? selectedArena()));
       lastWasMenu = !play;
       device.submitted();
       document.body.classList.add('loaded');

@@ -30,7 +30,8 @@ fn draw_hud() {
     hud_count=0;hud_scale();
     if overview {
         panel(sw/2-130,10,260,40,ink);
-        center(sw/2,36,"ARENA MAP",19,1,3,gold);
+        let title="ARENA MAP";if arena_id==VAULT {title="THE VAULT";}
+        center(sw/2,36,title,19,1,3,gold);
         panel(sw/2-110,sh-47,220,38,ink);
         label(sw/2-84,sh-23,"SEED",13,0,2,muted);
         label(sw/2-16,sh-23,digits(seed,1),15,0,1,gold);
@@ -67,6 +68,7 @@ fn enter_menu() {
 }
 fn choose_match(id,class) {
     holster_reset();
+    if !valid_arena(id,arena_id) {arena_id=COURTYARD;}
     rules=id;build=class;restart(seed);
 }
 fn menu_action(code,click) {
@@ -75,6 +77,9 @@ fn menu_action(code,click) {
     }
     if mode==MENU {
         if lobby {return lobby_action(code,click);}
+        if valid_arena(rules,VAULT) && (code==16 || (click && hover(menu_left(),menu_top()+431,420,38))) {
+            arena_id=1-arena_id;choose_match(rules,build);return 1;
+        }
         if code==11 || (click && hover(menu_left()+211,menu_top()+597,99,52)) {show_lobby(1);return 1;}
         if code==13 || (click && hover(menu_left()+320,menu_top()+597,99,52)) {show_lobby(2);return 1;}
         let first=0;let count=5;
@@ -248,6 +253,8 @@ fn replay_handle_event(e) {
                 replay_enter_god_at(camera_x,camera_y,camera_z);
             }else if code==18 {
                 replay_enter_overhead();
+            }else if code==15 && replay_cam==REPLAY_CAM_OVERHEAD && vault_upstairs {
+                replay_floor=2-vault_upper_view();
             }else if code==6 {
                 if replay_cam==REPLAY_CAM_PLAYER {first_person=!first_person;fp_toast=90;}
                 else {replay_stop_look();replay_cam=REPLAY_CAM_PLAYER;}
@@ -435,7 +442,7 @@ fn arguments(argc,argv) {
         else if same(arg,"--once") {single_match=1;}
         else if same(arg,"--help") {
             say("Usage: target/wizardwars [--mode duel|survival|sandbox|royale|escape|campaign|moba|boss|dungeon] [--build ember|tempest|weaver]\n");
-            say("  [--seed N] [--map] [--blade] [--wand] [--crossbow] [--fps] [--vr | --vr-sbs | --vr-openxr] [--ipd N] [--mute]\n");
+            say("  [--arena courtyard|vault] [--seed N] [--map] [--blade] [--wand] [--crossbow] [--fps] [--vr | --vr-sbs | --vr-openxr] [--ipd N] [--mute]\n");
             say("  [--capture PNG [--ticks N | --menu]] [--host IP | --join IP | --server IP] [--port N]\n");
             say("  [--record FILE] [--replay FILE [--replay-cam player|god|overhead] [--ticks N]]\n");
             say("  --players N   Total humans including the host. Duel 2, Nexus 2-10, others 2-8.\n");
@@ -443,7 +450,7 @@ fn arguments(argc,argv) {
             say("  --server IP   Dedicated headless host. Use --once for one match or --ticks N for a timed run.\n");
             return 0;
         }else if same(arg,"--capture") || same(arg,"--seed") || same(arg,"--ticks") ||
-            same(arg,"--mode") || same(arg,"--build") || same(arg,"--host") || same(arg,"--join") ||
+            same(arg,"--mode") || same(arg,"--arena") || same(arg,"--build") || same(arg,"--host") || same(arg,"--join") ||
             same(arg,"--server") || same(arg,"--players") || same(arg,"--port") || same(arg,"--name") ||
             same(arg,"--ipd") || same(arg,"--record") || same(arg,"--replay") || same(arg,"--replay-cam") {
             i=i+1;
@@ -460,6 +467,10 @@ fn arguments(argc,argv) {
             }
             else if same(arg,"--seed") {selected_seed=number(value);has_seed=1;}
             else if same(arg,"--mode") {rules=parse_rules(value);}
+            else if same(arg,"--arena") {
+                require(same(value,"vault") || same(value,"courtyard"),"Unknown arena (use courtyard or vault)");
+                arena_id=same(value,"vault");
+            }
             else if same(arg,"--build") {build=parse_build(value);}
             else if same(arg,"--ipd") {vr_ipd=number(value);require(vr_ipd>=45 && vr_ipd<=85,"Invalid IPD (use 45..85 mm)");}
             else if same(arg,"--name") {require(set_name(value),"Use 1-8 letters A-Z or digits for your name");}
@@ -473,6 +484,7 @@ fn arguments(argc,argv) {
         }else {require(0,arg);}
         i=i+1;
     }
+    require(valid_arena(rules,arena_id),"The Vault supports Duel, Survival, Sandbox and Royale");
     require(capture || !title,"--menu requires --capture");
     require(!(replay_record_path && replay_path),"Cannot combine --record and --replay");
     require(!replay_record_path || (!title && !overview),"--record requires gameplay");

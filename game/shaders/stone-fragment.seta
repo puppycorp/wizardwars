@@ -265,10 +265,15 @@ shader fragment {
         let halfLight = max(0.0, dot(normal, normalize(look + key)))
         let sky = 0.5 + 0.5 * normal.y
         let is_dungeon = frame.arena.z > 0.5
+        let vault = frame.arena.z < -0.5
         let dungeon = is_dungeon and frame.eye.y <= 80.0
         let biome = frame.arena.w
         let ambient = mix(vec3f(0.146, 0.12, 0.097), vec3f(0.404, 0.526, 0.675), sky)
         let daylight = vec3f(2.07, 1.445, 0.844)
+        if vault {
+            ambient = mix(vec3f(0.13, 0.12, 0.17), vec3f(0.40, 0.50, 0.69), sky)
+            daylight = vec3f(0.38, 0.48, 0.64)
+        }
         if dungeon {
             let abyss = clamp((frame.arena.z - 1.0) * 0.18, 0.0, 0.45)
             let low = vec3f(0.088, 0.072, 0.096)
@@ -345,6 +350,14 @@ shader fragment {
             c *= 0.95 + 0.15 * slab + chipped + 0.32 * (broad.b - 0.5) - 0.14 * damp
             c *= 1.0 + 0.13 * lip - 0.68 * seam
             c = mix(c, vec3f(0.203, 0.235, 0.128) * (0.51 + grain.b), lichen * 0.81)
+            if vault {
+                let base = select(albedo, vec3f(0.285, 0.32, 0.422), ground)
+                c = base * (0.79 + 0.24 * slab + chipped + 0.23 * (broad.b - 0.5))
+                c *= 1.0 + 0.23 * lip - 0.70 * seam
+                let edgeLight = smoothstep(11.0, 17.6, max(abs(world.x), abs(world.z)))
+                let tint = mix(vec3f(0.08, 0.50, 0.99), vec3f(1.0, 0.4, 0.08), smoothstep(9.0, 16.0, world.z))
+                c += tint * edgeLight * 0.17
+            }
             if is_dungeon {
                 let elev = clamp(-world.y / 1.575, 0.0, 1.0)
                 if not up and world.y < -0.005 {
@@ -377,7 +390,7 @@ shader fragment {
                 c += vec3f(0.235, 0.287, 0.315) * pow(grazing, 4.0) * shine
                 let pulse = 0.5 + 0.5 * sin(atan2(uv.x, uv.y) * 4.0 - time * 1.35)
                 let inlay = vec3f(0.78, 0.467, 0.16) * (0.61 + 0.58 * grain.b + 0.24 * pulse)
-                if not is_dungeon { c = mix(c, inlay * (1.0 - 0.49 * seam), circle * 0.87) }
+                if not is_dungeon and not vault { c = mix(c, inlay * (1.0 - 0.49 * seam), circle * 0.87) }
                 if frame.arena.y > 0.5 { c = lava(c, uv, time) }
                 if is_dungeon and up and world.y < -1.45 and biome >= 1.5 {
                     let mwarp = vec2f(fbm(uv * 0.48 + vec2f(time * 0.15, -time * 0.11)), fbm(uv * 0.48 + vec2f(4.2 - time * 0.12, 2.3)))
@@ -620,6 +633,12 @@ shader fragment {
         if frame.eye.y > 80.0 {
             if kind == 1 { c *= 0.69 }
             if kind == 2 { c *= 1.38 }
+        } else if vault and frame.eye.y >= 9.0 {
+            // The overhead cutaway is outside the roof. Keep the two
+            // routes visible when zooming out over the entire hall.
+            c *= vec3f(1.19, 1.16, 1.13)
+        } else if vault {
+            c = mix(c, vec3f(0.08, 0.105, 0.19), 1.0 - exp(-0.013 * max(0.0, d - 5.0)))
         } else if dungeon {
             let caveFog = vec3f(0.046, 0.042, 0.068)
             if biome > 0.5 and biome < 1.5 { caveFog = vec3f(0.038, 0.072, 0.112) }

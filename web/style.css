@@ -59,6 +59,18 @@ h1 span {display:block; font-size:.86em; letter-spacing:.17em; margin:.05em -.17
 .rule:after {transform:rotate(180deg)}
 .fields {display:flex;gap:12px;container-type:inline-size}
 .fields .mode {flex:1;min-width:0}
+#arena {display:flex; gap:8px; margin-top:14px}
+#arena label {position:relative; flex:1; cursor:pointer}
+#arena input {position:absolute; inset:0; height:100%; margin:0; opacity:0; cursor:pointer}
+#arena span {
+  display:flex; align-items:center; justify-content:center; gap:9px; height:44px;
+  background:#17162bc9; border:1px solid var(--edge); border-radius:5px;
+  color:var(--pale); font-size:15px; font-weight:520; letter-spacing:0; text-transform:none;
+}
+#arena svg {height:21px; width:21px; stroke-width:1.55}
+#arena input:hover + span {border-color:var(--gold)}
+#arena input:checked + span {border-color:var(--gold); background:linear-gradient(#524052e6,#372940f2); color:#ffdf9e}
+#arena input:focus-visible + span {outline:2px solid #fff3a7; outline-offset:3px}
 .slots {width:31%; min-width:108px}
 label {display:block; text-align:left; color:var(--pale); font-size:12px; font-weight:600; letter-spacing:.08em; text-transform:uppercase}
 label small {font-weight:400; letter-spacing:0; text-transform:none; color:var(--muted); margin-left:6px; font-size:12px}
@@ -187,6 +199,8 @@ body.locked :is(#menu,#aimHint),#touch {display:none}
   body:not([data-phase=home]) #shade {background:linear-gradient(0deg,#0d0c20 25%,#101021d9 61%,#100e2370)}
 }
 @media (max-height:520px) and (orientation:landscape) {
+  #arena {margin-top:8px}
+  #arena span {height:36px;font-size:14px}
   #panel {width:min(49vw,380px); padding:12px 0}
   h1,body:not([data-phase=home]) h1 {font-size:32px; letter-spacing:0}
   h1 span {display:inline; font-size:inherit; margin:0; letter-spacing:inherit}

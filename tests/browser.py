@@ -134,6 +134,10 @@ def test():
         wait(lambda: host.query("document.body.classList.contains('loaded')"))
         assert host.query("document.querySelector('#slots').ariaLabel") == "Max players"
         assert host.query("document.querySelector('#slots').value") == "2"
+        assert host.query("document.querySelector('#courtyard').checked")
+        host.click("#vault")
+        assert host.query("document.querySelector('#vault').checked")
+        assert "bridge supports" in host.query("document.querySelector('#description').innerText")
         host.click("#settings")
         host.click('#build option[value="2"]')
         host.click("#preferences .gold")
@@ -142,6 +146,7 @@ def test():
         wait(lambda: host.query("!document.querySelector('#early').disabled"))
         assert host.query("document.querySelector('#early').innerText") == "Start solo"
         assert host.query("document.querySelector('#players small').innerText") == "Weaver"
+        assert "The Vault" in host.query("document.querySelector('#roomTitle').textContent")
         invite = host.query("document.querySelector('#invite').value")
         assert invite.startswith(home + "r/") and invite == host.query("location.href")
         host.click("#copyLink")
@@ -212,9 +217,11 @@ def test():
         assert guest.query("document.querySelector('#mode').getBoundingClientRect().top === "
                            "document.querySelector('#slots').getBoundingClientRect().top")
         guest.click('#mode option[value="6"]')
+        assert guest.query("document.querySelector('#arena').hidden")
         assert guest.query("document.querySelector('#slots').options.length") == 10
         guest.click('#slots option[value="10"]')
         guest.click('#mode option[value="0"]')
+        assert guest.query("!document.querySelector('#arena').hidden")
         assert guest.query("document.querySelector('#slots').value") == "2"
         guest.click('#slots option[value="1"]')
         assert guest.query("document.querySelector('#createServer').innerText") == "Play solo"

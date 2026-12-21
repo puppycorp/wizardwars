@@ -13,6 +13,18 @@ global CAMPAIGN=5;
 global MOBA=6;
 global RAID=7;
 global DUNGEON=8;
+global COURTYARD=0;
+global VAULT=1;
+global arena_id=0;
+global vault_bound=17500;
+global vault_depth=17500;
+global vault_height=6000;
+global vault_upstairs=0;
+global vault_deck_y=4000;
+global vault_deck_thickness=450;
+global vault_steps=16;
+global vault_stair_top=6500;
+global vault_stair_run=500;
 global dungeon_bound=27500;
 global dungeon_floor=1;
 global rules=0;
@@ -91,6 +103,10 @@ global WOOD=1;
 global ROCK=2;
 global ICE=3;
 global WATER=4;
+global BRICK=5;
+global DECK=6;
+global BRIDGE=7;
+global PIER=8;
 global WIZARD=0;
 global TROLL=1;
 global SPIDER=2;
@@ -194,6 +210,16 @@ global IMPALE=1272;
 global SEVER_HEAD=1;
 global SEVER_LARM=2;
 global SEVER_RARM=4;
+fn arena_name(id) {
+    if id==VAULT {return "The Vault";}
+    return "Courtyard";
+}
+fn valid_arena(mode,id) {
+    return mode>=DUEL && mode<=DUNGEON && (id==COURTYARD || (id==VAULT && mode<=ROYALE));
+}
+// The low byte stays the original mode. Old courtyard recordings and
+// rosters use a zero high byte and keep their exact simulation checksum.
+fn match_code(mode,id) {return mode|(id<<8);}
 fn player_limit(id) {
     if id==DUEL {return 2;}
     if id==MOBA {return max_players;}

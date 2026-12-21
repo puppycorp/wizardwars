@@ -5,6 +5,9 @@ const encoder = new TextEncoder();
 export const modes = ['Duel', 'Survival', 'Sandbox', 'Battle Royale', 'Zombie Escape',
   'Campaign', 'Nexus 5v5', 'Boss Hunt', 'Dungeon'];
 export const builds = ['Ember', 'Tempest', 'Weaver'];
+export const arenas = ['Courtyard', 'The Vault'];
+export const validArena = (mode, arena) => Number.isInteger(mode) && !!modes[mode] &&
+  (arena === 0 || (arena === 1 && mode <= 3));
 export const limit = mode => mode === 0 ? 2 : mode === 6 ? 10 : 8;
 
 export class Game {
@@ -32,8 +35,8 @@ export class Game {
     return decoder.decode(bytes.subarray(0, bytes.indexOf(0)));
   }
 
-  start({mode, seed, players}, seat = -1) {
-    if (!Number.isInteger(mode) || !modes[mode] || players.length > limit(mode)) throw Error('Invalid game');
+  start({mode, seed, players, arena = 0}, seat = -1) {
+    if (!validArena(mode, arena) || players.length > limit(mode)) throw Error('Invalid game');
     this.bytes(this.names, 160).fill(0);
     let classes = 0;
     for (const [i, {name, build}] of players.entries()) {
@@ -41,7 +44,7 @@ export class Game {
       this.bytes(this.names + 16 * i, 8).set(encoder.encode(name));
       classes |= build << (2 * i);
     }
-    return Number(this.wasm.web_start(BigInt(mode), BigInt(players.length), BigInt(seat), BigInt(seed), BigInt(classes)));
+    return Number(this.wasm.web_start(BigInt(mode), BigInt(players.length), BigInt(seat), BigInt(seed), BigInt(classes), BigInt(arena)));
   }
 
   accept(seat, data) {

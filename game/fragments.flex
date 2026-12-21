@@ -50,7 +50,11 @@ fn strike_cell(c,amount,hot,vx,vz) {
     return affect_cell(c,amount,hot);
 }
 fn fragments(c) {
-    if dist2(cx(c)-game_x(self()),cz(c)-game_z(self()))<625000000 {sounds=sounds|64|1048576;}
+    if dist2(cx(c)-game_x(self()),cz(c)-game_z(self()))<625000000 {
+        sounds=sounds|64;
+        if load8(c)==PIER || load8(c)==BRIDGE {sounds=sounds|(1<<31);}
+        else {sounds=sounds|1048576;}
+    }
     let vx=0;let vz=0;
     if load8(c+5) {vx=(load8(c+5)-128)*2;vz=(load8(c+6)-128)*2;}
     let i=0;
@@ -58,7 +62,9 @@ fn fragments(c) {
         let h=fracture_hash(seed+index_of(c)*113+tick*23+i*5381);
         let r=108+(h%123);let lift=45+(h/127)%127;
         if load8(c)==WOOD {r=r*4/5;lift=lift+32;}
-        let id=spawn_fragment(cx(c)+h%461-230,cy(c)+165,cz(c)+(h/71)%461-230,
+        let y=cy(c)+165;
+        if load8(c)==BRIDGE || load8(c)==DECK {y=vault_deck_y-366;}
+        let id=spawn_fragment(cx(c)+h%461-230,y,cz(c)+(h/71)%461-230,
             load8(c),r,vx+(h/109)%221-110,lift,vz+(h/631)%221-110);
         if i==0 && c==pulled_cell {pulled_chunk=id;}
         i=i+1;

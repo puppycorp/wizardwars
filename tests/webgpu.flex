@@ -211,11 +211,15 @@ fn run_game() {
     let skinned=same(name,"orc");let slash=same(name,"slash");let fall=same(name,"tumble");
     let hunt=same(name,"hunt");let ward=same(name,"ward");let dungeon=same(name,"dungeon");
     let cut=same(name,"cut");let nick=same(name,"nick");let frost=same(name,"frost");
+    let gallery=same(name,"gallery");
+    let vault=same(name,"vault") || gallery;
     start_slot=8;mode=PLAY;capture="target/blade-gl.png";
     if hunt {rules=RAID;capture="target/hunt-gl.png";}
     if ward {rules=SANDBOX;capture="target/ward-gl.png";}
     if frost {rules=DUEL;humans=2;start_slot=4;capture="target/frost-gl.png";}
     if dungeon {rules=DUNGEON;start_slot=1;capture="target/dungeon-gl.png";}
+    if vault {rules=DUEL;arena_id=VAULT;capture="target/vault-gl.png";}
+    if gallery {capture="target/gallery-gl.png";}
     if skinned {rules=SURVIVAL;start_slot=1;capture="target/orc-gl.png";}
     if slash {rules=SURVIVAL;capture="target/slash-gl.png";}
     if fall {rules=SURVIVAL;start_slot=6;capture="target/tumble-gl.png";}
@@ -223,7 +227,10 @@ fn run_game() {
     if nick {rules=SURVIVAL;capture="target/nick-gl.png";}
     survival_init();restart(235);
     let nick_orc=0;
-    if hunt {
+    if gallery {
+        game_place(self(),6000,vault_deck_y,5650);bounds(self());
+        set_angles(self(),-28000,-8000);
+    }else if hunt {
         while tick<183 {step_world();}
         require(crater_cells && rubble_next,"Missing excavation");
     }else if frost {
@@ -306,7 +313,7 @@ fn run_game() {
     }
     let casters=effects();
     require((trail_start<game_count(scene))==(slash || hunt || frost),"Unexpected translucent geometry");
-    let rigids=!dungeon;
+    let rigids=!dungeon && !vault;
     let i=0;
     while i<max_fighters {
         let p=actor(i);
@@ -321,7 +328,7 @@ fn run_game() {
     emit_data(frame,224);emit_data(hud_size,16);
     emit_data(game_vertices(scene),game_count(scene)*16);
     emit_data(hud_buffer,hud_count*36);
-    if !dungeon {
+    if !dungeon && !vault {
         emit_data(skyline,8);emit_data(identity,64);
         emit_data(game_vertices(skyline),game_count(skyline)*16);
     }

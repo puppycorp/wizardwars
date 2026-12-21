@@ -4,6 +4,7 @@ import "melee.flex";
 import "cutting.flex";
 import "firebolt.flex";
 import "frost.flex";
+import "vault.flex";
 import "shield.flex";
 import "stun.flex";
 import "wand-duel.flex";
@@ -71,6 +72,6 @@ fn run_game() {
     write_number(checks);say(" sword checks passed.\n");
     shield_checks();wand_checks();wand_duel_checks();ragdoll_checks();rag_corner_checks();rag_prop_checks();
     firebolt_checks();frost_checks();crater_checks();debris_checks();blade_checks();orc_checks();
-    pose_checks();shield_pose_checks();
+    pose_checks();shield_pose_checks();vault_checks();
     write_number(checks);say(" combat checks passed.\n");return 0;
 }

@@ -1,4 +1,5 @@
 import "terrain.flex";
+import "vault.flex";
 import "fragments.flex";
 import "../mods/rules.flex";
 
@@ -14,6 +15,8 @@ global revision=0;
 global scenery_revision=0;
 global occupied=0;
 global route=0;
+global route_cells=10201;
+global stair_levels=0;
 global queue=0;
 global destination=0;
 global last_cell=0;
@@ -45,14 +48,20 @@ fn chunk(i) {return rubble+i*chunk_size;}
 fn arena_init() {
     grid=fracture_grid(101,7,101);
     terrain_init();
-    let capacity=10201+4+2048;
+    let capacity=10201+5+4*vault_steps+2048;
     solids=game_solids(capacity);solid_cells=alloc(capacity*8);
-    pieces=alloc(2048*8);occupied=alloc(10201);
-    route=alloc(10201*8);queue=alloc(10201*8);
+    pieces=alloc(2048*8);occupied=alloc(2*10201);
+    stair_levels=alloc(10201);
+    route=alloc(2*10201*8);queue=alloc(2*10201*8);
     rubble=alloc(128*chunk_size);dust_origin=alloc(128*32);sparks=alloc(32*40);
+}
+fn inside_vault(x,y,z) {
+    if vault_upstairs && y*1000<vault_tread(x*1000,z*1000,499) {return 0;}
+    return game_abs(x)*1000<vault_bound && game_abs(z)*1000<vault_depth && y*1000<vault_height;
 }
 fn put_cell(x,y,z,k) {
     if game_abs(x)>49 || game_abs(z)>49 || y<0 || y>=7 || !k {return 0;}
+    if arena_id==VAULT && !inside_vault(x,y,z) {return 0;}
     let c=site(x,y,z);
     if !load8(c) {
         if piece_count>=2048 {return 0;}
@@ -60,9 +69,15 @@ fn put_cell(x,y,z,k) {
     }
     let loss=28;
     if k==ROCK {loss=45;}
+    if k==BRICK {loss=14;}
+    if k==DECK {loss=11;}
+    if k==BRIDGE {loss=17;}
+    if k==PIER {loss=100;}
     if k==ICE {loss=55;}
     if k==WATER {loss=255;}
     fracture_set(c,k,loss);
+    if k==BRICK {store8(c+1,80);}
+    if k==DECK || k==BRIDGE || k==PIER {store8(c+1,82);}
     dirty=1;
     return c;
 }
@@ -143,14 +158,19 @@ fn rebuild() {
     destination=0;terrain_solids();
     let b=49500;let floor_y=0;
     if rules==DUNGEON {b=dungeon_bound;floor_y=-2400;}
+    if arena_id==VAULT {
+        b=vault_bound;
+        game_solid(solids,-b,vault_height,-vault_depth,b,30000,vault_depth);
+    }
+    let depth=b;if arena_id==VAULT {depth=vault_depth;}
     game_solid(solids,-51000,floor_y,-51000,-b,30000,51000);
     game_solid(solids,b,floor_y,-51000,51000,30000,51000);
-    game_solid(solids,-b,floor_y,-51000,b,30000,-b);
-    game_solid(solids,-b,floor_y,b,b,30000,51000);
-    let lim=49;if rules==DUNGEON {lim=dungeon_bound/1000;}
+    game_solid(solids,-b,floor_y,-51000,b,30000,-depth);
+    game_solid(solids,-b,floor_y,depth,b,30000,51000);
+    if vault_upstairs {vault_staircases();}
     let i=0;
     while i<10201 {
-        store8(occupied+i,game_abs(i%101-50)>lim || game_abs(i/101-50)>lim);
+        store8(occupied+i,game_abs(i%101-50)>b/1000 || game_abs(i/101-50)>depth/1000);
         i=i+1;
     }
     i=0;let n=0;
@@ -166,12 +186,16 @@ fn rebuild() {
                 let x=cx(c);let z=cz(c);let y=cy(c);
                 if y<2000 {store8(occupied+world_cell(x,z),1);}
                 store64(solid_cells+load64(solids)*8,c);
-                let base=y;if !y {base=ground_y(x,z);}
-                game_solid(solids,x-500,base,z-500,x+500,y+1000,z+500);
+                let base=y;let top=y+1000;
+                if !y {base=ground_y(x,z);}
+                if k==DECK || k==BRIDGE {base=top-vault_deck_thickness;}
+                if k==PIER && y==2000 {top=vault_deck_y-vault_deck_thickness;}
+                game_solid(solids,x-500,base,z-500,x+500,top,z+500);
             }
         }
         i=i+1;
     }
+    if vault_upstairs {vault_paths();}
     piece_count=n;dirty=0;revision=revision+1;scenery_revision=scenery_revision+1;
 }
 fn clear_spawn(x,z) {
@@ -193,6 +217,7 @@ fn arena_generate(value) {
     bytes_fill(grid+32,0,10201*7*8);piece_count=0;
     bytes_fill(rubble,0,128*chunk_size);rubble_next=0;
     bytes_fill(sparks,0,32*40);next_spark=0;
+    if arena_id==VAULT {vault_generate();rebuild();return 1;}
     // Rotate the layout by 180 degrees for equal duel approaches.
     let side= -1;
     while side<=1 {
@@ -249,20 +274,23 @@ fn world_materials() {
 // One reverse flood from the player's cell serves the whole wave. The
 // target itself can be occupied when the player is standing on a block.
 fn visit(i,parent,tail) {
+    if i<0 || i>=route_cells {return tail;}
     if load64(route+i*8) || load8(occupied+i) {return tail;}
+    if vault_upstairs && !vault_link(i,parent) {return tail;}
     if rules==DUNGEON && crater_cells {
-        if i<0 || i>=10201 || load8(terrain+i)>load8(terrain+parent)+2 {return tail;}
+        if load8(terrain+i)>load8(terrain+parent)+2 {return tail;}
     }
     store64(route+i*8,parent);
     store64(queue+tail*8,i);
     return tail+1;
 }
 fn navigate(x,z) {
-    let goal=world_cell(as_clamp(x,-49000,49000),as_clamp(z,-49000,49000));
+    return navigate_to(world_cell(as_clamp(x,-49000,49000),as_clamp(z,-49000,49000)));
+}
+fn navigate_to(goal) {
     if goal==destination {return 0;}
     destination=goal;
-    let i=0;
-    while i<10201 {store64(route+i*8,0);i=i+1;}
+    bytes_fill(route,0,route_cells*8);
     store64(route+goal*8,goal);
     store64(queue,goal);
     let head=0;let tail=1;
@@ -272,6 +300,11 @@ fn navigate(x,z) {
         tail=visit(p+1,p,tail);
         tail=visit(p-101,p,tail);
         tail=visit(p+101,p,tail);
+        if vault_upstairs && (p>=10201 || load8(stair_levels+p)==8) {
+            let other=p+10201;if p>=10201 {other=p-10201;}
+            tail=visit(other-1,p,tail);tail=visit(other+1,p,tail);
+            tail=visit(other-101,p,tail);tail=visit(other+101,p,tail);
+        }
         head=head+1;
     }
 }

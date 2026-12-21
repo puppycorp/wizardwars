@@ -33,7 +33,9 @@ fn add_mob(x,y,z,kind) {
 fn spawn_enemy() {
     let tries=0;
     while tries<60 {
-        let x=(random(51)-25)*1000;let z=(random(51)-25)*1000;
+        let edge=25;let height=8500;let drop=7000;
+        if arena_id==VAULT {edge=16;height=2400;drop=0;}
+        let x=(random(edge*2+1)-edge)*1000;let z=(random(edge*2+1)-edge)*1000;
         if rules==ESCAPE {
             let focus=living_ally();
             if !focus {return 0;}
@@ -43,7 +45,7 @@ fn spawn_enemy() {
         }
         // A walkable courtyard can have a roof. Only drop enemies from
         // above when the entire approach is clear.
-        let clear=!load8(occupied+world_cell(x,z)) && clearance(x,0,z,390,8500);
+        let clear=!load8(occupied+world_cell(x,z)) && clearance(x,0,z,390,height);
         let j=0;
         while j<humans {
             let p=actor(j);
@@ -54,7 +56,7 @@ fn spawn_enemy() {
             if rules==ESCAPE {return add_mob(x,0,z,ZOMBIE);}
             let kind=TROLL;
             if spawned%3==1 {kind=SPIDER;}
-            return add_mob(x,7000,z,kind);
+            return add_mob(x,drop,z,kind);
         }
         tries=tries+1;
     }
@@ -101,20 +103,25 @@ fn direct_path_y(x,y,z,dx,dz) {
 fn direct_path(x,z,dx,dz) {
     return direct_path_y(x,500,z,dx,dz);
 }
+fn route_to(i) {
+    if !i {navigate_to(path_cell(actor(0)));return route;}
+    let first=route;let goal=destination;
+    let cache=route_goals+(i-1)*16;
+    let path=extra_routes+(i-1)*route_cells*8;
+    route=path;destination=load64(cache);
+    if load64(cache+8)!=revision {destination=0;store64(cache+8,revision);}
+    navigate_to(path_cell(actor(i)));
+    store64(cache,destination);
+    route=first;destination=goal;
+    return path;
+}
 fn wave_routes() {
-    navigate(game_x(actor(0)),game_z(actor(0)));
-    let first=route;let goal=destination;let i=1;
+    route_to(0);
+    let i=1;
     while i<humans {
-        if living(actor(i)) {
-            let cache=route_goals+(i-1)*16;
-            route=extra_routes+(i-1)*10201*8;destination=load64(cache);
-            if load64(cache+8)!=revision {destination=0;store64(cache+8,revision);}
-            navigate(game_x(actor(i)),game_z(actor(i)));
-            store64(cache,destination);
-        }
+        if living(actor(i)) {route_to(i);}
         i=i+1;
     }
-    route=first;destination=goal;
 }
 fn chase(p,index) {
     if load64(p+LEVITATING) {
@@ -197,6 +204,10 @@ fn chase(p,index) {
         if rules==DUNGEON {
             path_ok=dy<=450 && direct_path_y(x,game_y(p)+460,z,dx,dz);
         }
+        if vault_upstairs {
+            path_ok=game_abs(dy)<450 && (!game_y(p) || dist<1800) &&
+                direct_path_y(x,game_y(p)+460,z,dx,dz);
+        }
         store64(p+DIRECT,path_ok);store64(p+AI_TARGET,seat(q)+1);
     }
     // When the target camps directly above a troll, break the separating
@@ -218,19 +229,23 @@ fn chase(p,index) {
         if defense==2 {stun(p,55);}
         if !defense {hurt_player(q,p,damage);actor_protect(seat(q),28);}
     }
-    if !load64(p+DIRECT) && (dist>=1000 || (rules==DUNGEON && dy>450)) {
-        let here=world_cell(x,z);let path=route;
-        if seat(q)>0 {path=extra_routes+(seat(q)-1)*10201*8;}
+    if !load64(p+DIRECT) && (dist>=1000 || (rules==DUNGEON && dy>450) || vault_upstairs) {
+        let here=path_cell(p);let path=route;
+        if seat(q)>0 {path=extra_routes+(seat(q)-1)*route_cells*8;}
         let next=load64(path+here*8);
         if next && next!=here {
             // Centre the 780 mm body before the next 90-degree turn.
+            next=next%10201;here=here%10201;
             dx=cell_x(next)-x;dz=cell_z(next)-z;
             if game_abs(next-here)==1 && game_abs(dz)>95 {dx=0;}
             if game_abs(next-here)==101 && game_abs(dx)>95 {dz=0;}
         }
     }
     if (tick+index)%4==0 {store64(p+YAW,angle_toward(dx,-dz));}
-    let speed=actor_speed(index,wave,mission,dist);
+    // Standing under an opponent is still a long walk from a melee hit.
+    let remaining=dist;
+    if vault_upstairs && game_abs(dy)>600 {remaining=as_max(3000,remaining);}
+    let speed=actor_speed(index,wave,mission,remaining);
     let length=as_max(1,render_root(dist2(dx,dz)));
     let vx=dx*speed/length;let vz=dz*speed/length;
     let j=humans;
@@ -247,7 +262,7 @@ fn chase(p,index) {
         j=j+1;
     }
     let jump=0;
-    if dy>850 && dist<2400 {jump=170;}
+    if dy>850 && dist<2400 && !vault_upstairs {jump=170;}
     walk_world(p,as_clamp(vx,-105,105),as_clamp(vz,-105,105),jump,6);
     if speed {store64(p+WALK,(load64(p+WALK)+speed*105)%360000);}
     bounds(p);

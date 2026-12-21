@@ -203,7 +203,7 @@ fn perspective(x,y,z,tx,ty,tz,zoom) {
 }
 fn camera_update() {
     observed=observer();hide_body=0;clock_fx=tick;
-    let p=observed;let x=game_x(p);let y=eye(p);let z=game_z(p);
+    let p=observed;let x=game_x(p);let y=view_eye(p);let z=game_z(p);
     let fall=0;
     if tumbling(p) {
         let left=tumbling(p);
@@ -218,6 +218,8 @@ fn camera_update() {
     if overview {
         x=0;y=92000;z=30000;
         let half=as_max(61000,61000*height/width);
+        if arena_id==VAULT {half=as_max(20700,20700*height/width);}
+        if vault_upstairs {half=as_max(22800,22800*height/width);}
         require(game_ortho(view,0,4000,0,0,-980000,-140000,half*width/height,half,130000),"Map camera");
         camera_x=x;camera_y=y;camera_z=z;
         render_float(frame,x,1000);render_float(frame+4,y,1000);render_float(frame+8,z,1000);
@@ -238,6 +240,12 @@ fn camera_update() {
         }
         if n>0 {cx=cx/n;cy=cy/n;cz=cz/n;}
         else {cx=game_x(p);cy=game_y(p);cz=game_z(p);}
+        if arena_id==VAULT {
+            // Frame the entire floor at the default zoom, then follow the
+            // duel as the viewer zooms in. Leave room for the transport.
+            let wide=as_clamp((replay_overhead_zoom-12500)/14,0,1000);
+            cx=blend_thousand(cx,0,wide);cz=blend_thousand(cz,4600,wide);
+        }
         cx=cx+replay_pan_x;cz=cz+replay_pan_z;
         perspective(cx,cy+replay_overhead_zoom,cz+replay_overhead_zoom*82/100,cx,cy+900,cz,1480000);
     }else {
@@ -262,6 +270,12 @@ fn camera_update() {
             if width<height {
                 shoulder=shoulder*(height+width)/(2*height);
                 focal=focal*(3*height+width)/(4*height);
+                // In portrait, keep both stair entrances in view from
+                // the centre of a Vault spawn court.
+                if vault_upstairs {
+                    focal=as_max(750000,as_min(focal,1810000*width/height));
+                    shoulder=shoulder*2/3;
+                }
             }
             let back=4370;let lift=702;
             if guide_focus && p==self() && !tumbling(p) {
@@ -313,6 +327,7 @@ fn camera_update() {
     render_float(frame+12,clock_fx,60);
     render_float(frame+16,ring,1000);render_float(frame+20,rules==ROYALE,1);
     let mood=0;let biome=0;
+    if arena_id==VAULT {mood= -1000;}
     if rules==DUNGEON {mood=1000+as_min(3000,(dungeon_floor-1)*375);biome=dungeon_biome;}
     render_float(frame+24,mood,1000);render_float(frame+28,biome,1);
 }
@@ -576,6 +591,33 @@ fn scene_lights() {
         i=i+1;
     }
     if rules==ESCAPE {emit_light(rune_x(mission),1290,rune_z(mission),-3650);}
+    if arena_id==VAULT {
+        let side= -1;
+        let upper=0;let centre=4210;
+        if vault_upstairs {
+            upper=as_clamp((camera_y-3000)/3,0,1000);
+            if camera_y>=vault_height && !vault_upper_view() {upper=0;}
+            centre=blend_thousand(3250,7500,upper);
+        }
+        while side<=1 && emitters<6 {
+            // Each pier has two sconces. Blend across its depth as
+            // the camera crosses an arch, sharing one light per pair.
+            let z=side*5000;let offset=as_clamp(camera_z-z,-1220,1220);
+            let x= -2000;
+            while x<=2000 && emitters<6 {
+                let row=2;if upper>=500 {row=6;}
+                if load8(site(x/1000,row,side*5))==ROCK {
+                    let h=blend_thousand(2600,6550,upper);
+                    if side<0 {emit_color(x,h,z+offset,4240+upper,100-76*upper/1000,47+25*upper/1000,12+88*upper/1000);}
+                    else {emit_color(x,h,z+offset,4240+upper,100,47,12);}
+                }
+                x=x+4000;
+            }
+            side=side+2;
+        }
+        if emitters<6 {emit_color(0,centre,0,7820,12,46,87);}
+        if emitters<6 {emit_color(0,2900,-15700,7420,8,55,96);}
+    }
     if rules==DUNGEON && emitters<6 {
         let gz=dungeon_gate_z;
         if dist2(camera_x,gz-camera_z)<=33000*33000 {
@@ -640,7 +682,7 @@ fn draw_shadows(casters) {
         render_block(material,2,"sw_block11",11,frame,16) &&
         render_mesh_draw(arena_mesh,material,2,floor_vertices,fixed-floor_vertices) &&
         render_mesh_draw(mesh,material,2,0,casters-fixed) &&
-        (rules==DUNGEON || render_mesh_draw(skyline_mesh,material,2,0,game_count(skyline))),"Arena shadows");
+        (rules==DUNGEON || arena_id==VAULT || render_mesh_draw(skyline_mesh,material,2,0,game_count(skyline))),"Arena shadows");
     draw_costumes(material,2);draw_actors(2);
     return fixed;
 }
@@ -658,7 +700,7 @@ fn draw_eye_color(target,fixed,casters) {
         render_block(material,0,"sw_block11",11,frame,16) &&
         render_mesh_draw(arena_mesh,material,0,0,fixed) &&
         render_mesh_draw(mesh,material,0,0,trail_start-fixed) &&
-        (rules==DUNGEON || render_mesh_draw(skyline_mesh,material,0,0,game_count(skyline))),"Drawing the arena");
+        (rules==DUNGEON || arena_id==VAULT || render_mesh_draw(skyline_mesh,material,0,0,game_count(skyline))),"Drawing the arena");
     draw_costumes(material,0);
     require(render_block(sky,0,"sw_block0",0,view,64) &&
         render_block(sky,0,"sw_block1",1,light,64) &&

@@ -1,3 +1,5 @@
+import "vault-art.flex";
+
 // The same millimetre coordinates as the fracture grid. All the trim on a
 // destructible section belongs to its cell and leaves with it on a rebuild.
 fn matter_color(k) {
@@ -67,6 +69,9 @@ fn draw_timber(c,x,y,z,color) {
 fn draw_piece(c) {
     let x=cx(c);let z=cz(c);let y=cy(c);
     let kind=load8(c);let color=matter_color(kind);
+    if kind==PIER {return vault_pier(c,x,y,z);}
+    if kind==BRIDGE || kind==DECK {return vault_deck(c,x,z);}
+    if arena_id==VAULT && (kind==BRICK || kind==ROCK) {return vault_piece(c,x,y,z);}
     if !y && crater_cells && !(rules==DUNGEON && kind==WATER) {
         let base=ground_y(x,z);
         if base<0 {column(x,z,base,-base,500,color);}

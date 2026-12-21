@@ -4,7 +4,7 @@ import "checksum.flex";
 // carries the accepted turn for each occupied seat as well as its final pose.
 // Replaying those turns reproduces even transient projectile and fracture
 // state without ever importing the host's pointers or trusting client poses.
-global protocol=0x575A575300000013;
+global protocol=0x575A575300000014;
 global authority=0;
 global replica=0;
 global net_ids=0;

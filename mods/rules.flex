@@ -19,6 +19,7 @@ fn starting_ability(class,n) {
 }
 fn material_mass(k) {
     if k==ROCK {return 7;}
+    if k==BRICK || k==DECK || k==BRIDGE || k==PIER {return 2;}
     if k==ICE {return 3;}
     if k==WATER {return 2;}
     return 1;

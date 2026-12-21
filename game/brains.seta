@@ -10,6 +10,7 @@ state {
 
 extern fn random(limit: i32) -> i32
 extern fn host_target(id: i32, lane: bool) -> i32
+extern fn host_vault_path(id: i32, target: i32) -> i32
 extern fn host_distance(id: i32, target: i32) -> i32
 extern fn host_visible(id: i32, target: i32) -> bool
 extern fn host_aim(id: i32, target: i32, distance: i32, phase: i32, spread: i32, lane: bool) -> bool
@@ -57,6 +58,8 @@ actor Brain[72] {
         if target >= 0 {
             let d = host_distance(id, target)
             let visible = host_visible(id, target)
+            let move = host_vault_path(id, target)
+            if move >= 0 { return actor_send_input(actor_address(id), move, 0, 0, 0, slot) }
             let aimed = host_aim(id, target, d, phase, royale ? 3400 : 2200, false)
             if d > 17200 or not visible { held = 1 }
             if d < 8500 and (visible or not state.dungeon) { held = 2 }

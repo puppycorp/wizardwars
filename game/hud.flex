@@ -333,11 +333,57 @@ fn vitals(p) {
     if load64(p+MANA_BOOST) {label(at,116,"Tonic",12,0,0,cyan);}
 }
 fn compass_dot(x,y,dx,dz,c) {
+    compass_marker(x,y,dx,dz,c,0);
+}
+fn compass_marker(x,y,dx,dz,c,dy) {
     let sn=render__sin(load64(observed+YAW));let cs=render__cos(load64(observed+YAW));
     let scale=as_max(26000,render_root(dist2(dx,dz)));
     let u=x+(dx*cs+dz*sn)*51/scale/1000000;
     let v=y+(dz*cs-dx*sn)*51/scale/1000000;
-    gem(u,v,4,5,c);
+    if vault_upstairs && game_abs(dy)>2000 {
+        let tip=1;if dy>0 {tip= -1;}
+        triangle(u-5,v-3*tip,u+5,v-3*tip,u,v+6*tip,c);
+    }else {gem(u,v,4,5,c);}
+}
+// Draw the walkable layout in the same rotating frame as the player
+// markers. A firing port keeps its mark until the sill is gone.
+fn vault_radar(x,y) {
+    let sn=render__sin(load64(observed+YAW));let cs=render__cos(load64(observed+YAW));
+    let edge=vault_bound/1000+1;let depth=vault_depth/1000+1;
+    let upper=vault_upstairs && game_y(observed)>=vault_deck_y-500;
+    let iz= -depth;
+    while iz<=depth {
+        let ix= -edge;
+        while ix<=edge {
+            let i=cell(ix,iz);let c=0;
+            if upper {
+                if !load8(occupied+10201+i) {
+                    c=0xaa8098b7;
+                    if load8(site(ix,3,iz))==BRIDGE {c=0xfff9c168;}
+                }else if load8(site(ix,4,iz)) {c=0xddf1e4c4;}
+            }else if load8(occupied+i) {
+                c=0xbd8993b5;
+                if load8(site(ix,0,iz))==BRICK {c=0xd6e8b977;}
+            }
+            if vault_upstairs && load8(stair_levels+i) {c=0xff55ced6;}
+            if c {
+                let dx=ix*1000-game_x(observed);let dz=iz*1000-game_z(observed);
+                if dist2(dx,dz)<27000*27000 {
+                    let u=x+(dx*cs+dz*sn)*51/26000/1000000;
+                    let v=y+(dz*cs-dx*sn)*51/26000/1000000;
+                    rect(u-1,v-1,2,2,c);
+                }
+            }
+            ix=ix+1;
+        }
+        iz=iz+1;
+    }
+    if vault_upstairs {
+        let floor="HALL";if upper {floor="GALLERY";}
+        if load8(stair_levels+world_cell(game_x(observed),game_z(observed))) {floor="STAIRS";}
+        plate(x-37,y+47,74,20,0xed181329,2);
+        center(x,y+61,floor,10,0,1,gold);
+    }
 }
 fn radar(x,y) {
     let i=0;
@@ -350,13 +396,14 @@ fn radar(x,y) {
         i=i+1;
     }
     triangle(x,y,x-30,y-47,x+30,y-47,0x3046cdfc);
+    if arena_id==VAULT {vault_radar(x,y);}
     i=0;
     while i<max_fighters {
         let q=actor(i);
         if q!=observed && living(q) && !load64(q+HIDDEN) {
             let c=red;
             if !hostile(q,observed) {c=cyan;}
-            compass_dot(x,y,game_x(q)-game_x(observed),game_z(q)-game_z(observed),c);
+            compass_marker(x,y,game_x(q)-game_x(observed),game_z(q)-game_z(observed),c,game_y(q)-game_y(observed));
         }
         i=i+1;
     }
@@ -773,7 +820,16 @@ fn main_menu() {
         right_label(x+405,yy+27,description(first+i),13,muted);
         i=i+1;
     }
-    label(x,y+475,"SPELL BUILD",13,0,3,gold);
+    if valid_arena(rules,VAULT) {
+        let bg=0xe630253f;if hover(x,y+431,420,38) {bg=0xff493657;}
+        panel(x-7,y+431,434,32,bg);
+        label(x+11,y+452,"M",13,1,1,gold);
+        label(x+35,y+452,arena_name(arena_id),15,1,1,ivory);
+        let detail="Open grounds";
+        if arena_id==VAULT {detail="Two floors, breakable bridge";}
+        right_label(x+405,y+452,detail,13,muted);
+    }
+    label(x,y+483,"SPELL BUILD",13,0,3,gold);
     i=0;
     while i<3 {
         let xx=x+i*143;let c=0xe630253f;
@@ -946,7 +1002,11 @@ fn replay_hud_bar() {
     if replay_cam==REPLAY_CAM_GOD {
         center(bx+bw-73,by+25,"GOD VIEW",11,0,1,cyan);
     }else if replay_cam==REPLAY_CAM_OVERHEAD {
-        center(bx+bw-73,by+25,"OVERHEAD",11,0,1,gold);
+        let badge="OVERHEAD";
+        if vault_upstairs {
+            badge="L  HALL";if vault_upper_view() {badge="L  GALLERY";}
+        }
+        center(bx+bw-73,by+25,badge,11,0,1,gold);
     }else {
         let name=replay_name(replay_seat);
         if load8(name) {

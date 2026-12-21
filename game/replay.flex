@@ -8,6 +8,7 @@ global REPLAY_CAM_PLAYER=0;
 global REPLAY_CAM_GOD=1;
 global REPLAY_CAM_OVERHEAD=2;
 global protocol_instant_frost=0x575A575300000012;
+global protocol_flat_vault=0x575A575300000013;
 
 global replay_record_path=0;
 global replay_rec=0;
@@ -29,6 +30,7 @@ global replay_seat=0;
 global replay_freecam=0;
 global replay_cam_tmp=0;
 global replay_overhead_zoom=18500;
+global replay_floor=0;
 global replay_pan_x=0;
 global replay_pan_z=0;
 global replay_pan_last= -1;
@@ -60,7 +62,7 @@ fn replay_start_recording() {
     if !replay_record_path || replay_playing {return 0;}
     replay_init_buffers();
     bytes_fill(replay_scratch,0,136);
-    store64(replay_scratch,rules);
+    store64(replay_scratch,match_code(rules,arena_id));
     store64(replay_scratch+8,seed);
     store64(replay_scratch+16,humans);
     store64(replay_scratch+24,party_builds);
@@ -111,18 +113,20 @@ fn replay_record_tick() {
 }
 fn replay_load_buffer(buf,size) {
     let p=game_replay_open(buf,size,protocol);
+    if !p {p=game_replay_open(buf,size,protocol_flat_vault);}
     // Pre-bolt recordings encode the same controls but resolve Frost on cast.
     if !p {p=game_replay_open(buf,size,protocol_instant_frost);}
     if !p || game_replay_hz(p)!=60 || game_replay_header_bytes(p)!=136 {return 0;}
     let h=game_replay_header(p);
-    let m=load64(h);
+    let m=load64(h)&255;let arena=load64(h)>>8;
     let s=load64(h+8);
     let count=load64(h+16);
     let builds=load64(h+24);
     let slot=load64(h+32);
     let me=load64(h+40);
     let cls=load64(h+48);
-    if m<0 || m>DUNGEON || s<0 || s>4294967295 || count<1 || count>player_limit(m) ||
+    if !valid_arena(m,arena) || (arena && game_replay_protocol(p)==protocol_instant_frost) ||
+        s<0 || s>4294967295 || count<1 || count>player_limit(m) ||
         me<0 || me>=count || cls<0 || cls>2 || slot<1 || slot>max_slots {return 0;}
     let i=0;
     while i<count {
@@ -131,7 +135,7 @@ fn replay_load_buffer(buf,size) {
     }
     replay_init_buffers();
     replay_player=p;
-    rules=m;replay_seed=s;humans=count;party_builds=builds;
+    rules=m;arena_id=arena;replay_seed=s;humans=count;party_builds=builds;
     start_slot=slot;local_id=me;build=cls;
     i=0;
     while i<max_players {
@@ -142,13 +146,16 @@ fn replay_load_buffer(buf,size) {
     replay_seat=local_id;
     replay_hud=1;
     replay_desync=0;
+    replay_floor=0;
     replay_overhead_zoom=18500;
+    if arena_id==VAULT {replay_overhead_zoom=26500;}
     replay_pan_x=0;replay_pan_z=0;replay_pan_last= -1;
     replay_move_mask=0;replay_vert_mask=0;replay_boost=0;
     replay_looking=0;replay_scrubbing=0;
     replay_cam=REPLAY_CAM_PLAYER;
     if replay_cam_override>=0 {replay_cam=replay_cam_override;}
     restart(replay_seed);
+    if vault_upstairs {replay_overhead_zoom=29200;}
     replay_freecam=game_freecam(0,12000,18000,0,-28000,14000);
     replay_phase=0;
     return 1;
@@ -268,6 +275,7 @@ fn replay_enter_god_at(x,y,z) {
 fn replay_enter_god() {return replay_enter_god_at(0,0,0);}
 fn replay_enter_overhead() {
     replay_pan_x=0;replay_pan_z=0;replay_pan_last= -1;
+    replay_floor=0;
     replay_looking=0;
     replay_cam=REPLAY_CAM_OVERHEAD;
     return 1;

@@ -1,7 +1,7 @@
 // Synthesized stereo cues shared by SDL and Web Audio.
 global pcm=0;
 global voices=0;
-global voice_count=27;
+global voice_count=32;
 global voice_size=32;
 fn cue(i,p,t) {
     if i==0 {return (as_noise()/3+as_bell(p,1,80+as_decay(t,900)/4,t,2100)/4)*as_decay(t,2300)/1000;}
@@ -109,6 +109,22 @@ fn cue(i,p,t) {
         return as_noise()*chips*as_decay(t,6200)/2700000+
             as_bell(p,1,2313,t,3600)/9+as_bell(p,2,1516,t,6600)/8;
     }
+    if i>=27 && i<=30 {
+        // A short sole scuff on the stairs, or the hollow, lower note
+        // transmitted through the beams to a listener on the floor below.
+        if i==27 {
+            return as_lp(p,1,as_noise(),1800)*as_decay(t,1300)/5700+
+                as_bell(p,2,102+as_decay(t,650)/12,t,1880)/12;
+        }
+        let knock=as_lp(p,1,as_noise(),460)*as_decay(t,2540)/2900;
+        return knock+as_bell(p,2,75+as_decay(t,750)/14,t,4160)/7+as_bell(p,3,155,t,2540)/10;
+    }
+    if i==31 {
+        let grain=as_lp(p,1,as_noise(),1920+as_decay(t,7200)*3);
+        let cracks=as_decay(t%1875,365)+as_decay(t%3020,430);
+        return grain*cracks*as_decay(t,13000)/1600000+
+            as_bell(p,2,83+as_decay(t,3100)/9,t,10300)/4+as_bell(p,3,142,t,6200)/7;
+    }
     return as_bell(p,1,690+t/12,t,5900)/9+as_bell(p,2,1035,t,4100)/11;
 }
 fn mix_samples(buffer,frames,events) {
@@ -119,18 +135,20 @@ fn mix_samples(buffer,frames,events) {
     }
     let j=0;
     while j<frames {
-        let value=0;i=0;
+        let value=0;let left=0;let right=0;i=0;
         while i<voice_count {
             let p=voices+i*voice_size;
             let t=load64(p);
-            if t && (t<=12000 || (i==13 && t<=24000) || (i>=17 && t<=39600)) {
-                value=value+cue(i,p,t);
+            if t && (t<=12000 || (i==13 && t<=24000) || (i>=17 && i<=26 && t<=39600) || (i==31 && t<=13000)) {
+                let sample=cue(i,p,t);
+                if i==28 {left=sample;right=sample/3;}
+                else if i==30 {left=left+sample/3;right=right+sample;}
+                else {value=value+sample;}
                 store64(p,t+1);
             }
             i=i+1;
         }
-        value=as_limit(value);
-        as_stereo_s16(buffer+j*4,value,value);
+        as_stereo_s16(buffer+j*4,as_limit(value+left),as_limit(value+right));
         j=j+1;
     }
 }

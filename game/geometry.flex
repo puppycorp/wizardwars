@@ -43,8 +43,11 @@ fn taper(x,z,y,h,r,c) {
 }
 // Ground decals encode local UVs in the two low colour bytes.
 fn decal(x,z,r,tag) {
+    return decal_at(x,ground_y(x,z),z,r,tag);
+}
+fn decal_at(x,y,z,r,tag) {
     let a=(x-r)/2;let b=(z-r)/2;let u=(x+r)/2;let v=(z+r)/2;
-    let base=game_count(scene);let height=ground_y(x,z)/2+4;
+    let base=game_count(scene);let height=y/2+4;
     if height<4 && tag==0x04000000 {return 0;}
     game_quad(scene,a,height,b,a,height,v,u,height,v,u,height,b,tag);
     encode_uv(base);

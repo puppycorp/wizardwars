@@ -46,6 +46,12 @@ fn run_game() {
     device=require(render_open_headless(width,height,4),"Opening OpenGL 4.5");
     graphics_init();hud_init();hud_scale();ui_event=gui_event();
     restart(183+role);change_mode(MENU);
+    press_key(16);require(arena_id==VAULT,"M selects The Vault");
+    click_at(menu_left()+110,menu_top()+447);
+    require(arena_id==COURTYARD,"Map row returns to Courtyard");
+    press_key(16);press_key(34);
+    require(rules==ESCAPE && arena_id==COURTYARD,"Dedicated modes restore their own map");
+    press_key(30);
     if !role {
         press_key(31);press_key(11);
         require(lobby==1 && rules==SURVIVAL,"Choose Survival and Host");

@@ -116,6 +116,15 @@ shader fragment {
             pixel = vec4f(parchment(chart), 0.0)
             return
         }
+        // The cutaway floats on the same ink-blue backdrop as the map.
+        // Do not stretch the courtyard horizon underneath the room.
+        if frame.arena.z < -0.5 {
+            let p = normalize(direction).xz
+            let haze = noise(p * 4.2) + 0.36 * noise(p * 12.0)
+            let backdrop = vec3f(0.034, 0.028, 0.075) + vec3f(0.051, 0.046, 0.103) * haze
+            pixel = vec4f(backdrop + starlight(p * 89.0, frame.eye.w) * 0.41, 0.0)
+            return
+        }
         if frame.arena.z > 0.5 {
             pixel = vec4f(cavern(normalize(direction), frame.arena.z, frame.arena.w, frame.eye.w), 0.0)
             return

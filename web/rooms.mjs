@@ -1,5 +1,5 @@
 import {randomBytes} from 'node:crypto';
-import {Game, modes, builds, limit} from './simulation.mjs';
+import {Game, builds, limit, validArena} from './simulation.mjs';
 
 const names = ['ASH', 'RIME', 'IVY', 'FLINT', 'GLOW', 'DUSK', 'NOVA', 'OAK', 'FABLE', 'LUNA'];
 const json = (ws, data) => ws.sendText(JSON.stringify(data));
@@ -15,7 +15,7 @@ function roster(room) {
 function announce(room) {
   const players = roster(room);
   room.members.forEach((ws, seat) => {
-    json(ws, {type: 'room', id: room.id, mode: room.mode, slots: room.slots, players, seat});
+    json(ws, {type: 'room', id: room.id, mode: room.mode, arena: room.arena, slots: room.slots, players, seat});
   });
 }
 
@@ -53,7 +53,7 @@ export function createRooms(module, {maxRooms = 64, maxGames = 8} = {}) {
 
   function start(room) {
     if (active.size >= maxGames) return cancel(room, 'All arenas are busy. Try again shortly.');
-    const config = {mode: room.mode, seed: randomSeed(), players: roster(room)};
+    const config = {mode: room.mode, arena: room.arena, seed: randomSeed(), players: roster(room)};
     room.phase = 'loading';
     room.changed = performance.now();
     active.add(room);
@@ -71,7 +71,7 @@ export function createRooms(module, {maxRooms = 64, maxGames = 8} = {}) {
   }
 
   function join(ws, msg) {
-    const {type, id, mode, slots, name = '', build} = msg;
+    const {type, id, mode, arena = 0, slots, name = '', build} = msg;
     if (type !== 'create' && type !== 'join') return reject(ws, 'Open a room first.');
     if (typeof name !== 'string' || !/^[A-Za-z0-9]{0,8}$/.test(name) ||
         (build !== undefined && (!Number.isInteger(build) || !builds[build]))) {
@@ -79,11 +79,11 @@ export function createRooms(module, {maxRooms = 64, maxGames = 8} = {}) {
     }
     let room;
     if (type === 'create') {
-      if (!Number.isInteger(mode) || !modes[mode] || !Number.isInteger(slots) || slots < 1 || slots > limit(mode)) {
+      if (!validArena(mode, arena) || !Number.isInteger(slots) || slots < 1 || slots > limit(mode)) {
         return reject(ws, 'Invalid match settings.');
       }
       if (rooms.size >= maxRooms) return reject(ws, 'All rooms are occupied. Try again shortly.');
-      room = {id: randomBytes(16).toString('base64url'), mode, slots, phase: 'waiting', members: []};
+      room = {id: randomBytes(16).toString('base64url'), mode, arena, slots, phase: 'waiting', members: []};
       rooms.set(room.id, room);
     } else {
       room = rooms.get(id);

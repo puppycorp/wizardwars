@@ -6,6 +6,16 @@ On x86-64 Linux, run `./play` in the extracted game folder or `./run.sh` in the 
 
 Use **Up / Down** to choose a mode and **Tab** or **Left / Right** to choose a build. **Enter** starts a local game. Press **H** to [host a multiplayer match](#multiplayer) or **J** to join one. You can also click the menu. **V** switches between the main and experimental modes.
 
+## The Vault
+
+Choose **The Vault** in the browser or press **M** in the desktop menu. Duel, Survival, Sandbox and Battle Royale support both maps. The host chooses the map for everyone. Replays remember the map and every hole you make.
+
+In Duel, move left or right from your starting point and walk up either carpeted staircase. Four stairs lead to galleries four metres above the hall. The wooden bridge is the quickest way across the central opening. Take the balconies around the outside to stay in cover. The minimap shows stairs in cyan and the bridge in gold. Triangles point up or down toward players on the other floor.
+
+Listen for footsteps overhead, or crouch to cross quietly. From below, aim **Fire** at the underside of a walkway to drop a wizard through the floor. The two wooden posts beneath the bridge have glowing blue diamonds. Break one to tear away part of the span. Break both to drop the middle five metres. The stone stairs, ground floor, outer walls and ceiling stay intact.
+
+Tap **Fire** at a glowing diamond on a pale wall to make a firing port. Both sides can shoot through it. Press **C** for a first-person view, or charge Fire for a second and release to open a doorway. Each new duel round restores the walls, floors and bridge.
+
 ## Your first duel
 
 Start with Ember. The red wizard is your opponent. A fireball travels across the opening gap in about 0.7 seconds. Face the incoming spell and tap **Q** just before it arrives. A gold ring marks the ten ticks when you can parry a projectile. If you press too early, keep holding **Q** to absorb a frontal hit. The shield turns blue.
@@ -268,7 +278,8 @@ WizardWars uses the Flexscript engine's portable `FXRP` v1 replay format to reco
 | Home / End | Jump to start / end of replay |
 | Timeline bar | Click or drag to scrub; click buttons to play, step, change speed, or switch camera |
 | G | God view (detached 6DoF free-fly camera, works even while paused) |
-| O | Overhead tactical view (follows active fighters; scroll to zoom) |
+| O | Overhead tactical view. Scroll to zoom. In The Vault, automatically follow the fight between floors. |
+| L in overhead view | Switch between the hall and the upper gallery in The Vault. Press **O** to resume automatic switching. |
 | `1`–`0` / Tab / N | Follow wizard seat (player perspective) |
 | C | Toggle 1st/3rd person while in player view, or return from God/Overhead |
 | W A S D, E / Q (or Ctrl), Shift | Fly in God view (or pan Overhead view); hold **RMB** and drag to look in God view |
