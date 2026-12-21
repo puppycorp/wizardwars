@@ -1,6 +1,6 @@
 import "../flexscript/libs/game.flex";
 import "../flexscript/lib/bytes.flex";
-import "../flexscript/libs/game/fracture.flex";
+import "../flexscript/libs/game/fracture-mesh.flex";
 
 // Simulation units are millimetres, millidegrees and 60 Hz ticks.
 // Keep world state independent of the observing player, including the RNG.
@@ -20,6 +20,8 @@ global vault_bound=17500;
 global vault_depth=17500;
 global vault_height=6000;
 global vault_upstairs=0;
+global detail_enabled=1;
+global vault_supports=0;
 global vault_deck_y=4000;
 global vault_deck_thickness=450;
 global vault_steps=16;

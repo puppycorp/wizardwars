@@ -158,7 +158,17 @@ function checkVault(module) {
       assert.equal(game.receive(host.snapshot(seat, digest), t * 17), 0);
       assert.equal(Number(w.checksum()), digest);
       if (t === 0 || t === 25) assert.equal(w.see(w.actor(0n), w.actor(1n)), 0n);
-      if (t === 65) assert.equal(w.see(w.actor(0n), w.actor(1n)), 1n);
+      if (t === 65) {
+        assert.equal(w.see(w.actor(0n), w.actor(1n)), 1n);
+        // All three simulations must agree on the sub-metre shape. A ray
+        // fits at eye level, a wider shot and the same brick's corner stop.
+        for (const world of [host.wasm, w]) {
+          const eye = world.eye(world.actor(0n));
+          assert(world.scenery_hit(0n, eye, 6600n, 0n, 0n, -3000n) > 1000000n);
+          assert(world.scenery_hit(435n, 1120n, 6600n, 0n, 0n, -3000n) <= 1000000n);
+          assert(world.scenery_radius(0n, eye, 6600n, 0n, 0n, -3000n, 405n) <= 1000000n);
+        }
+      }
       if (t === 150) assert.equal(w.actor_hp(1n), 65n);
       if (t === 315) assert(w.game_z(w.actor(0n)) < 4000n, 'Player blocked by a breached wall');
       if (t === seat * 35 || (!seat && t === 75)) {
@@ -175,7 +185,7 @@ function checkVault(module) {
   for (const [seat, game] of peers.entries()) assert.equal(game.start(config, seat), digest);
   // The host and the two independent clients must agree during the fall,
   // including the tick when the bridge ceases to be solid.
-  for (let t = 0; t <= 340; t++) {
+  for (let t = 0; t <= 480; t++) {
     for (const [seat, game] of peers.entries()) {
       const w = game.wasm;
       assert.equal(game.receive(host.snapshot(seat, digest), t * 17), 0);
@@ -183,13 +193,27 @@ function checkVault(module) {
       const height = w.game_y(w.actor(0n));
       if (t === 100) assert(height > 0n && height < 4000n);
       if (t === 270) assert.equal(height, 4000n);
-      if (t === 300) assert(height > 0n && height < 4000n);
-      if (t === 340) assert.equal(height, 0n);
+      if (t === 300 || t === 340 || t === 370) {
+        assert.equal(height, 4000n);
+        assert.equal(w.fracture_reserve_left(w.pillar(1n)), t === 300 ? 75n : t === 340 ? 50n : 25n);
+        assert.equal(w.floor_danger(w.actor(0n)), 0n);
+      }
+      if (t === 400) {
+        assert.equal(height, 4000n);
+        assert.equal(w.floor_danger(w.actor(0n)), 1n);
+        assert.equal(w.fracture_deadline(w.pillar(1n)), host.wasm.fracture_deadline(host.wasm.pillar(1n)));
+      }
+      if (t === 430) {
+        assert(height > 0n && height < 4000n);
+        assert(w.scenery_hit(-1050n, 4900n, 0n, 0n, -2000n, 0n) > 1000000n);
+        assert(w.scenery_hit(0n, 4900n, 0n, 0n, -2000n, 0n) <= 1000000n);
+      }
+      if (t === 480) assert.equal(height, 0n);
       const stairs = seat ? 38 : 57, bridge = seat ? 140 : 200;
       if (t === 0 || t === stairs) w.play_key(7n, BigInt(t === 0));
       if (t === stairs || t === bridge) w.play_key(26n, BigInt(t === stairs));
       if (t === bridge || t === (seat ? 150 : 267)) w.play_key(4n, BigInt(t === bridge));
-      if (seat && t === 276) {
+      if (seat && [276, 310, 344, 378].includes(t)) {
         w.play_mouse(1n, 1n);
         w.play_mouse(1n, 0n);
       }

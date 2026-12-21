@@ -9,6 +9,8 @@ global REPLAY_CAM_GOD=1;
 global REPLAY_CAM_OVERHEAD=2;
 global protocol_instant_frost=0x575A575300000012;
 global protocol_flat_vault=0x575A575300000013;
+global protocol_two_storey=0x575A575300000014;
+global protocol_first_cuts=0x575A575300000015;
 
 global replay_record_path=0;
 global replay_rec=0;
@@ -113,6 +115,8 @@ fn replay_record_tick() {
 }
 fn replay_load_buffer(buf,size) {
     let p=game_replay_open(buf,size,protocol);
+    if !p {p=game_replay_open(buf,size,protocol_first_cuts);}
+    if !p {p=game_replay_open(buf,size,protocol_two_storey);}
     if !p {p=game_replay_open(buf,size,protocol_flat_vault);}
     // Pre-bolt recordings encode the same controls but resolve Frost on cast.
     if !p {p=game_replay_open(buf,size,protocol_instant_frost);}

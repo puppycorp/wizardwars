@@ -503,6 +503,7 @@ fn dungeon_build_throne_arena(biome) {
 fn dungeon_build_floor(floor) {
     random_state=fracture_hash(seed*7919+floor*104729);
     terrain_reset();
+    fracture_reset(shapes);
     bytes_fill(grid+32,0,10201*7*8);piece_count=0;
     bytes_fill(rubble,0,128*chunk_size);rubble_next=0;
     bytes_fill(sparks,0,32*40);next_spark=0;

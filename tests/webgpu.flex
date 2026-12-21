@@ -211,8 +211,8 @@ fn run_game() {
     let skinned=same(name,"orc");let slash=same(name,"slash");let fall=same(name,"tumble");
     let hunt=same(name,"hunt");let ward=same(name,"ward");let dungeon=same(name,"dungeon");
     let cut=same(name,"cut");let nick=same(name,"nick");let frost=same(name,"frost");
-    let gallery=same(name,"gallery");
-    let vault=same(name,"vault") || gallery;
+    let gallery=same(name,"gallery");let collapse=same(name,"collapse");
+    let vault=same(name,"vault") || gallery || collapse;
     start_slot=8;mode=PLAY;capture="target/blade-gl.png";
     if hunt {rules=RAID;capture="target/hunt-gl.png";}
     if ward {rules=SANDBOX;capture="target/ward-gl.png";}
@@ -220,6 +220,7 @@ fn run_game() {
     if dungeon {rules=DUNGEON;start_slot=1;capture="target/dungeon-gl.png";}
     if vault {rules=DUEL;arena_id=VAULT;capture="target/vault-gl.png";}
     if gallery {capture="target/gallery-gl.png";}
+    if collapse {humans=2;start_slot=1;capture="target/collapse-gl.png";}
     if skinned {rules=SURVIVAL;start_slot=1;capture="target/orc-gl.png";}
     if slash {rules=SURVIVAL;capture="target/slash-gl.png";}
     if fall {rules=SURVIVAL;start_slot=6;capture="target/tumble-gl.png";}
@@ -227,7 +228,17 @@ fn run_game() {
     if nick {rules=SURVIVAL;capture="target/nick-gl.png";}
     survival_init();restart(235);
     let nick_orc=0;
-    if gallery {
+    if collapse {
+        game_place(self(),13000,0,16800);set_angles(self(),0,0);bounds(self());
+        game_place(actor(1),12600,4000,12100);bounds(actor(1));equip(actor(1),8);
+        while tick<265 {
+            if tick<=190 && tick%38==0 {
+                game_input_sample(input,FIRE);game_input_sample(input,0);
+            }
+            step_world();
+        }
+        require(slab_count==41 && game_y(actor(1))<4000 && game_y(actor(1))>0,"Missing falling gallery");
+    }else if gallery {
         game_place(self(),6000,vault_deck_y,5650);bounds(self());
         set_angles(self(),-28000,-8000);
     }else if hunt {
@@ -301,10 +312,14 @@ fn run_game() {
     }
     device=require(render_open_headless(width,height,4),"Opening OpenGL 4.5");
     graphics_init();hud_init();
-    if nick {
-        camera_update();orc_joints(nick_orc,orc_dance_frame(nick_orc));
-        let at=hit_point(10);game_ragdoll_mix(at,hit_point(11),440);
-        perspective(game_x(at)+1000,game_y(at)+140,game_z(at)+580,game_x(at),game_y(at),game_z(at),2350000);
+    if nick || collapse {
+        camera_update();
+        if collapse {perspective(16120,7040,16230,12300,3880,9710,1220000);}
+        else {
+            orc_joints(nick_orc,orc_dance_frame(nick_orc));
+            let at=hit_point(10);game_ragdoll_mix(at,hit_point(11),440);
+            perspective(game_x(at)+1000,game_y(at)+140,game_z(at)+580,game_x(at),game_y(at),game_z(at),2350000);
+        }
         draw_view();draw_hud();
         require(render_finish(device,0) && render_capture_png(device,capture,width,height,0),"Writing capture");
         require(!render_gl(device,"glGetError",0,0,0,0,0,0),"OpenGL error");
@@ -312,7 +327,7 @@ fn run_game() {
         screenshot();
     }
     let casters=effects();
-    require((trail_start<game_count(scene))==(slash || hunt || frost),"Unexpected translucent geometry");
+    require((trail_start<game_count(scene))==(slash || hunt || frost || collapse),"Unexpected translucent geometry");
     let rigids=!dungeon && !vault;
     let i=0;
     while i<max_fighters {

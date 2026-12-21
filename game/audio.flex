@@ -1,7 +1,7 @@
 // Synthesized stereo cues shared by SDL and Web Audio.
 global pcm=0;
 global voices=0;
-global voice_count=32;
+global voice_count=34;
 global voice_size=32;
 fn cue(i,p,t) {
     if i==0 {return (as_noise()/3+as_bell(p,1,80+as_decay(t,900)/4,t,2100)/4)*as_decay(t,2300)/1000;}
@@ -125,6 +125,19 @@ fn cue(i,p,t) {
         return grain*cracks*as_decay(t,13000)/1600000+
             as_bell(p,2,83+as_decay(t,3100)/9,t,10300)/4+as_bell(p,3,142,t,6200)/7;
     }
+    if i==32 {
+        // A tightening creak and failing metal straps before the drop.
+        let stress=as_decay(t,14800);let tooth=as_decay(t%1987,650);
+        let strain=as_bell(p,1,187-t/135,t,14600)+as_bell(p,2,383-t/77,t,11800)/2;
+        let crack=as_lp(p,3,as_noise(),1300+tooth*3);
+        return strain/5+crack*stress*tooth/1700000;
+    }
+    if i==33 {
+        let stone=as_lp(p,1,as_noise(),257+as_decay(t,4000)*2);
+        let thud=as_bell(p,2,42+as_decay(t,2600)/11,t,18800);
+        let chips=as_lp(p,3,as_noise(),2500)*as_decay(t%3371,850)/1800;
+        return (stone+chips)*as_decay(t,23200)/1500+thud/3;
+    }
     return as_bell(p,1,690+t/12,t,5900)/9+as_bell(p,2,1035,t,4100)/11;
 }
 fn mix_samples(buffer,frames,events) {
@@ -139,7 +152,8 @@ fn mix_samples(buffer,frames,events) {
         while i<voice_count {
             let p=voices+i*voice_size;
             let t=load64(p);
-            if t && (t<=12000 || (i==13 && t<=24000) || (i>=17 && i<=26 && t<=39600) || (i==31 && t<=13000)) {
+            if t && (t<=12000 || (i==13 && t<=24000) || (i>=17 && i<=26 && t<=39600) ||
+                (i==31 && t<=13000) || (i==32 && t<=14800) || (i==33 && t<=23200)) {
                 let sample=cue(i,p,t);
                 if i==28 {left=sample;right=sample/3;}
                 else if i==30 {left=left+sample/3;right=right+sample;}

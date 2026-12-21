@@ -1,4 +1,6 @@
 import "vault-art.flex";
+import "pillar-art.flex";
+global cut_mesh=0;
 
 // The same millimetre coordinates as the fracture grid. All the trim on a
 // destructible section belongs to its cell and leaves with it on a rebuild.
@@ -66,9 +68,28 @@ fn draw_timber(c,x,y,z,color) {
         side=side+1;
     }
 }
+fn draw_cut(c,m,x,z,kind,skin) {
+    if !cut_mesh {cut_mesh=fracture_mesher();}
+    let core=0x31695445;let lip=0x31a38466;
+    if kind==BRICK {skin=0x02dac09d;core=0x318e7053;lip=0x31c69d74;}
+    if kind==ROCK && arena_id==VAULT {skin=0x02414b65;core=0x31343b50;lip=0x31616a7d;}
+    if kind==DECK {skin=0x02878a94;core=0x314b4150;lip=0x319c8a78;}
+    if kind==WOOD || kind==BRIDGE || kind==PIER {
+        skin=0x0aa26637;core=0x31573120;lip=0x31cd8e4c;
+        if load8(c+4) {skin=0x0a493122;}
+    }
+    if kind==ICE {core=0x0c5792cf;lip=0x0cc8faff;}
+    if arena_id==VAULT {vault_cut_trim(c,x,cy(c),z);}
+    draw_cut_splits(c,m,x,z);
+    return fracture_mesh(scene,cut_mesh,m,x-500,piece_base(c),z-500,x+500,piece_top(c),z+500,2,skin,core,lip);
+}
 fn draw_piece(c) {
     let x=cx(c);let z=cz(c);let y=cy(c);
     let kind=load8(c);let color=matter_color(kind);
+    let mask=fracture_shape(shapes,c);
+    let member=pillar_at(c);
+    if member {pillar_marks(c,member,x,y,z,mask);}
+    if mask {return draw_cut(c,mask,x,z,kind,color);}
     if kind==PIER {return vault_pier(c,x,y,z);}
     if kind==BRIDGE || kind==DECK {return vault_deck(c,x,z);}
     if arena_id==VAULT && (kind==BRICK || kind==ROCK) {return vault_piece(c,x,y,z);}

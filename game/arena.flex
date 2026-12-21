@@ -1,12 +1,16 @@
 import "terrain.flex";
+import "../flexscript/libs/game/spatial.flex";
 import "vault.flex";
 import "fragments.flex";
+import "breach.flex";
+import "pillars.flex";
 import "../mods/rules.flex";
 
 // X/Z are in [-49,49], Y in [0,6]. Keep a dense index of occupied
 // cells for collision, rendering and fire. The fracture grid owns links.
 global grid=0;
 global solids=0;
+global regions=0;
 global solid_cells=0;
 global pieces=0;
 global piece_count=0;
@@ -47,9 +51,12 @@ fn cz(c) {return cell_z(index_of(c)%10201);}
 fn chunk(i) {return rubble+i*chunk_size;}
 fn arena_init() {
     grid=fracture_grid(101,7,101);
-    terrain_init();
-    let capacity=10201+5+4*vault_steps+2048;
+    terrain_init();stair_init();pillars_init();
+    shapes=fracture_shapes(grid,2048);
+    chisel=fracture_brush();solid_work=alloc(64);
+    let capacity=10201+5+48*vault_steps+2048+detail_budget/10;
     solids=game_solids(capacity);solid_cells=alloc(capacity*8);
+    regions=game_spatial(solids,50,2048,512);
     pieces=alloc(2048*8);occupied=alloc(2*10201);
     stair_levels=alloc(10201);
     route=alloc(2*10201*8);queue=alloc(2*10201*8);
@@ -75,6 +82,7 @@ fn put_cell(x,y,z,k) {
     if k==PIER {loss=100;}
     if k==ICE {loss=55;}
     if k==WATER {loss=255;}
+    retire_shape(shapes,c);
     fracture_set(c,k,loss);
     if k==BRICK {store8(c+1,80);}
     if k==DECK || k==BRIDGE || k==PIER {store8(c+1,82);}
@@ -126,6 +134,11 @@ fn watch_house(side) {
 }
 fn affect_cell(c,amount,hot) {
     if !c || !load8(c+1) {return 0;}
+    let m=pillar_at(c);
+    if m {
+        pillar_hit(m,cx(c),cy(c)+500,cz(c),as_min(32,amount/4));
+        return 0;
+    }
     let k=load8(c);
     if k==WATER {return 0;}
     if hot && k==ICE {put_cell(cx(c)/1000,cy(c)/1000,cz(c)/1000,WATER);return 1;}
@@ -154,12 +167,13 @@ fn burn(c) {
 fn rebuild() {
     // All contacts, walking, camera occlusion and navigation share the
     // surviving geometry. A removed support cannot leave an invisible wall.
-    fracture_solve(grid);
+    if vault_supports {pillar_forecast();}
+    fracture_solve_shapes(shapes);
     destination=0;terrain_solids();
     let b=49500;let floor_y=0;
     if rules==DUNGEON {b=dungeon_bound;floor_y=-2400;}
     if arena_id==VAULT {
-        b=vault_bound;
+        b=vault_bound;if detail_enabled {floor_y= -2000;}
         game_solid(solids,-b,vault_height,-vault_depth,b,30000,vault_depth);
     }
     let depth=b;if arena_id==VAULT {depth=vault_depth;}
@@ -177,25 +191,24 @@ fn rebuild() {
     while i<piece_count {
         let c=piece(i);let k=load8(c);
         if !load8(c+3) {
-            if k && k!=WATER {fragments(c);}
-            store64(c,0);
+            if k && k!=WATER && !drop_slab(c) {fragments(c);}
+            retire_shape(shapes,c);store64(c,0);
         }else {
             store64(pieces+n*8,c);n=n+1;
             store8(c+5,0);store8(c+6,0);
             if k!=WATER {
                 let x=cx(c);let z=cz(c);let y=cy(c);
-                if y<2000 {store8(occupied+world_cell(x,z),1);}
-                store64(solid_cells+load64(solids)*8,c);
-                let base=y;let top=y+1000;
-                if !y {base=ground_y(x,z);}
-                if k==DECK || k==BRIDGE {base=top-vault_deck_thickness;}
-                if k==PIER && y==2000 {top=vault_deck_y-vault_deck_thickness;}
-                game_solid(solids,x-500,base,z-500,x+500,top,z+500);
+                if y<2000 && piece_blocks(c) {store8(occupied+world_cell(x,z),1);}
+                let first=load64(solids);
+                require(fracture_solids(solids,fracture_shape(shapes,c),solid_work,
+                    x-500,piece_base(c),z-500,x+500,piece_top(c),z+500),"Arena solid capacity");
+                while first<load64(solids) {store64(solid_cells+first*8,c);first=first+1;}
             }
         }
         i=i+1;
     }
     if vault_upstairs {vault_paths();}
+    if detail_enabled {game_spatial_build(regions);}
     piece_count=n;dirty=0;revision=revision+1;scenery_revision=scenery_revision+1;
 }
 fn clear_spawn(x,z) {
@@ -214,6 +227,7 @@ fn clear_spawn(x,z) {
 }
 fn arena_generate(value) {
     seed=value;random_state=seed;terrain_reset();
+    fracture_reset(shapes);
     bytes_fill(grid+32,0,10201*7*8);piece_count=0;
     bytes_fill(rubble,0,128*chunk_size);rubble_next=0;
     bytes_fill(sparks,0,32*40);next_spark=0;
@@ -260,13 +274,16 @@ fn move_debris() {
     }
 }
 fn world_materials() {
+    if vault_supports {pillar_tick();}
     let i=0;
     while i<piece_count {
         let c=piece(i);if load8(c+4) {burn(c);}
         i=i+1;
     }
     if dirty {rebuild();}
+    collapsing=0;
     move_debris();
+    if vault_supports && slab_count {falling_slabs();}
     // Debris can shear another support after the first fracture solve.
     // Rebuild this tick, but let any newly freed pieces move next turn.
     if dirty {rebuild();}
@@ -338,14 +355,18 @@ fn scenery_hit(x,y,z,dx,dy,dz) {
     return scenery_radius(x,y,z,dx,dy,dz,0);
 }
 fn scenery_radius(x,y,z,dx,dy,dz,r) {
-    let best=1000001;last_cell=0;
+    let best=1000001;let first=0;last_cell=0;
+    let left=x+as_min(dx,0)-r;let right=x+as_max(dx,0)+r;
+    let front=z+as_min(dz,0)-r;let back=z+as_max(dz,0)+r;
+    let nearby=solids;
+    if detail_enabled {nearby=game_region(regions,left,front,right,back);}
     let i=0;
-    while i<load64(solids) {
-        let b=solids+16+i*48;
-        if x+as_min(dx,0)-r<=load64(b+24) && x+as_max(dx,0)+r>=load64(b) &&
-           z+as_min(dz,0)-r<=load64(b+40) && z+as_max(dz,0)+r>=load64(b+16) {
+    while i<load64(nearby) {
+        let b=nearby+16+i*48;
+        if nearby!=solids || (left<=load64(b+24) && right>=load64(b) && front<=load64(b+40) && back>=load64(b+16)) {
             let t=contact_radius(x,y,z,dx,dy,dz,b,r);
-            if t<best {best=t;last_cell=load64(solid_cells+i*8);}
+            let id=game_region_id(regions,nearby,i);
+            if t<best || (t==best && id<first) {best=t;first=id;last_cell=load64(solid_cells+id*8);}
         }
         i=i+1;
     }

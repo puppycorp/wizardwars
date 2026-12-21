@@ -193,6 +193,9 @@ fn shatter_ice(p) {
     return 1;
 }
 fn area(p,x,y,z,r,amount,hot,exclude) {
+    return area_impact(p,x,y,z,r,amount,hot,exclude,0,0,0,-1);
+}
+fn area_impact(p,x,y,z,r,amount,hot,exclude,vx,vy,vz,power) {
     let i=0;
     while i<max_fighters {
         let q=actor(i);
@@ -205,6 +208,10 @@ fn area(p,x,y,z,r,amount,hot,exclude) {
             }
         }
         i=i+1;
+    }
+    if detail_enabled {
+        blast_pieces(x,y,z,r,hot,vx,vy,vz,power);
+        burst(x,y,z,0xff963a);return 1;
     }
     i=0;
     while i<piece_count {
@@ -228,9 +235,9 @@ fn spawn_explosion(x,y,z,radius,style) {
     game_vector(flash,x,y,z);store64(flash+24,tick);store64(flash+32,radius);store64(flash+40,style);
     return flash;
 }
-fn fire_explosion(owner,x,y,z,power,target) {
+fn fire_explosion(owner,x,y,z,power,target,dx,dy,dz) {
     let radius=blast_radius(power);
-    area(owner,x,y,z,radius,22+power*3/5,1,target);
+    area_impact(owner,x,y,z,radius,22+power*3/5,1,target,dx,dy,dz,power);
     carve_ground(x,y-fire_size(power),z,power);
     let flash=spawn_explosion(x,y,z,radius,0);
     if range2(self(),flash)<900000000 {
@@ -540,7 +547,11 @@ fn fly(b) {
             }
             store64(b,0);return 0;
         }
-        if c {strike_cell(c,load64(b+DAMAGE)*2,k==CAST_FLAME || k==FLAME_JET,dx,dz);}
+        // A levitation hit pries the support below. An ordinary strike
+        // here would create a chip and immediately grab it instead.
+        if c && (!detail_enabled || (k!=CAST_FLAME && k!=BOMB)) && !(k==LEVITATE && pillar_at(c)) {
+            strike_point(c,x,y,z,load64(b+DAMAGE)*2,k==CAST_FLAME || k==FLAME_JET,dx,dy,dz,0);
+        }
         if k==LEVITATE && !target {
             if !hit_obj {
                 let best_d2=1800*1800;let li=0;
@@ -564,9 +575,7 @@ fn fly(b) {
             if !hit_obj && c && load8(c) && load8(c)!=WATER {
                 let rprice=spell_cost(owner,material_mass(load8(c))*240);
                 if spend(owner,rprice) {
-                    pulled_cell=c;
-                    affect_cell(c,400,0);rebuild();
-                    hit_obj=pulled_chunk;pulled_cell=0;pulled_chunk=0;
+                    hit_obj=pry_cell(owner,c);
                 }else {notice(owner,"Need more mana");}
             }
             if hit_obj {
@@ -596,7 +605,10 @@ fn fly(b) {
                 }else {notice(owner,"Need more mana");}
             }
         }
-        if k==CAST_FLAME {fire_explosion(owner,x,y,z,load64(b+FIRE_POWER),target);}
+        if k==CAST_FLAME {
+            if !c {dx=0;dy=0;dz=0;}
+            fire_explosion(owner,x,y,z,load64(b+FIRE_POWER),target,dx,dy,dz);
+        }
         if k==BOMB {
             area(owner,x,y,z,4200,85,1,target);
             // Fragmentation grenades break the floor on contact.

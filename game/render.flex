@@ -302,6 +302,10 @@ fn camera_update() {
             }
             if !(replay_playing && game_replay_paused(replay_player)) {
                 tremor=tremor+blast_shake();
+                if vault_supports && tick>=landing_tick && tick-landing_tick<20 {
+                    let near=as_max(0,20000-render_root(dist2(x-landing_x,z-landing_z)));
+                    tremor=tremor+near*(20-tick+landing_tick)/2700;
+                }
             }
             if tremor>0 {
                 dx=dx+render__sin(tick*87800)*tremor/1000000;
@@ -529,6 +533,17 @@ fn scene_lights() {
             }
         }
         i=i+1;
+    }
+    if vault_supports && loose_count {
+        i=0;
+        while i<pillar_count && emitters<6 {
+            let m=pillar(i);
+            if fracture_deadline(m)>=0 {
+                let c=fracture_member_site(m,0);
+                emit_light(cx(c),vault_deck_y+370,cz(c),1750+clock_fx%10*70);
+            }
+            i=i+1;
+        }
     }
     i=0;
     while i<shot_max && emitters<6 {

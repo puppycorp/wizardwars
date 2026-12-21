@@ -1,4 +1,5 @@
 import "state.flex";
+import "stairs.flex";
 
 // Two mirrored screens divide the spawn courts from the central hall.
 // The piers carry the archways even if the brick infill is blown away.
@@ -56,7 +57,14 @@ fn vault_gallery() {
         while z<=13 {
             let a=game_abs(x);let b=game_abs(z);
             let gallery=(b>=4 && b<=6) || (a>=5 && a<=10 && b<4) || (a>=9 && b>=7);
-            if gallery && !load8(site(x,3,z)) {put_cell(x,3,z,DECK);}
+            if gallery && !load8(site(x,3,z)) {
+                let tile=put_cell(x,3,z,DECK);
+                // Expansion joints can be walked on but do not cantilever
+                // the bridge or the four corner galleries off the walls.
+                if vault_supports && ((a==5 && b<=1) || (a==9 && b>=7) || (b==7 && a>=10)) {
+                    store8(tile+2,255);
+                }
+            }
             if a<5 && b<=1 {put_cell(x,3,z,BRIDGE);}
             if a>=11 && b==9 {
                 put_cell(x,4,z,BRICK);put_cell(x,5,z,BRICK);put_cell(x,6,z,BRICK);
@@ -73,12 +81,14 @@ fn vault_gallery() {
         put_cell(3,y,1,PIER);put_cell(-3,y,-1,PIER);
         y=y+1;
     }
+    if vault_supports {vault_bind_pillars();}
 }
 fn vault_stair_bottom() {return vault_stair_top+vault_steps*vault_stair_run;}
 // Return the highest tread overlapped by the full width of a body.
 fn vault_tread(x,z,r) {
     let a=game_abs(x);let b=game_abs(z);
     if a+r<=4500 || a-r>=7500 || b+r<=vault_stair_top || b-r>=vault_stair_bottom() {return 0;}
+    if torn_steps {return stair_surface(x,z,r);}
     let step=(vault_stair_bottom()-(b-r)+vault_stair_run-1)/vault_stair_run;
     return as_min(step,vault_steps)*vault_deck_y/vault_steps;
 }
@@ -98,17 +108,19 @@ fn vault_footstep(p) {
     return 1<<29;
 }
 fn vault_staircases() {
+    if torn_steps {fracture_solve_shapes(stair_shapes);}
+    stair_start=load64(solids);
     let i=0;
     while i<vault_steps {
-        let high=vault_step_edge(i);let low=vault_step_edge(i+1);let y=vault_step_y(i);
         let x= -6000;
         while x<=6000 {
-            game_solid(solids,x-1500,0,low,x+1500,y,high);
-            game_solid(solids,x-1500,0,-high,x+1500,y,-low);
+            stair_contacts(i,x,1);stair_contacts(i,x,-1);
             x=x+12000;
         }
         i=i+1;
     }
+    stair_end=load64(solids);
+    bytes_fill(solid_cells+stair_start*8,0,(stair_end-stair_start)*8);
 }
 // Use the ordinary collision sweeps and gravity. Only a tread within one
 // step of the grounded feet can lift a body. Side walls still block it.
@@ -118,7 +130,7 @@ fn vault_walk(p,dx,dz,gravity) {
     let next=vault_tread(game_x(p)+dx,game_z(p)+dz,r);
     let rise=next-y;let step=vault_deck_y/vault_steps;
     if rise>0 && rise<=step {game_sweep(p,solids,8,rise);}
-    game_walk(p,solids,dx,dz,0,gravity);
+    game_walk(p,travel_region(p,dx,dz),dx,dz,0,gravity);
     if at==y && at>0 && !game_grounded(p) && game_abs(game_z(p))>=vault_stair_top {
         let foot=vault_tread(game_x(p),game_z(p),r);
         if at-foot==step {
@@ -141,9 +153,11 @@ fn vault_paths() {
             let i=cell(x,z);
             let h=vault_tread(x*1000,z*1000,499)/500;
             if h {store8(stair_levels+i,h);}
-            let floor=load8(site(x,3,z));
-            let low=load8(site(x,4,z));let high=load8(site(x,5,z));
-            if floor && floor!=WATER && (!low || low==WATER) && (!high || high==WATER) {
+            if torn_steps && game_abs(game_abs(x)-6)<=1 && game_abs(z)>=7 && game_abs(z)<=14 {
+                let expected=(15-game_abs(z))*500;
+                if vault_tread(x*1000,z*1000,320)<expected {store8(occupied+i,1);}
+            }
+            if piece_floor(site(x,3,z)) && !piece_blocks(site(x,4,z)) && !piece_blocks(site(x,5,z)) {
                 store8(occupied+10201+i,0);
             }
             x=x+1;

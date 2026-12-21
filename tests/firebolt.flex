@@ -105,6 +105,23 @@ fn blast_trial(guard) {
 fn debris_checks() {
     setup(SANDBOX,0);let p=self();let random_before=random_state;
     let cleared=carve_ground(0,0,0,90);rebuild();
+    // Sample all exposed courses, including the bottom of the crater.
+    // Walking, projectile collision and the surface height must agree.
+    let chipped=0;let tile=0;
+    while tile<paver_count {
+        let id=load64(pavers+tile*8);let j=0;
+        chipped=chipped|(1<<load8(terrain+id));
+        while j<64 {
+            let x=cell_x(id)-438+(j%8)*125;let z=cell_z(id)-438+(j/8)*125;
+            let hit=scenery_hit(x,1000,z,0,-2000,0);
+            let surface=ground_y(x,z);
+            check(!last_cell && hit<=1000000 && 1000-2000*hit/1000000==surface &&
+                footing(x,z,60)==surface,"a chipped course supports both shots and feet");
+            j=j+1;
+        }
+        tile=tile+1;
+    }
+    check(chipped==(1<<(depth_limit+1))-2,"charged blast leaves irregular edges on all four courses");
     let n=0;let asymmetric=0;let high=0;let low=1000;let i=0;let rise=0;
     while i<10201 {
         let level=load8(terrain+i);

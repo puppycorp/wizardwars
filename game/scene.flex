@@ -11,7 +11,7 @@ global floor_vertices=0;
 global trail_start=0;
 // In a heavily excavated sandbox the floor alone can split into 10,201
 // boxes alongside 2,048 separate supports, grass, actors and effects.
-global world_triangles=520000;
+global world_triangles=765760;
 
 fn fire_sprite(x,y,z,r,h,salt,airborne) {
     // Pack vertical billboard coordinates in the two low colour bytes,
@@ -519,14 +519,31 @@ fn mark_uv(v,x,z,r) {
     store8(v+13,128+(x*yaw_cos+z*yaw_sin)*85/(r*1000000));
     store8(v+14,128+(z*yaw_cos-x*yaw_sin)*85/(r*1000000));
 }
-fn mark_tile(x,z,u,w,y,r,col) {
+fn mark_tile(x,z,u,w,a,b,c,d,r,col) {
     if x>=u || z>=w {return 0;}
-    let n=game_count(scene);let h=(y+24)/2;
-    game_quad(scene,x/2,h,z/2,x/2,h,w/2,u/2,h,w/2,u/2,h,z/2,col);
+    let n=game_count(scene);
+    game_quad(scene,x/2,(a+24)/2,z/2,x/2,(b+24)/2,w/2,u/2,(c+24)/2,w/2,u/2,(d+24)/2,z/2,col);
     if game_count(scene)==n+6 {
         let v=game_vertices(scene)+n*16;
         mark_uv(v,x,z,r);mark_uv(v+16,x,w,r);mark_uv(v+32,u,w,r);
         mark_uv(v+48,x,z,r);mark_uv(v+64,u,w,r);mark_uv(v+80,u,z,r);
+    }
+}
+// Share the high corner of adjacent patches across each riser. The
+// warning bends over the lip and still uses the attack's exact XZ circle.
+fn mark_slope(x,z,r,col) {
+    let span=250;
+    let row=(z-r+50500)/span*span-50500;
+    let left=(x-r+50500)/span*span-50500;
+    while row<z+r {
+        let a=footing(left,row,span);let b=footing(left,row+span,span);
+        let ix=left;
+        while ix<x+r {
+            let c=footing(ix+span,row+span,span);let d=footing(ix+span,row,span);
+            mark_tile(as_max(ix,x-r),as_max(row,z-r),as_min(ix+span,x+r),as_min(row+span,z+r),a,b,c,d,r,col);
+            a=d;b=c;ix=ix+span;
+        }
+        row=row+span;
     }
 }
 fn attack_mark(x,y,z,r,heading,style,age,impact) {
@@ -537,14 +554,15 @@ fn attack_mark(x,y,z,r,heading,style,age,impact) {
     basis(x,y+24,z,heading,0);
     let col=(tag<<24)|(strength<<16);
     if !crater_cells || y>0 {
-        mark_tile(x-r,z-r,x+r,z+r,y,r,col);
+        mark_tile(x-r,z-r,x+r,z+r,y,y,y,y,r,col);
+    }else if paver_count {
+        mark_slope(x,z,r,col);
     }else {
-        // Keep the entire warning visible when it straddles a crater rim.
         let i=0;
         while i<terrain_tiles {
-            let tile=solids+16+i*48;
+            let tile=solids+16+i*48;let h=load64(tile+32);
             mark_tile(as_max(game_x(tile),x-r),as_max(game_z(tile),z-r),
-                as_min(load64(tile+24),x+r),as_min(load64(tile+40),z+r),load64(tile+32),r,col);
+                as_min(load64(tile+24),x+r),as_min(load64(tile+40),z+r),h,h,h,h,r,col);
             i=i+1;
         }
     }
@@ -777,6 +795,17 @@ fn build_arena() {
         }
         i=i+1;
     }
+    if paver_count && !cut_mesh {cut_mesh=fracture_mesher();}
+    i=0;
+    while i<paver_count {
+        let id=load64(pavers+i*8);let x=cell_x(id);let z=cell_z(id);
+        let y= -ledge*load8(terrain+id);
+        let skin=0x01685e78;
+        if y< -ledge && rules!=DUNGEON {skin=0x183f3345;}
+        fracture_mesh(scene,cut_mesh,paver_mask(id),x-500,y,z-500,x+500,y+ledge,z+500,2,
+            skin,0x31524448,0x31997862);
+        i=i+1;
+    }
     if arena_id==VAULT {vault_floor();}
     floor_vertices=game_count(scene);draw_fractures();
     if vault_upstairs {vault_stair_art();}
@@ -799,6 +828,7 @@ fn build_arena() {
 fn effects() {
     game_scene_reset(scene);
     if cached_scenery!=scenery_key() {require(build_arena(),"Arena geometry exceeded its limits");}
+    collapse_art();
     draw_debris();
     let i=0;
     while i<max_fighters {

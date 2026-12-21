@@ -1,13 +1,28 @@
 import "tether.flex";
 
+// A pull can loosen a load-bearing member, but cannot take a course
+// out of it while the rest of the shaft is still supporting the floor.
+fn pry_cell(p,c) {
+    let m=pillar_at(c);
+    if m {
+        let dx=game_x(p)-cx(c);let dz=game_z(p)-cz(c);
+        let d=as_max(1,as_max(game_abs(dx),game_abs(dz)));
+        pillar_hit(m,cx(c)+dx*500/d,cy(c)+500,cz(c)+dz*500/d,32);
+        if fracture_reserve_left(m) {notice(p,"Pillar damaged");}
+        else {notice(p,"Pillar giving way!");}
+        rebuild();return 0;
+    }
+    pulled_cell=c;
+    affect_cell(c,400,0);rebuild();
+    let id=pulled_chunk;pulled_cell=0;pulled_chunk=0;
+    return id;
+}
 fn find_grab(p) {
     let chosen=sighted_object(p,12000);
     if !chosen && last_cell && load8(last_cell)!=WATER {
         let c=last_cell;let price=material_mass(load8(c))*240;
         if !spend(p,spell_cost(p,price)) {return 0;}
-        pulled_cell=c;
-        affect_cell(c,400,0);rebuild();
-        chosen=pulled_chunk;pulled_cell=0;pulled_chunk=0;
+        chosen=pry_cell(p,c);
     }
     if chosen {
         store64(p+GRAB,chosen);store64(grab_owner(chosen),seat(p)+1);

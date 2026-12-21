@@ -127,7 +127,10 @@ fn checksum() {
     while i<max_fighters {h=mix_fighter(h,i);i=i+1;}
     i=0;
     while i<piece_count {
-        let c=piece(i);h=mix_word(h,index_of(c));h=mix_word(h,load64(c));i=i+1;
+        let c=piece(i);h=mix_word(h,index_of(c));h=mix_word(h,load64(c));
+        let mask=fracture_shape(shapes,c);
+        if mask {h=mix_record(h,mask,64);}
+        i=i+1;
     }
     i=0;
     while i<shot_max {
@@ -139,6 +142,12 @@ fn checksum() {
         i=i+1;
     }
     if crater_cells {h=mix_record(h,terrain,10208);}
+    if torn_steps {h=mix_stairs(h);}
+    if vault_supports {h=mix_pillars(h);}
+    i=0;
+    while i<paver_count {
+        let id=load64(pavers+i*8);h=mix_word(h,id);h=mix_record(h,paver_mask(id),64);i=i+1;
+    }
     // The next free slot affects the order of the next blast even when
     // all currently visible stones have the same pose.
     h=mix_word(h,rubble_next);h=mix_word(h,dirty);

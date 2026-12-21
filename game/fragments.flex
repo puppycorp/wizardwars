@@ -18,21 +18,27 @@ fn spawn_fragment(x,y,z,k,r,vx,vy,vz) {
     store64(p+IMPACT_TIME,86);
     return id;
 }
-fn eject_paving(x,z,n,power,salt) {
+fn eject_paving(x,z,sources,n,power,salt) {
     // Sample all sides of the actual hole, including off-centre tears.
     // Repeated shots into bedrock cannot generate unlimited missiles.
     let count=as_min(n,3+power/4);let i=0;
     while i<count {
         let h=fracture_hash(salt+i*99991);
         let sample=(i*n+h%n)/count;
-        let v=load64(excavated+sample*8);
+        let source=sources+sample*32;
+        let v=load64(source);
         let px=cell_x(v/8)+(h%427)-213;
         let pz=cell_z(v/8)+(h/991%427)-213;
+        let py= -(v%8)*ledge;
+        if load64(source+8) && ground_y(px,pz)>=py {
+            px=load64(source+16);pz=load64(source+24);
+            py=as_max(py,ground_y(px,pz));
+        }
         let a=angle_toward(px-x,pz-z)+h%32001-16000;
         let r=54+power/2+(h/19)%(31+power*3/2);
         let speed=58+power+(h/71)%(43+power*2);
         let lift=64+power/2+(h/311)%(60+power/2);
-        spawn_fragment(px,-(v%8)*ledge+14,pz,ROCK,r,
+        spawn_fragment(px,py+14,pz,ROCK,r,
             render__sin(a)*speed/1000000,lift,render__cos(a)*speed/1000000);
         i=i+1;
     }
@@ -83,7 +89,7 @@ fn chip_wall(p,vx,vz) {
     if y<0 {return 0;}
     let c=site((x+50500)/1000-50,y/1000,(z+50500)/1000-50);
     if c && load8(c+1) && load8(c)!=WATER {
-        strike_cell(c,as_min(110,momentum/16),0,vx,vz);
+        strike_point(c,x,y,z,as_min(110,momentum/16),0,vx,0,vz,0);
         burst(x,y,z,0xffd294);
     }
 }
@@ -93,14 +99,14 @@ fn drift(p) {
         load64(p+88)>=0 && !load64(p+40) {return 0;}
     let vy=as_clamp(load64(p+40)-load64(p+88),-190,210);
     let x=game_x(p);let y=game_y(p);let z=game_z(p);
-    let shard=load64(p+56);
-    if game_sweep(p,solids,0,vx)!=vx {
+    let shard=load64(p+56);let nearby=travel_region(p,vx,vz);
+    if game_sweep(p,nearby,0,vx)!=vx {
         if shard {chip_wall(p,vx,0);vx= -vx/3;}else {vx=0;}
     }
-    if game_sweep(p,solids,16,vz)!=vz {
+    if game_sweep(p,nearby,16,vz)!=vz {
         if shard {chip_wall(p,0,vz);vz= -vz/3;}else {vz=0;}
     }
-    if game_sweep(p,solids,8,vy)!=vy {
+    if game_sweep(p,nearby,8,vy)!=vy {
         if shard && vy< -66 {
             if vy< -115 && range2(p,self())<144000000 {sounds=sounds|2097152;}
             vy= -vy*2/5;

@@ -385,7 +385,10 @@ fn mode_checks() {
     while !result && tick<4800 {
         let tx=rune_x(mission)-game_x(p);let tz=rune_z(mission)-game_z(p);
         let d=render_root(dist2(tx,tz));let keys=0;let dir=angle_toward(tx,-tz);
-        if d>490 {
+        // Chips change the approach timing. Strafe between incoming
+        // swings at the gate and turn back before leaving its radius.
+        let defending=mission==3 && d<2000;
+        if d>490 && !defending {
             keys=SPRINT|1;
             if game_grounded(p) && d>5100 {keys=keys|JUMP;}
             if d>7200 && !load64(p+DASH_CD) {keys=keys|DASH;}
@@ -394,7 +397,7 @@ fn mode_checks() {
         }else {
             let q=nearest_enemy(p,max_fighters);
             if q {dir=angle_toward(game_x(q)-game_x(p),game_z(p)-game_z(q));}
-            keys=FIRE;choice=8;
+            keys=FIRE;choice=8;if defending {keys=keys|8;}
             if mission==1 && remaining_seals() {
                 let sx=11000;if load8(site(11,1,-1))!=ICE {sx=15000;}
                 dir=angle_toward(sx-game_x(p),game_z(p)+1000);
@@ -470,7 +473,7 @@ fn scene_checks() {
     check(cached_scenery==scenery_revision && effects()==casters && game_count(scene)==total,
         "cached geometry reuses the same shadow and dynamic ranges");
     carve_ground(2200,0,-2300,90);rebuild();effects();
-    check(floor_vertices==terrain_tiles*36 && floor_vertices>36,"changed terrain updates the floor mesh");
+    check(paver_count && floor_vertices>terrain_tiles*36 && terrain_tiles>1,"changed terrain updates the floor mesh");
     restart(235);effects();check(floor_vertices==36,"restored terrain invalidates the crater mesh");
     camera_update();let z=camera_z;
     check(z>4000 && camera_x>1200 && !hide_body,"third person camera");
@@ -851,6 +854,9 @@ fn extra_modes() {
     // objective-health overrides or simulation assistance on this run.
     while !result && tick<10800 {
         let keys=0;let target=lane_target(p);
+        // Fire down a clear lane at the exposed core even when a
+        // nearer creep tries to draw the player away.
+        if !living(tower(2)) && range2(p,nexus(2))<11200*11200 && see(p,nexus(2)) {target=nexus(2);}
         let d=render_root(range2(p,target));
         if d>11200 {
             keys=SPRINT|1;mouse_x= -load64(p+YAW);mouse_y= -load64(p+PITCH);

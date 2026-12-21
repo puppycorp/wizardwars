@@ -46,18 +46,18 @@ fn verify_position(p) {
     let id=load64(p+GRAB);
     if id {require(load64(grab_owner(id))==seat(p)+1,"Grab ownership mismatch");}
 }
-// Fold every tick of the protocol 19 combat simulation in order. A deterministic
+// Fold every tick of the protocol 22 combat simulation in order. A deterministic
 // change on both peers should still be caught by these nine reference runs.
 fn reference_run(id) {
-    if id==DUEL {return 1631682868;}
-    if id==SURVIVAL {return 4122324751;}
-    if id==SANDBOX {return 447400091;}
-    if id==ROYALE {return 85826385;}
-    if id==ESCAPE {return 1182582173;}
-    if id==CAMPAIGN {return 1014124630;}
-    if id==MOBA {return 3038056226;}
-    if id==RAID {return 1964586023;}
-    return 1834992659;
+    if id==DUEL {return 806867518;}
+    if id==SURVIVAL {return 3380200489;}
+    if id==SANDBOX {return 2826229817;}
+    if id==ROYALE {return 3887239842;}
+    if id==ESCAPE {return 4232623294;}
+    if id==CAMPAIGN {return 109111518;}
+    if id==MOBA {return 2785545656;}
+    if id==RAID {return 1285005181;}
+    return 4273054108;
 }
 fn play_stream(id,n,viewer) {
     let digest=2166136261;

@@ -6,7 +6,7 @@ WizardWars is a third-person arena game built in Flexscript for browsers and x86
 
 Choose a mode and set **Max players** to **1** for **Play solo**. A solo Duel pits you against a bot.
 
-In Duel, Survival, Sandbox and Battle Royale, pick **Courtyard** for open ground or [**The Vault**](PLAY.md#the-vault) for a two-storey hall with breakable walls, balconies and a collapsible bridge. Add `?arena=vault` to the home page URL to preselect it. Room invites always use the host's map. Older Vault recordings retain their original single-floor layout.
+In Duel, Survival, Sandbox and Battle Royale, pick **Courtyard** for open ground or [**The Vault**](PLAY.md#the-vault) for a two-storey hall with breakable walls, balconies, stairs and a collapsible bridge. Add `?arena=vault` to the home page URL to preselect it. Room invites always use the host's map. Recordings retain the layout and destruction rules of the version that made them.
 
 For a shared room, select **Create Server**, then **Copy Link**. Send the link to friends on your network. Opening it assigns a seat and loads the game immediately. The host can choose **Start solo** or **Start match** with the players already there. A full room starts as soon as everyone is ready. Friends can join before the match or between rematches. See the [browser controls](PLAY.md#browser-rooms).
 
@@ -150,7 +150,11 @@ The [Hollow King](game/king-model.flex) uses jointed arms that solve for the elb
 
 ### Destruction
 
-[Terrain](game/terrain.flex) uses the impact point, tick and map seed to vary each blast without consuming the random numbers used by the bots. It lowers exposed tiles in 225 mm steps and builds the collision floor from those heights. A shot into the same hole only ejects material where the terrain gets deeper.
+The Vault's [six pillars](game/pillars.flex) each share one damage reserve across the full height of the shaft. A blast counts once per pillar. The two posts under the bridge carry separate parts of the span. Each stone column carries a corner gallery and its upper wall. When the reserve runs out, the game briefly solves the remaining supports without the failing pillars to [mark the endangered floor](game/pillar-art.flex). On release it solves again, so later hits can change the outcome. Unsupported sections fall under gravity, strike wizards and shields, then break into smaller debris.
+
+[Impacts](game/breach.flex) use the Flexscript fracture library to cut across joints. The entry point, direction, charge and material determine the size and shape of a breach. A hit on the rim removes more material there. Each damaged piece stores an 8 × 8 × 8 mask. The engine builds collision boxes and a faceted mesh from that mask. A narrow hole can pass a shot while the sill still blocks a wizard. A post carries weight only where its remaining material touches the floor above.
+
+[Terrain](game/terrain.flex) keeps deep craters in 225 mm courses and cuts the exposed course into smaller fragments. The impact tick and map seed vary the edge without using the bots' random stream. [Stair treads](game/stairs.flex) can lose individual sections. Carved walls, floor inlays and carpet edges follow the surviving faces. When a heavily damaged map reaches its geometry budget, the next piece that would exceed it breaks away entirely. Existing holes keep their shapes.
 
 [Fragments](game/fragments.flex) from the ground and buildings share swept movement with loose items. A heavy piece can knock out another support. [Combat](game/combat.flex) tests each flight segment against fighters, including the radius of the chunk. A 19-tick grace period limits repeated wounds from one shower without stopping weapon hits. [Cracks, dust and tumbling shards](game/breakage.flex) show the damage.
 
@@ -176,7 +180,7 @@ WizardWars uses the [Flexscript multiplayer API](https://github.com/J45k4/flexsc
 - The authority runs at 60 Hz. Remote players submit sequenced controls only. The SDK checks the sequence and limits outstanding inputs to 16. The game adds the remaining buttons, press edges, slot and full pitch precision in one extra word. A gap briefly retains held controls, clears transient actions and releases held buttons after six ticks.
 - A mouse-guided sword or OpenXR weapon adds a [24-byte hand sample](game/hand-input.flex) to the usual 48-byte command. The host checks reach and orientation, places the weapon relative to that player's eyes and [measures the gesture](game/tracking.flex). Consecutive tracked samples stay on separate ticks during catch-up. Snapshots carry accepted poses in seat order. The [replay checks](tests/tracked-room.flex) and [loopback matches](tests/lan.py) compare cuts on the host and guests.
 - Each SDK snapshot includes poses, the tick and the recipient's acknowledgement. The two public words per wizard encode the accepted controls and stable seat. Clients replay that turn through SetaScript and compare the resulting poses and world checksum. This also covers terrain edits, AI, projectiles and ragdolls. A mismatch ends the affected connection.
-- Clients predict their own movement and aim against the confirmed arena and interpolate remote poses for display. Only confirmed turns apply hits, cast spells, spend mana or change terrain. All peers must use the same build with protocol 19. Protocol 18 recordings still play with the original instant Frost spell.
+- Clients predict their own movement and aim against the confirmed arena and interpolate remote poses for display. Only confirmed turns apply hits, cast spells, spend mana or change terrain. All peers must use the same build with protocol 22. Checksums cover individual cuts, pillar strength, collapse timing and falling sections. Protocol 21 recordings keep the earlier cut geometry and support rules. Protocol 20 uses the original two-storey Vault, protocol 19 uses the single-floor Vault and protocol 18 retains instant Frost.
 
 ## Modding
 

@@ -1,16 +1,64 @@
+global trim_work=0;
+// Clip ornaments to surviving exterior faces. Use the same rectangles
+// as collision so no brass, paint or rune bridges an opening. Zero is
+// the paving, positive pointers name a site, negatives a stair tread.
+fn vault_trim(owner,axis,a,b,c,d,col) {
+    if (!owner && !crater_cells) || (owner>0 && !fracture_shape(shapes,owner)) {
+        return face(a,b,c,d,col);
+    }
+    if !trim_work {trim_work=fracture_clipper();}
+    let i=0;let end=terrain_contacts;let side=axis+24;let bound=0;
+    let u=0;let v=16;
+    if owner<0 {
+        let id= -owner-1;let span=stair_ranges+id*16;
+        i=load64(span);end=load64(span+8);bound=stair_height(id);
+        if axis==16 {
+            bound=stair_z(id);
+            if (id/vault_steps)&1 {side=16;}else {bound=bound+vault_stair_run;}
+        }
+    }else if owner {
+        i=terrain_contacts;end=load64(solids);
+        let centre=cx(owner);if axis==16 {centre=cz(owner);}
+        if axis==8 {bound=piece_top(owner);}
+        else if load64(a+axis)*2<centre {side=axis;bound=centre-500;}
+        else {bound=centre+500;}
+    }
+    if axis==0 {u=8;}
+    if axis==16 {v=8;}
+    let touched=0;
+    while i<end {
+        let span=solids+16+i*48;
+        if owner<=0 || load64(solid_cells+i*8)==owner {
+            touched=1;
+            if load64(span+side)==bound {
+                fracture_patch(scene,trim_work,a,b,c,d,axis,load64(span+u)/2,load64(span+v)/2,
+                    load64(span+24+u)/2,load64(span+24+v)/2,col);
+            }
+        }else if touched {return 1;}
+        i=i+1;
+    }
+    return 1;
+}
+fn vault_paving(ax,az,bx,bz,cx,cz,dx,dz,col) {
+    vault_trim(0,8,point(0,ax,4,az),point(1,bx,4,bz),point(2,cx,4,cz),point(3,dx,4,dz),col);
+}
+fn vault_rune(owner,w,h,z,col) {
+    let axis=16;if yaw_sin {axis=0;}
+    vault_trim(owner,axis,point(0,-w,500,z),point(1,0,500-h,z),point(2,w,500,z),point(3,0,500+h,z),col);
+}
 // All interior details are drawn by their owning cell. Even the arch
 // fascias and the sigils disappear with the piece that carries them.
 fn vault_diamond(x,y,z,w,h,col) {
     plane(x-w,y,z,x,y-h,z,x+w,y,z,x,y+h,z,col);
 }
-fn vault_seal() {
-    vault_diamond(0,500,504,374,480,0x09896132);
-    vault_diamond(0,500,510,330,439,0x21261d28);
-    vault_diamond(0,500,516,286,391,0x09ffd678);
-    vault_diamond(0,500,522,266,371,0x211c364d);
-    vault_diamond(0,500,528,72,304,0x035af1ef);
-    vault_diamond(0,500,534,211,74,0x035af1ef);
-    vault_diamond(0,500,540,80,113,0x03fff2bd);
+fn vault_seal(c) {
+    vault_rune(c,374,480,504,0x09896132);
+    vault_rune(c,330,439,510,0x21261d28);
+    vault_rune(c,286,391,516,0x09ffd678);
+    vault_rune(c,266,371,522,0x211c364d);
+    vault_rune(c,72,304,528,0x035af1ef);
+    vault_rune(c,211,74,534,0x035af1ef);
+    vault_rune(c,80,113,540,0x03fff2bd);
 }
 // Boots use the real tread contacts. Bend the knees as the leading foot
 // steps up so the shoulders and camera follow the pitch of the stairs.
@@ -27,10 +75,44 @@ fn view_eye(p) {
     if vr_mode || tumbling(p) {return eye(p);}
     return eye(p)-vault_stair_bend(p);
 }
+fn stair_band(id,axis,x0,y0,z0,x1,y1,z1,col) {
+    vault_trim(-id-1,axis,point(0,x0,y0,z0),point(1,x0,y1,z1),
+        point(2,x1,y1,z1),point(3,x1,y0,z0),col);
+}
+fn broken_step(id,x,h,low,high,side,runner) {
+    if !cut_mesh {cut_mesh=fracture_mesher();}
+    let j=0;
+    while j<12 && j/3*1000<h {
+        let c=stair_site(id,j);
+        if load8(c) {
+            let m=fracture_shape(stair_shapes,c);let u=x-1500+j%3*1000;
+            let y=j/3*1000;let top=as_min(h,y+1000);
+            if m {fracture_mesh(scene,cut_mesh,m,u,y,low,u+1000,top,high,2,0x02556980,0x31343b50,0x31758193);}
+            else {stone(u,y,low,u+1000,top,high,0x02556980);}
+        }
+        j=j+1;
+    }
+    basis(x,h,0,0,0);
+    let front=high+16;if side<0 {front=low-16;}
+    stair_band(id,8,-845,6,low,845,6,high,runner);
+    stair_band(id,16,-845,-248,front,845,0,front,runner);
+    stair_band(id,16,-1500,-54,front-side*2,1500,0,front-side*2,0x09d6a362);
+    let sign= -1;
+    while sign<=1 {
+        let u=758*sign;
+        stair_band(id,8,u-22,10,low,u+22,10,high,0x09f5c779);
+        stair_band(id,16,u-22,-248,front+side*7,u+22,0,front+side*7,0x09deab59);
+        u=1370*sign;
+        stair_band(id,8,u-55,12,low+68,u+55,12,high-68,0x03ffc76d);
+        sign=sign+2;
+    }
+}
 fn vault_step_art(x,y,z0,z1,side) {
     let front=z1;if side<0 {front=z0;}
     let runner=0x02561f38;
     if side<0 {runner=0x02155766;}
+    let id=stair_id(y*vault_steps/vault_deck_y-1,x,side);
+    if load8(stair_damage+id) {return broken_step(id,x,y,z0,z1,side,runner);}
     stone(x-1500,0,z0,x+1500,y,z1,0x02556980);
     stone(x-1500,y-54,front-14,x+1500,y,front+14,0x09d6a362);
     stone(x-845,y,z0,x+845,y+6,z1,runner);
@@ -77,8 +159,8 @@ fn vault_pier(c,x,y,z) {
             plane(u-42,0,498,u+42,0,498,u+42,1000,498,u-42,1000,498,0x09d49d51);
             i=i+2;
         }
-        if y==1000 {vault_seal();}
-        else {
+        if y==1000 && !vault_supports {vault_seal(c);}
+        else if !vault_supports || !y {
             vault_diamond(0,500,500,177,308,0x21694129);
             vault_diamond(0,500,506,75,204,0x03ffa349);
         }
@@ -109,7 +191,7 @@ fn vault_deck(c,x,z) {
     if bridge {floor=0x0ab7713f;timber=0x0a97502a;}
     if load8(c+1)<55 {floor=0x0259463e;}
     // Both the joists visible from below and the boards walked on above
-    // belong to this 1 m tile. Blasting a hole removes the whole section.
+    // belong to this tile. The cut mesh takes over on the first hit.
     column(x,z,h-vault_deck_thickness,vault_deck_thickness-201,500,timber);
     column(x,z,h-201,46,500,0x09896134);
     column(x,z,h-155,155,500,floor);
@@ -198,6 +280,22 @@ fn vault_chips(c,x,y,z) {
         a=a+180000;face=face+1;
     }
 }
+fn vault_cut_trim(c,x,y,z) {
+    let a=game_abs(x/1000);let b=game_abs(z/1000);
+    let seal=(b==5 && (a==0 || a==11)) || (a==8 && (b==7 || b==15));
+    let upper=vault_upstairs && a==12 && b==9 && y==5000;
+    if load8(c)==BRICK && ((y==1000 && seal) || upper) {
+        let turn=0;if a==8 {turn=90000;}
+        basis(x,y,z,turn,0);vault_seal(c);
+        basis(x,y,z,turn+180000,0);vault_seal(c);
+    }
+    if load8(c)==BRIDGE && z {
+        let t=392;if z<0 {t= -392;}
+        basis(x,vault_deck_y,z,0,0);
+        vault_trim(c,8,point(0,-500,8,t-42),point(1,-500,8,t+42),
+            point(2,500,8,t+42),point(3,500,8,t-42),0x09efb65c);
+    }
+}
 fn vault_piece(c,x,y,z) {
     let a=game_abs(x/1000);let b=game_abs(z/1000);
     if load8(c)==ROCK {
@@ -246,9 +344,9 @@ fn vault_piece(c,x,y,z) {
             if b>1 {u=(b-11)*1000;if z<0 {u= -u;}}
         }
         basis(x,y,z,turn,0);
-        if y==1000 || upper_seal {vault_seal();}else {vault_arch(u);}
+        if y==1000 || upper_seal {vault_seal(c);}else {vault_arch(u);}
         basis(x,y,z,turn+180000,0);
-        if y==1000 || upper_seal {vault_seal();}else {vault_arch(-u);}
+        if y==1000 || upper_seal {vault_seal(c);}else {vault_arch(-u);}
     }
     if load8(c+1)<76 {draw_splits(c,505);vault_chips(c,x,y,z);}
 }
@@ -327,9 +425,9 @@ fn vault_floor() {
     while i<16 {
         basis(0,0,0,i*22500,0);
         let tip=3270;if i%2 {tip=2220;}
-        plane(0,4,tip,-289,4,1130,0,4,484,0,4,484,0x099d6b3b);
-        plane(0,4,tip,0,4,484,289,4,1130,289,4,1130,0x09edbf74);
-        plane(-675,4,3400,675,4,3400,690,4,3472,-690,4,3472,0x09dbac67);
+        vault_paving(0,tip,-289,1130,0,484,0,484,0x099d6b3b);
+        vault_paving(0,tip,0,484,289,1130,289,1130,0x09edbf74);
+        vault_paving(-675,3400,675,3400,690,3472,-690,3472,0x09dbac67);
         i=i+1;
     }
     i= -1;
@@ -338,8 +436,14 @@ fn vault_floor() {
         let d= -1;
         while d<=1 {
             let u=x+1290*d;
-            stone(u-22,0,-17400,u+22,4,-3610,0x09cd9852);
-            stone(u-22,0,3610,u+22,4,17400,0x09cd9852);
+            if crater_cells {
+                basis(0,0,0,0,0);
+                vault_paving(u-22,-17400,u-22,-3610,u+22,-3610,u+22,-17400,0x09cd9852);
+                vault_paving(u-22,3610,u-22,17400,u+22,17400,u+22,3610,0x09cd9852);
+            }else {
+                stone(u-22,0,-17400,u+22,4,-3610,0x09cd9852);
+                stone(u-22,0,3610,u+22,4,17400,0x09cd9852);
+            }
             d=d+2;
         }
         i=i+2;

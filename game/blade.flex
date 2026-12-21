@@ -419,7 +419,7 @@ fn blade_sample(p,b,walls,targets,amount,n,steps) {
         if cell_hit {
             let mat=load8(cell_hit);let hot=ability(p)==METHUSELAH;
             let dmg=amount*2;if mat==WOOD || mat==ICE {dmg=amount*3;}
-            let broke=strike_cell(cell_hit,dmg,hot,cut_vx,cut_vz);
+            let broke=strike_point(cell_hit,hx,hy,hz,dmg,hot,cut_vx,cut_vy,cut_vz,1);
             spawn_gash(hx,hy,hz,b+B_AXIS,mat,hot,actor_form(seat(p))==6);
             let h=fracture_hash(tick*173+index_of(cell_hit)*79+seed);
             let nchips=1;if mat==WOOD || mat==ICE {nchips=2;}

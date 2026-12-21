@@ -95,6 +95,9 @@ fn reset_round() {
 }
 fn restart(value) {
     require(humans>=1 && humans<=player_limit(rules) && local_id>=0 && local_id<humans,"Invalid player seats");
+    let current=!replay_playing || game_replay_protocol(replay_player)==protocol;
+    detail_enabled=current || game_replay_protocol(replay_player)==protocol_first_cuts;
+    vault_supports=arena_id==VAULT && current;
     // The first Vault recording used the same arena ID on a single level.
     vault_upstairs=arena_id==VAULT && (!replay_playing || game_replay_protocol(replay_player)!=protocol_flat_vault);
     vault_height=6000;vault_depth=vault_bound;route_cells=10201;

@@ -162,7 +162,7 @@ fn run_game() {
     replay_seek(1);require(!load64(bolt(0)) && load8(site(0,0,-7))==ICE,"Legacy instant Frost");
 
     // 8. The arena travels in the recording. Seeking regenerates the
-    // original screen, then removes the same cells on the same ticks.
+    // original screen, then cuts the same profile on the same ticks.
     replay_playing=0;replay_rec=0;arena_id=VAULT;restart(235);
     require(replay_start_recording(),"Start Vault recording");
     while tick<250 {
@@ -179,13 +179,27 @@ fn run_game() {
     arena_id=COURTYARD;
     require(replay_load_buffer(data,size) && arena_id==VAULT,"Replay selects The Vault");
     replay_seek(250);require(!replay_desync && checksum()==end,"Replay through the breach");
-    replay_seek(30);require(!load8(site(0,1,5)) && load8(site(0,0,5)),"Seek to firing port");
-    replay_seek(0);require(load8(site(0,1,5))==BRICK,"Seek to intact screen");
+    replay_seek(30);
+    let opening=fracture_shape(shapes,site(0,1,5));
+    require(opening && load8(site(0,0,5)) && scenery_hit(0,1500,6500,0,0,-3000)>1000000,"Seek to firing port");
+    let profile=mix_record(0,opening,64);
+    replay_seek(0);require(load8(site(0,1,5))==BRICK && !fracture_shape(shapes,site(0,1,5)),"Seek to intact screen");
+    replay_seek(30);opening=fracture_shape(shapes,site(0,1,5));
+    require(opening && mix_record(0,opening,64)==profile,"Seek reproduces every chip");
     replay_seek(250);require(!replay_desync && checksum()==end,"Second breach is identical");
     let header=game_replay_header(replay_player);
     store64(header,match_code(DUNGEON,VAULT));
     require(!replay_load_buffer(data,size),"Accepted invalid Vault mode");
-    store64(header,match_code(DUEL,VAULT));store64(data+8,protocol_flat_vault);
+    store64(header,match_code(DUEL,VAULT));store64(data+8,protocol_first_cuts);
+    require(replay_load_buffer(data,size) && detail_enabled && !vault_supports,
+        "Earlier cut profiles use original single-hit supports");
+    replay_seek(30);
+    require(fracture_shape(shapes,site(0,1,5)),"First fracture protocol keeps sub-cell damage");
+    store64(data+8,protocol_two_storey);
+    require(replay_load_buffer(data,size) && vault_upstairs && !detail_enabled,"Load original bridge rules");
+    replay_seek(30);
+    require(!load8(site(0,1,5)) && load8(site(0,0,5)),"Older spells remove one whole brick");
+    store64(data+8,protocol_flat_vault);
     require(replay_load_buffer(data,size) && !vault_upstairs && game_z(self())==9000 &&
         !load8(site(0,3,0)) && vault_height==6000,"Old recordings keep the single-storey Vault");
     store64(data+8,protocol_instant_frost);
@@ -195,11 +209,11 @@ fn run_game() {
     // the other goes underneath and shoots the supporting post.
     replay_playing=0;replay_rec=0;restart(235);
     require(replay_start_recording(),"Start bridge recording");
-    while tick<360 {
+    while tick<480 {
         let a=0;let b=0;
         if tick<57 {a=8;}else if tick<200 {a=1;}else if tick<267 {a=4;}
         if tick<38 {b=8;}else if tick<140 {b=1;}else if tick<150 {b=4;}
-        if tick==276 {b=FIRE;}
+        if tick>=276 && tick<=378 && (tick-276)%34==0 {b=FIRE;}
         write_command(command(0),a,0,0,0,1);write_command(command(1),b,b&FIRE,0,0,1);
         step_pair();
     }
@@ -212,10 +226,20 @@ fn run_game() {
     replay_handle_event(e);require(!vault_upper_view(),"Reveal both levels with L");
     replay_handle_event(e);require(vault_upper_view(),"Return to the bridge");
     replay_seek(300);
-    require(!load8(site(-1,3,0)) && game_y(self())<4000 && game_y(self())>0 && vault_upper_view(),"Pause in midair");
+    require(fracture_reserve_left(pillar(1))==75 && !loose_count && game_y(self())==4000,"Seek to first damage");
+    replay_seek(400);
+    require(floor_danger(self()) && loose_count==12 && !slab_count &&
+        fracture_deadline(pillar(1))>tick,"Seek to the warning before release");
+    let warning=checksum();
+    replay_seek(430);
+    require(!load8(site(-1,3,0)) && game_y(self())<4000 && game_y(self())>0 && vault_upper_view() &&
+        slab_count==12,"Pause in midair alongside the falling bridge");
+    let falling=checksum();
+    replay_seek(400);require(warning==checksum() && !slab_count,"Rewind puts the load back on the post");
+    replay_seek(430);require(falling==checksum() && slab_count==12,"Resume recreates every falling panel");
     replay_enter_overhead();require(!vault_upper_view(),"Automatic camera follows the fall");
-    replay_seek(0);replay_seek(360);
-    require(!replay_desync && checksum()==end && !game_y(self()),"Recreate collapse from the beginning");
+    replay_seek(0);replay_seek(480);
+    require(!replay_desync && checksum()==end && !game_y(self()) && !slab_count,"Recreate collapse from the beginning");
 
     // 10. Reject malformed and wrong-protocol buffers.
     let bad=alloc(256);bytes_fill(bad,0,256);

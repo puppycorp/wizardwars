@@ -690,7 +690,11 @@ fn status() {
             label(x-98,sh-121,key,13,0,0,cyan);center(x+24,sh-121,name_of(load64(d)),15,0,1,ivory);
         }
     }
-    if load64(p+TOAST) {toast(sh-165,load64(p+MESSAGE),gold);}
+    if floor_danger(p) {
+        let warning="Ceiling collapsing!";
+        if game_y(p)>=vault_deck_y-500 {warning="Floor collapsing!";}
+        toast(sh-165,warning,0xffffae53);
+    }else if load64(p+TOAST) {toast(sh-165,load64(p+MESSAGE),gold);}
     if fp_toast && !vr_mode {
         if first_person {toast(sh-205,"First-person view   (C)",cyan);}
         else {toast(sh-205,"Third-person view   (C)",ivory);}

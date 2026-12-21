@@ -327,6 +327,8 @@ fn run_game() {
     advance_action(0,0,81);capture_frame("target/sweep.png");
     restart(235);spawn_in=5000;
     carve_ground(0,0,-3530,90);rebuild();
+    // Measure the ring on the slope, with no knockback moving the camera.
+    bytes_fill(rubble,0,128*chunk_size);rubble_next=0;
     let m=add_mob(0,0,-1620,TROLL);
     set_angles(self(),0,-12400);
     while actor_windup(seat(m))<36 && tick<90 {step_world();}

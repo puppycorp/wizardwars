@@ -12,9 +12,16 @@ Choose **The Vault** in the browser or press **M** in the desktop menu. Duel, Su
 
 In Duel, move left or right from your starting point and walk up either carpeted staircase. Four stairs lead to galleries four metres above the hall. The wooden bridge is the quickest way across the central opening. Take the balconies around the outside to stay in cover. The minimap shows stairs in cyan and the bridge in gold. Triangles point up or down toward players on the other floor.
 
-Listen for footsteps overhead, or crouch to cross quietly. From below, aim **Fire** at the underside of a walkway to drop a wizard through the floor. The two wooden posts beneath the bridge have glowing blue diamonds. Break one to tear away part of the span. Break both to drop the middle five metres. The stone stairs, ground floor, outer walls and ceiling stay intact.
+Listen for footsteps overhead, or crouch to cross quietly. From below, aim **Fire** at the underside of a walkway to punch a hole. To bring down a whole section, aim at a pillar with a row of glowing diamonds. Each direct tap puts out one light. A one-second charge puts out two.
 
-Tap **Fire** at a glowing diamond on a pale wall to make a firing port. Both sides can shoot through it. Press **C** for a first-person view, or charge Fire for a second and release to open a doorway. Each new duel round restores the walls, floors and bridge.
+- **Timber posts** take four taps each. Break one to drop the nearest part of the bridge. Break the second to drop the rest of the nine-metre span.
+- **Stone pillars** take six taps each. Find one in each corner of the hall. A single pillar carries up to 30 m² of gallery and the wall on top.
+
+When the last light goes out, the support creaks and glowing cracks trace the floor that will give way. You have just under half a second on timber and just over half a second on stone. Dash onto solid ground or get out from underneath. Falling sections can hurt you.
+
+Tap **Fire** at a pale wall to punch a firing port. Aim at the edge to widen it on that side. A narrow opening can let a small shot through while still blocking a bigger one. Press **C** for a first-person view, or charge Fire for a second and release to open a doorway.
+
+You can chip away one side of a staircase and still climb the other. Aim down to break the paving and the gold floor inlay. The foundation limits craters to 45 cm in the Vault. The outer walls and ceiling keep the fight inside. Each new duel round restores the arena.
 
 ## Your first duel
 
