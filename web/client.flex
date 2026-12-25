@@ -54,10 +54,11 @@ fn write_alpha(enabled) {return syscall(1012,enabled,0,0,0,0,0);}
 fn finish_init() {return syscall(1013,0,0,0,0,0,0);}
 fn finish_size() {return syscall(1014,width,height,0,0,0,0);}
 fn finish_world_to(target) {return syscall(1015,target,0,0,0,0,0);}
+fn fire_depth() {return syscall(1016,0,0,0,0,0,0);}
 fn init_materials() {
     renderer=alloc(32);store64(renderer,device);store64(renderer+8,1);
     store64(renderer+16,game_batch_mesh(device));store64(renderer+24,1);
-    models=2;sky=3;ribbons=4;
+    models=2;sky=3;ribbons=4;flames=8;
 }
 fn make_hud_material() {return 5;}
 fn party_hint() {return "Release Tab to return     /     Esc to release the mouse";}

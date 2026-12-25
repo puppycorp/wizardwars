@@ -212,6 +212,7 @@ fn run_game() {
     let hunt=same(name,"hunt");let ward=same(name,"ward");let dungeon=same(name,"dungeon");
     let cut=same(name,"cut");let nick=same(name,"nick");let frost=same(name,"frost");
     let gallery=same(name,"gallery");let collapse=same(name,"collapse");
+    let inferno=same(name,"inferno");
     let vault=same(name,"vault") || gallery || collapse;
     start_slot=8;mode=PLAY;capture="target/blade-gl.png";
     if hunt {rules=RAID;capture="target/hunt-gl.png";}
@@ -222,6 +223,7 @@ fn run_game() {
     if gallery {capture="target/gallery-gl.png";}
     if collapse {humans=2;start_slot=1;capture="target/collapse-gl.png";}
     if skinned {rules=SURVIVAL;start_slot=1;capture="target/orc-gl.png";}
+    if inferno {rules=SANDBOX;start_slot=1;capture="target/inferno-gl.png";}
     if slash {rules=SURVIVAL;capture="target/slash-gl.png";}
     if fall {rules=SURVIVAL;start_slot=6;capture="target/tumble-gl.png";}
     if cut {rules=SURVIVAL;capture="target/cut-gl.png";}
@@ -238,6 +240,14 @@ fn run_game() {
             step_world();
         }
         require(slab_count==41 && game_y(actor(1))<4000 && game_y(actor(1))>0,"Missing falling gallery");
+    }else if inferno {
+        set_angles(self(),0,-10500);game_input_sample(input,FIRE);
+        while tick<90 {step_world();}
+        game_input_sample(input,0);
+        while tick<112 {step_world();}
+        require(crater_cells && explosion_next,"Missing Firebolt impact");
+        // A foreground mesh cuts into the near side of the volume.
+        add_mob(game_x(self())-2650,0,game_z(self())-3860,TROLL);
     }else if gallery {
         game_place(self(),6000,vault_deck_y,5650);bounds(self());
         set_angles(self(),-28000,-8000);
@@ -327,7 +337,8 @@ fn run_game() {
         screenshot();
     }
     let casters=effects();
-    require((trail_start<game_count(scene))==(slash || hunt || frost || collapse),"Unexpected translucent geometry");
+    require((trail_start<fire_start)==(slash || hunt || frost || collapse || inferno),"Unexpected translucent geometry");
+    require((fire_start<game_count(scene))==(skinned || hunt || collapse || inferno),"Unexpected fire volumes");
     let rigids=!dungeon && !vault;
     let i=0;
     while i<max_fighters {
@@ -336,10 +347,11 @@ fn run_game() {
         i=i+1;
     }
     word_out=alloc(8);
-    let header=alloc(48);
+    let header=alloc(56);
     store64(header,game_count(scene));store64(header+8,casters);store64(header+16,hud_count);
     store64(header+24,floor_vertices);store64(header+32,trail_start);store64(header+40,rigids);
-    emit_data(header,48);emit_data(view,64);emit_data(light,64);
+    store64(header+48,fire_start);
+    emit_data(header,56);emit_data(view,64);emit_data(light,64);
     emit_data(frame,frame_bytes);emit_data(hud_size,16);
     emit_data(game_vertices(scene),game_count(scene)*16);
     emit_data(hud_buffer,hud_count*36);

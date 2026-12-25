@@ -500,6 +500,17 @@ fn scene_checks() {
     }
     crater_cells=10201;rebuild();effects();
     check(piece_count==2048 && terrain_tiles==10201 && game_scene_ok(scene),"fragmented arena at capacity");
+    // At peak burn each timber contributes sparks and one 36-vertex box.
+    // Leave the active spells and the fragmented floor in the same batch.
+    i=0;let burning=0;
+    while i<piece_count {
+        let c=piece(i);
+        if load8(c)==WOOD {ignite(c);store8(c+4,65);burning=burning+1;}
+        i=i+1;
+    }
+    effects();
+    check(burning>0 && game_scene_ok(scene) && game_count(scene)-fire_start>=burning*36,
+        "burning arena at capacity");
     versus(0);camera_update();
     check(project(cursor_x,cursor_y,cursor_z,1280,720) && game_abs(projected_x-640)<12 &&
         game_abs(projected_y-360)<9,"cursor follows actual aim");

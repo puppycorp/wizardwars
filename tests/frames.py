@@ -82,6 +82,15 @@ assert count_flame(full[245:395, 520:665]) > 1.5 * count_flame(charge[245:395, 5
 assert count_flame(frame("blast")[300:490, 340:790]) > 9000
 r, g, b = frame("crater")[300:490, 340:790].transpose(2, 0, 1)
 assert ((r < 73) & (g < 50) & (b < 70)).sum() > 9000
+# A vertical cutout disappears from above. A volume should fill the
+# footprint, while the near stone hides the base but leaves the tips alone.
+timber, cover, above = (frame(f"fire-{view}") for view in ("timber", "cover", "above"))
+base = np.s_[403:482, 560:720]
+tips = np.s_[225:347, 560:720]
+assert count_flame(timber[base]) > 1200 and count_flame(cover[base]) < 50, "Fire through cover"
+assert count_flame(timber[tips]) > 300 and np.abs(timber[tips] - cover[tips]).mean() < 2, "Clipped flame tips"
+r, g, b = above[200:500, 476:817].transpose(2, 0, 1)
+assert ((r > 195) & (r > g + 37) & (r > b + 122)).sum() > 8500, "Flat overhead fire"
 # Front and full guards both light up. Only the dome reaches behind the wizard.
 def shield_pixels(name):
     r, g, b = frame(name)[370:617, 340:690].transpose(2, 0, 1)

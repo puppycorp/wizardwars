@@ -81,7 +81,7 @@ tar -xzf target/WizardWars-linux-x86_64.tar.gz
 ./WizardWars/play
 ```
 
-The archive includes the native executable with embedded shaders, baked models, the mountain skyline, stone and wood textures, a font atlas, a launcher and the player guide.
+The archive includes the native executable with embedded shaders, baked models, the mountain skyline, stone and wood textures, the fire flow texture, a font atlas, a launcher and the player guide.
 
 ## Options and checks
 
@@ -166,7 +166,9 @@ The [renderer](game/render.flex) uses the same sunlight direction for the sky, m
 
 The world renders into a multisampled half-float buffer with reciprocal depth in alpha. Translucent sword trails blend over the depth-tested scene. [The finishing passes](game/finish.flex) add contact shading, collect bright pixels at quarter resolution and blend their glow into the scene. The HUD is drawn last to keep text, aim and attack timing sharp.
 
-The optional WebGPU test uses Node.js, Dawn and a Vulkan adapter. It renders a resting katana, a moving blade with its trail, a charging wizard facing an animated orc, an airborne orc struck by the wand, the Hollow King's shockwave, a frontal shield during a parry, a Dungeon chamber, a repeat-cut orc with detached arm sections and a scored bracer. It compares each readback to OpenGL and saves both versions under `target/` with the prefixes `blade-`, `slash-`, `orc-`, `tumble-`, `hunt-`, `ward-`, `dungeon-`, `cut-` and `nick-`. The test adapts clip depth, shadow orientation and the packed vertex format to WebGPU. It exercises the shaders independently of the desktop window.
+[Fire](game/fire.flex) uses world-space volumes for burning wood, charged spells, jets, blasts and the sword's ring of fire. [The shader](game/shaders/fire-fragment.seta) traces each view ray through the hot gas and smoke, stopping at opaque surfaces in perspective views. [The bake](tools/turbulence.py) packs a seamless 64³ flow field and fuel into a single texture. The clock and emitter positions come from the match, so replay seeks need no particle history.
+
+The optional [WebGPU test](tests/webgpu.sh) uses Node.js, Dawn and a Vulkan adapter. It compares 14 scenes against OpenGL and saves both versions under `target/` with the suffixes `-gl.png` and `-wgpu.png`. Combat cases cover a resting katana, a moving blade and trail, a charging wizard, an airborne orc, the Hollow King's shockwave, a shield parry, a frost shell, repeated arm cuts, a scored bracer and an explosion behind an orc (`inferno`). Arena cases cover a Dungeon chamber, the Vault, its upper gallery and a collapse. The test adapts clip depth, shadow orientation and the packed vertex format to WebGPU. It exercises the shaders independently of the desktop window.
 
 ```sh
 npm install --prefix target/verify-webgpu --no-save webgpu@0.6.2

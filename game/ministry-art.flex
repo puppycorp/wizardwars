@@ -71,6 +71,7 @@ fn ministry_piece(c,x,y,z) {
         if z_id==1 {wood_col=0x0a592b1e;}
         else if z_id==5 {wood_col=0x0a4d2f1c;trim=0x09c4914a;}
         else if z_id==6 {wood_col=0x0a5e442c;trim=0x093c8a72;}
+        if load8(c+4) {wood_col=0x11493122;}
         column(x,z,y,1000,492,wood_col);
         if z_id==5 {
             column(x,z,y+910,90,504,trim);

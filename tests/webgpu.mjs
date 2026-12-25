@@ -54,7 +54,9 @@ function take(size) {
 }
 const word = () => Number(take(8).readBigUInt64LE());
 const vertices = word(), casters = word(), hudCount = word(), floorVertices = word(), trailStart = word(), rigidCount = word();
-assert(casters <= trailStart && trailStart <= vertices);
+const fireStart = word();
+assert(casters <= trailStart && trailStart <= fireStart && fireStart <= vertices);
+const opaque = fireStart < vertices ? postTarget(width, height) : resolved;
 const view = take(64), light = take(64);
 const frame = uniform(take(544)), bounds = uniform(take(16));
 
@@ -170,7 +172,7 @@ async function draw(name, layout, mesh, count, bindings) {
     const bloom = name === "bloom", post = bloom || name === "finish";
     const vertex = post ? "fullscreen" : name === "model-depth" ? "model" : name;
     const blend = {srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha"};
-    const trail = name === "ribbon";
+    const trail = name === "ribbon" || name === "fire";
     const target = {format: overlay || name === "finish" ? color.format : worldFormat,
         blend: overlay || trail ? {color: blend, alpha: blend} : undefined,
         writeMask: trail ? GPUColorWrite.RED | GPUColorWrite.GREEN | GPUColorWrite.BLUE : GPUColorWrite.ALL};
@@ -181,10 +183,11 @@ async function draw(name, layout, mesh, count, bindings) {
         depthStencil: overlay || post ? undefined : {format: "depth32float", depthWriteEnabled: !trail, depthCompare: "less"},
     });
     const loadOp = name === "depth" || name === "stone" || post ? "clear" : "load";
+    const beforeFire = name === "ribbon" || (name === "model" && fireStart === trailStart);
     const pass = encoder.beginRenderPass({
         colorAttachments: onlyDepth ? [] : [{
             view: bloom ? highlights : overlay || post ? display : multisampled,
-            resolveTarget: overlay ? color.createView() : trail || (name === "model" && vertices === trailStart) ? resolved : undefined,
+            resolveTarget: overlay ? color.createView() : beforeFire ? opaque : name === "fire" ? resolved : undefined,
             loadOp, storeOp: "store",
         }],
         depthStencilAttachment: overlay || post ? undefined : {
@@ -208,7 +211,7 @@ async function draw(name, layout, mesh, count, bindings) {
     } else {
         bind(bindings);
         if (mesh) pass.setVertexBuffer(0, mesh);
-        pass.draw(count, 1, name === "depth" ? floorVertices : trail ? trailStart : 0);
+        pass.draw(count, 1, name === "depth" ? floorVertices : name === "fire" ? fireStart : trail ? trailStart : 0);
         if (name === "depth" || name === "stone") {
             for (const outfit of rigid) {
                 bind({...bindings, 10: outfit.placement});
@@ -229,8 +232,13 @@ await draw("stone", sceneLayout, world, trailStart, {
 });
 await draw("sky", null, null, 3, {0: camera, 1: lighting[1], 4: frame, 6: horizon, 7: repeat, 8: slate, 9: repeat});
 await draw("model", modelLayout, null, 0, {0: camera, ...lighting, 5: frame});
-if (vertices > trailStart) await draw("ribbon", sceneLayout, world, vertices - trailStart, {0: camera});
+if (fireStart > trailStart) await draw("ribbon", sceneLayout, world, fireStart - trailStart, {0: camera});
 const linear = device.createSampler({minFilter: "linear", magFilter: "linear"});
+if (vertices > fireStart) {
+    await draw("fire", sceneLayout, world, vertices - fireStart, {
+        0: camera, 1: frame, 2: opaque, 3: linear, 4: sizes, 6: image("target/flow.rgba", 528, 528, 4, 1), 7: linear,
+    });
+}
 await draw("bloom", null, null, 3, {0: resolved, 1: linear, 4: sizes});
 await draw("finish", null, null, 3, {0: resolved, 1: linear, 2: highlights, 3: linear, 4: sizes});
 const filter = device.createSampler({minFilter: "linear", magFilter: "linear", mipmapFilter: "linear"});

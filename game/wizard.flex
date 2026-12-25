@@ -272,7 +272,9 @@ fn handheld(p,k,x,y,z,cast_amt) {
     if k==GRAVITY || k==VEIL {glow=0x03f183ff;}
     staff(x,y,z,cast_amt,glow);
     let power=actor_fire_ticks(seat(p));
-    if k==CAST_FLAME && power {charge_orb(x+132,y+1050+power*2-cast_amt/5,z-112-cast_amt/2,power);}
+    if k==CAST_FLAME && power {
+        charge_orb(x+132,y+1050+power*2-cast_amt/5,z-112-cast_amt/2,power,p==observed && hide_body && first_person);
+    }
 }
 fn coat(waist) {
     hat_ring(0,0,waist-12,0,182,143,4,12);
@@ -504,7 +506,7 @@ fn arms(p,walk,cast_amt) {
         if grasping {grasp(s,hand_x,hand_y,hand_z,drawn_blade(p));}
         else {glove(s,hand_x,hand_y,hand_z);}
         if s>0 {handheld(p,k,hand_x,hand_y,hand_z,cast_amt);}
-        else if cast_amt && k==CAST_FLAME {jewel(hand_x,hand_y+70,hand_z-158,92,172,0x03ff8132);}
+        else if cast_amt && k==CAST_FLAME {fire_in_hand(hand_x,hand_y+70,hand_z-158,114);}
         s=s+2;
     }
 }
@@ -971,7 +973,7 @@ fn wizard_viewmodel(p) {
         if actor_fire_ticks(seat(p)) {
             let t=actor_fire_ticks(seat(p));
             lx= -250;ly= -205+t*2;lz= -510-t;
-            jewel(lx,ly+65,lz-85,82,148,0x03ff8132);
+            fire_in_hand(lx,ly+65,lz-85,73);
         }else if guarding(p) || parrying(p) {
             lx= -245;ly= -155;lz= -520;
         }else if k==CROSSBOW {

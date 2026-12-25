@@ -187,30 +187,6 @@ shader fragment {
         heat += vec3f(2.1, 1.25, 0.16) * smoothstep(0.78, 0.96, wave)
         return mix(base, heat, smoothstep(-0.07, 0.05, edge)) + vec3f(2.8, 0.72, 0.028) * exp(-5.6 * abs(edge))
     }
-    fn flame(st: vec2f, phase: f32, time: f32, airborne: bool) -> vec3f {
-        let q = st * vec2f(3.3, 2.35) + vec2f(phase * 0.83, -time * 2.8)
-        let warp = vec2f(
-            fbm(q + vec2f(0.0, -time * 1.4)),
-            fbm(q + vec2f(4.7, 1.9 - time * 1.85))
-        )
-        let heat = fbm(q * 1.18 + (warp - 0.5) * 1.35) + 0.26 * noise(q * 3.9 + warp * 2.4 - vec2f(0.0, time * 4.2))
-        let sway = sin(phase + st.y * 5.8 - time * 7.2) * 0.24 * st.y + (warp.x - 0.5) * 0.32 * st.y
-        let sides = abs(2.0 * st.x - 1.0 + sway)
-        let fire = 1.06 - sides * 0.92 - st.y * 1.04 + 0.82 * (heat - 0.56)
-        if airborne {
-            let bottom = 1.0 - smoothstep(0.0, 0.27, st.y)
-            fire -= bottom * (1.52 + 0.55 * sides) + smoothstep(0.70, 0.99, st.y)
-        }
-        if fire < 0.12 or sides > 0.97 or st.y > 0.985 { discard }
-        let flicker = 0.93 + 0.07 * sin(time * 19.0 + phase * 3.1)
-        let cool = 1.0 - 0.55 * st.y
-        let color = mix(vec3f(0.42, 0.015, 0.002), vec3f(2.1, 0.16, 0.006), smoothstep(0.12, 0.34, fire))
-        color = mix(color, vec3f(3.0, 0.72, 0.025), smoothstep(0.28, 0.58, fire))
-        color = mix(color, vec3f(3.9, 1.35, 0.08), smoothstep(0.50, 0.84, fire))
-        let heart = smoothstep(0.66, 1.08, fire * (0.72 + 0.48 * cool))
-        return mix(color, vec3f(5.2, 2.5, 0.28), heart) * flicker
-    }
-
     // Environment-aware reflection probe (strictly sample_level so branch calls are valid in WGSL).
     fn envProbe(ray: vec3f, key: vec3f, rough: f32, vault: bool, ministry: bool, dungeon: bool, biome: f32) -> vec3f {
         let sharp = 1.0 - 0.72 * rough
@@ -298,7 +274,8 @@ shader fragment {
         let key = -normalize(transpose(light)[2].xyz)
         let ground = kind != 2 and kind != 32
         let brace = kind == 35 or kind == 36
-        let timber = kind == 10 or kind == 31 or brace
+        let charred = kind == 17 or kind == 27
+        let timber = kind == 10 or kind == 31 or brace or charred
         let masonry = kind == 1 or kind == 2 or kind == 4 or kind == 7 or kind == 24 or kind == 32
         let warning = kind == 20 or kind == 21
         let up = abs(n.y) > 0.58
@@ -314,7 +291,7 @@ shader fragment {
         let broad = sample(slate, uv.yx * 0.067 + 0.25)
         let stain = broad.a + 0.39 * (grain.a - 0.5)
         let v = grain.a + 0.71 * grain.b
-        let plankUV = select(uv, uv.yx, kind == 31)
+        let plankUV = select(uv, uv.yx, kind == 31 or kind == 27)
         if brace {
             let slant = select(-1.0, 1.0, kind == 35) * select(-1.0, 1.0, select(-n.x, n.z, alongX) > 0.0)
             plankUV = vec2f(uv.x - slant * uv.y, slant * uv.x + uv.y) * 0.7071
@@ -346,7 +323,7 @@ shader fragment {
         let normal = n
         if masonry or warning or timber {
             let slope = (grain.rg - 0.5) * 0.96 + (broad.gr - 0.5) * 0.26
-            if timber { slope = (select(oak.rg, oak.gr, kind == 31) - 0.5) * 0.92 }
+            if timber { slope = (select(oak.rg, oak.gr, kind == 31 or kind == 27) - 0.5) * 0.92 }
             normal = normalize(coarse - slope.x * tangent - slope.y * bitangent)
         }
         let sky = 0.5 + 0.5 * normal.y
@@ -594,6 +571,14 @@ shader fragment {
             let spec = ggxSpec(normal, look, key, pbrRough, pbrF0) * daylight * ndl * shadowing
             let env = envProbe(reflect(-look, normal), key, pbrRough, vault, ministry, dungeon, biome)
             c = pbrAlbedo * ambient + diff + spec + env * fresnelRough(ndv, pbrF0, pbrRough) * 0.18
+            if charred {
+                // Lift the grain and joints into isolated glowing fissures.
+                let char = smoothstep(0.35, 0.74, oak.a + (grain.a - 0.5) * 0.48)
+                let seam = abs(oak.b - 0.39 + 0.13 * (grain.a - 0.5))
+                let fissure = max(1.0 - joint, 1.0 - smoothstep(0.005, 0.045, seam))
+                let pulse = 0.74 + 0.26 * sin(7.5 * time + oak.a * 4.0 + uv.y * 8.0)
+                c = c * (0.25 + 0.42 * char) + vec3f(1.85, 0.145, 0.005) * fissure * char * pulse
+            }
         } else if kind == 3 {
             let pulse = 1.0 + 0.08 * sin(time * 4.0 + world.x)
             c = toLinear(albedo) * 2.85 * pulse
@@ -824,9 +809,6 @@ shader fragment {
             c = mix(vec3f(0.018, 0.36, 1.25), vec3f(0.32, 1.28, 1.95), sweep)
             c *= 0.45 + 0.72 * opacity
             c = mix(c, vec3f(2.95, 1.25, 0.14), gold) * (1.0 + 1.45 * trim)
-            useLights = false
-        } else if kind == 17 or kind == 27 {
-            c = flame(albedo.gb, albedo.r * 31.0, time, kind == 27)
             useLights = false
         }
 

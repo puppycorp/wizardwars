@@ -7,6 +7,16 @@ fn advance_action(held,slot,steps) {
     while steps>0 {step_world();steps=steps-1;}
 }
 fn capture_frame(path) {capture=path;screenshot();}
+fn timber_view(path,overhead) {
+    let before=checksum();
+    camera_update();hide_body=1;
+    if overhead {perspective(0,5500,700,0,900,0,1520000);}
+    else {perspective(0,1340,4700,0,1100,0,1590000);}
+    draw_view();
+    require(fire_start<game_count(scene) && game_scene_ok(scene),"Missing fire volume");
+    require(render_finish(device,0) && render_capture_png(device,path,width,height,0),"Burning timber");
+    require(checksum()==before,"Fire rendering changed combat state");
+}
 fn shield_frames() {
     rules=DUEL;humans=2;party_builds=4;local_id=1;restart(235);
     let hit=0;
@@ -307,6 +317,15 @@ fn run_game() {
     advance_action(FIRE,1,75);capture_frame("target/full.png");
     advance_action(0,0,22);capture_frame("target/blast.png");
     advance_action(0,0,45);capture_frame("target/crater.png");
+
+    // Keep the fire at the same tick and add cover between it and the
+    // camera. Only the rays that hit the foreground stone should stop.
+    restart(235);
+    let wood=put_cell(0,0,0,WOOD);rebuild();ignite(wood);advance_action(0,0,28);
+    timber_view("target/fire-timber.png",0);
+    timber_view("target/fire-above.png",1);
+    put_cell(0,0,2,ROCK);rebuild();
+    timber_view("target/fire-cover.png",0);
 
     restart(235);set_angles(self(),0,-6000);
     advance_action(FIRE,2,29);capture_frame("target/guard.png");

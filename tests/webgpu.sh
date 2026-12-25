@@ -22,6 +22,7 @@ target/webgpu-fixture gallery >target/gallery.bin
 target/webgpu-fixture collapse >target/collapse.bin
 target/webgpu-fixture cut >target/cut.bin
 target/webgpu-fixture nick >target/nick.bin
+target/webgpu-fixture inferno >target/inferno.bin
 cp tests/webgpu.mjs "$dir/"
 node "$dir/webgpu.mjs" blade
 node "$dir/webgpu.mjs" orc
@@ -36,11 +37,12 @@ node "$dir/webgpu.mjs" gallery
 node "$dir/webgpu.mjs" collapse
 node "$dir/webgpu.mjs" cut
 node "$dir/webgpu.mjs" nick
+node "$dir/webgpu.mjs" inferno
 python3 - <<'PY'
 from PIL import Image
 import numpy as np
 
-for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward", "frost", "dungeon", "vault", "gallery", "collapse", "cut", "nick"):
+for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward", "frost", "dungeon", "vault", "gallery", "collapse", "cut", "nick", "inferno"):
     gl = np.asarray(Image.open(f"target/{sample}-gl.png").convert("RGB"), dtype=np.int16)
     wgpu = np.fromfile(f"target/{sample}-wgpu.rgba", dtype=np.uint8).reshape((720, 1280, 4))
     Image.fromarray(wgpu).convert("RGB").save(f"target/{sample}-wgpu.png")
@@ -82,6 +84,10 @@ for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward", "frost", "dung
         assert ((b - r > 70) & (g > 155)).sum() > 1400, "Upper gallery lighting missing"
     elif sample == "collapse":
         assert error[180:600, 360:985].mean() < 4, "Falling masonry, boards or dust mismatch"
+    elif sample == "inferno":
+        assert error[130:610, 190:1110].mean() < 4, "Fire or depth clipping mismatch"
+        r, g, b = wgpu[300:490, 340:790, :3].astype(np.int16).transpose(2, 0, 1)
+        assert ((r > 235) & (g > 151) & (b < 155)).sum() > 9000, "Missing hot core"
     elif sample == "dungeon":
         assert error[40:160, 340:940].mean() < 3, "Dungeon ceiling mismatch"
         assert error[160:610, 200:1080].mean() < 4, "Dungeon masonry mismatch"

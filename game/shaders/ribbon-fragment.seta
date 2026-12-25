@@ -62,39 +62,6 @@ shader fragment {
             let cover = 1.0 - smoothstep(0.04, 0.96, length(p) + 0.098 * curl + 0.046 * grit)
             light = mix(vec3f(0.025, 0.015, 0.012), vec3f(0.46, 0.25, 0.13), stroke.x)
             alpha = (stroke.z - 4.0) * (0.62 + 0.16 * curl + 0.089 * grit) * cover
-        } else if stroke.z >= 5.5 and stroke.z < 7.5 {
-            // Volumetric explosion fireball / boiling plasma plume (tag 0x44).
-            let heat = clamp(stroke.z - 6.0, 0.0, 1.0)
-            let p = stroke.xy * 2.0 - 1.0
-            let r = length(p)
-            let wp = vec2f(p.x * 1.85 + world.x * 0.28 + world.z * 0.21, p.y * 1.85 + world.y * 0.28 - world.z * 0.19)
-            let w = vec2f(rfbm(wp), rfbm(wp + vec2f(5.3, 2.1)))
-            let turb = rfbm(wp * 1.55 + (w - 0.5) * 1.75)
-            let billow = smoothstep(0.14, 0.80, turb)
-            let shape = 1.0 - smoothstep(0.28, 0.96, r + (0.48 - turb) * 0.46)
-            let temp = clamp((1.12 - r * 0.82) * (0.38 + 0.96 * billow) * (0.28 + 1.05 * heat), 0.0, 1.5)
-            light = mix(vec3f(0.008, 0.004, 0.004), vec3f(1.6, 0.10, 0.004), smoothstep(0.06, 0.26, temp))
-            light = mix(light, vec3f(3.2, 0.85, 0.025), smoothstep(0.22, 0.54, temp))
-            light = mix(light, vec3f(4.2, 1.65, 0.08), smoothstep(0.50, 0.84, temp))
-            let hotCore = smoothstep(0.80, 1.18, temp) * smoothstep(0.45, 0.86, heat)
-            light = mix(light, vec3f(5.8, 3.0, 0.42), hotCore)
-            alpha = shape * smoothstep(0.0, 0.20, heat) * (0.68 + 0.30 * billow)
-        } else if stroke.z >= 7.5 and stroke.z < 9.5 {
-            // Billowing volumetric explosion smoke plume (tag 0x66).
-            let life = clamp(stroke.z - 8.0, 0.0, 1.0)
-            let p = stroke.xy * 2.0 - 1.0
-            let r = length(p)
-            let wp = vec2f(p.x * 1.65 + world.x * 0.24 - world.z * 0.17, p.y * 1.65 + world.y * 0.24 + world.z * 0.21)
-            let w = vec2f(rfbm(wp), rfbm(wp + vec2f(3.7, 6.1)))
-            let turb = rfbm(wp * 1.45 + (w - 0.5) * 1.5)
-            let detail = rnoise(wp * 3.2 + w * 1.8)
-            let cloud = 1.0 - smoothstep(0.14, 0.95, r + (0.50 - turb) * 0.48)
-            let shade = clamp(0.42 + p.y * 0.48 + (turb - 0.5) * 0.62, 0.0, 1.0)
-            light = mix(vec3f(0.005, 0.004, 0.005), vec3f(0.072, 0.055, 0.048), shade)
-            let underglow = smoothstep(0.36, 0.92, life) * (1.0 - smoothstep(0.10, 0.88, r))
-                * (1.0 - smoothstep(-0.60, 0.25, p.y)) * (0.35 + 0.85 * detail)
-            light += vec3f(2.6, 0.36, 0.015) * underglow * 0.72
-            alpha = cloud * smoothstep(0.0, 0.22, life) * (0.56 + 0.32 * life)
         } else if stroke.z >= 9.5 and stroke.z < 11.5 {
             // Smooth expanding pressure shockwave ring (tag 0x77).
             let power = clamp(stroke.z - 10.0, 0.0, 1.0)
@@ -108,18 +75,6 @@ shader fragment {
             let bound = 1.0 - smoothstep(0.92, 0.99, r)
             light = mix(vec3f(2.1, 0.72, 0.10), vec3f(3.8, 2.5, 1.1), front)
             alpha = bound * power * clamp(front * 0.64 + wakeBand * 0.18, 0.0, 0.68)
-        } else if stroke.z >= 11.5 and stroke.z < 13.5 {
-            // Incandescent detonation flash / volumetric flare (tag 0x88).
-            let flash = clamp(stroke.z - 12.0, 0.0, 1.0)
-            let p = stroke.xy * 2.0 - 1.0
-            let r = length(p)
-            let ang = atan2(p.y, p.x)
-            let bound = 1.0 - smoothstep(0.68, 0.96, r)
-            let coreGlow = exp(-r * 6.5)
-            let haloGlow = exp(-r * 3.1)
-            let rays = pow(max(0.0, 0.5 + 0.5 * cos(ang * 8.0 + world.x * 0.7)), 8.0) * exp(-r * 3.6) * 0.35
-            light = mix(vec3f(2.8, 0.78, 0.035), vec3f(6.2, 3.8, 1.15), clamp(coreGlow * 1.2 + rays * 0.4, 0.0, 1.0))
-            alpha = bound * flash * clamp(coreGlow * 0.92 + haloGlow * 0.32 + rays * 0.35, 0.0, 0.88)
         } else if stroke.z >= 15.5 {
             let face = stroke.z - 16.0
             let seam = min(min(t, d), 1.0 - t - d)

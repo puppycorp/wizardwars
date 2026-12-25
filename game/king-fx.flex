@@ -49,7 +49,7 @@ fn shock_front(r,age) {
         plane(px,py+83,pz,x,y+83,z,u,y-82,w,px*(r-width)/r,py-82,pz*(r-width)/r,lava);
         if i%2==0 {
             let f=420+render__sin(age*12600+a*29)/5820+h%627;
-            fire_sprite(x,y-180,z,269+r/68,f,h%255,1);
+            fire_plume(x,y-180,z,410+r/54,f*3/2,h);
             let d=as_max(0,r-(age*139+h)%2134);
             let bx=sn*d/1000000;let bz=cs*d/1000000;
             let v=y+210+(age*54+h)%980;

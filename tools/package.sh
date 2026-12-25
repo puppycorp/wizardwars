@@ -6,7 +6,7 @@ stage=$(mktemp -d "$PWD/target/package.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 base="$stage/WizardWars"
 mkdir -p "$base/target"
-cp target/wizardwars target/ak47.mesh target/katana.mesh target/orkki.mesh target/font.atlas target/horizon.rgba target/slate.rgba target/oak.rgba "$base/target/"
+cp target/wizardwars target/ak47.mesh target/katana.mesh target/orkki.mesh target/font.atlas target/horizon.rgba target/slate.rgba target/oak.rgba target/flow.rgba "$base/target/"
 cp PLAY.md "$base/"
 cat >"$base/play" <<'PLAY'
 #!/bin/sh

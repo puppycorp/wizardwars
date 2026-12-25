@@ -1,0 +1,194 @@
+plugin wizardwars.fire_fragment v1 {}
+
+shader fragment {
+    input corner: vec4f location(0)
+    input ray: vec4f location(1)
+    input source: vec4f location(2)
+    input coord: vec4f builtin(position)
+    input front: bool builtin(front_facing)
+    texture opaque binding(2)
+    uniform sizes: vec4f binding(4)
+    texture flowMap binding(6)
+    output pixel: vec4f location(0)
+
+    // The baked vector field and fuel share one periodic 64^3 domain.
+    // Sample exactly two padded tiles, including the wrap from 63 to 0.
+    fn slice(z: f32, xy: vec2f) -> vec4f {
+        let tile = vec2f(fract(z * 0.125) * 8.0, floor(z * 0.125))
+        return sample_level(flowMap, (tile * 66.0 + xy) / 528.0, 0.0)
+    }
+    fn flow(p: vec3f) -> vec4f {
+        let q = fract(p) * 64.0
+        let a = floor(q.z)
+        let b = fract((a + 1.0) / 64.0) * 64.0
+        return mix(slice(a, q.xy + 1.5), slice(b, q.xy + 1.5), fract(q.z)) * 2.0 - 1.0
+    }
+
+    // Linear HDR radiance. Green and blue rise progressively later than
+    // red, leaving deep copper at the thin edge and ivory in the core.
+    fn radiance(t: f32) -> vec3f {
+        let h = clamp(t, 0.0, 1.0)
+        let h2 = h * h
+        return vec3f(h * (0.78 + 4.56 * h), 0.043 * h + 2.45 * h2 * h2, 0.88 * h2 * h2 * h2 * h2)
+    }
+
+    // RGB is light per unit length, alpha is extinction per unit length.
+    fn gas(p: vec3f, phase: vec3f, drift: vec3f, axis: vec3f, kind: f32, age: f32) -> vec4f {
+        let edge = 1.0 - smoothstep(0.82, 1.0, max(max(abs(p.x), abs(p.y)), abs(p.z)))
+        let q = p * vec3f(0.27, 0.162, 0.27)
+        if kind == 4.0 or kind == 7.0 {
+            let along = dot(p, axis)
+            let radial = p - axis * along
+            if kind == 7.0 and dot(radial, radial) > 0.21 { return vec4f(0.0) }
+            q = radial * 0.58 + axis * along * 0.33
+        } else if kind == 6.0 { q = p * vec3f(1.03, 0.154, 1.03) }
+        else if kind == 5.0 { q = p * 0.345 }
+        let curl = flow(q + phase + drift)
+        let fold = flow(q * 2.37 + curl.xyz * 0.113 + phase + drift * 2.05)
+        let fine = flow(q * 5.52 + curl.xyz * 0.245 + fold.xyz * 0.062 + phase + drift * 4.32)
+        let noise = 0.38 * curl.w + 0.23 * fold.w + 0.12 * fine.w
+        let warp = curl.xyz * 0.41 + fold.xyz * 0.14
+        let heat = 0.0
+        let density = 1.65
+        let soot = 0.0
+        let fuel = 0.0
+        let light = vec3f(0.0)
+        if kind == 5.0 {
+            // The shock expands faster than the gases. Fold the cooling
+            // outside layer back over the bright pockets as the plume rises.
+            let r = length(p + warp * 0.67)
+            density = 4.8
+            fuel = 0.691 - r + noise * 0.695
+            heat = 1.495 - r * 1.40 + noise * 1.81 - age * 0.044 - 0.31 * smoothstep(13.0, 25.0, age)
+            let ash = smoothstep(-2.0, 10.0, age) * (1.0 - smoothstep(13.0, 65.0, age))
+            soot = smoothstep(-0.08, 0.235, fuel - 0.055 * age / 45.0) * (1.0 - smoothstep(0.155, 0.48, heat)) * ash * 6.7
+            let shade = clamp(0.55 + p.y * 0.36 - fuel * 0.52 + 0.22 * curl.x + fold.y * 0.18, 0.0, 1.0)
+            light = mix(vec3f(0.007, 0.006, 0.007), vec3f(0.105, 0.103, 0.116), shade * shade)
+            light += vec3f(0.48, 0.063, 0.008) * max(0.0, 1.0 - age / 27.0) * (1.0 - shade)
+        } else if kind == 4.0 or kind == 7.0 {
+            // Compress the leading face, then draw wind-sheared filaments
+            // backwards along the bolt. The wake grows after it is cast.
+            let jet = kind == 7.0
+            let head = select(0.286, 0.64, jet)
+            let scale = select(1.0, 1.88, jet)
+            let tail = max(0.0, head - dot(p, axis))
+            let folded = (p - axis * (head - tail)) * scale + warp * (0.25 + tail * 0.36)
+            let across = length(folded)
+            let decay = tail / (1.0 + head)
+            density = 6.15 * scale
+            fuel = 0.354 - across - decay * 0.116 + noise * 0.55
+            fuel -= 0.79 * smoothstep(age + 0.04, age + 0.38, decay)
+            heat = 1.38 - across * 3.63 - decay * 0.82 + noise * (1.24 + 0.66 * decay)
+        } else if kind == 3.0 {
+            let r = length((p + vec3f(0.0, 0.25, 0.0)) * vec3f(1.0, 1.18, 1.0) + warp * 0.57)
+            density = 2.95
+            fuel = 0.79 - r + noise * 0.84 + max(0.0, p.y) * 0.54
+            heat = 1.27 - r * 1.38 + noise * 1.18 + max(0.0, p.y) * 0.64
+        } else {
+            // Buoyancy stretches the fuel vertically. The hottest reaction
+            // sheets are at the interface with air, with clear gaps between.
+            let h = p.y * 0.5 + 0.5
+            let side = abs(p.xz + warp.xz * (0.37 + h * 1.18))
+            let r = length(side)
+            let strength = 1.0
+            if kind == 6.0 {
+                // One expanding, hollow curtain for the entire sword spell.
+                r = 3.6 * abs(length(p.xz + warp.xz * (0.18 + h * 0.19)) - 0.692)
+                density = 2.42
+                strength = 1.025 * source.g
+            } else if kind == 2.0 {
+                r = mix(max(side.x, side.y), r, smoothstep(0.24, 0.58, h))
+                strength = source.g
+            }
+            fuel = 0.677 - 0.68 * h - r + noise * 1.035
+            if kind == 6.0 {
+                fuel -= 0.255 * smoothstep(0.35, 0.97, h) + 0.15 * curl.y
+            }
+            let sheet = 1.0 - smoothstep(0.0, 0.205, abs(fuel - 0.174))
+            heat = (0.31 + 0.59 * sheet + noise * 0.48 - 0.315 * h) * strength
+            soot = smoothstep(-0.29, 0.09, fuel) * smoothstep(0.18, 0.64, h) * 1.75 * strength
+            light = vec3f(0.036, 0.029, 0.028) + vec3f(0.12, 0.018, 0.002) * (1.0 - h)
+        }
+        let flame = smoothstep(-0.035, 0.16, fuel) * smoothstep(0.0, 0.26, heat)
+        return vec4f(radiance(heat) * flame * density + light * soot, density * flame + soot) * edge
+    }
+
+    fn main() -> void {
+        // Shade each ray once at its exit, even with the eye inside a fire.
+        if front { discard }
+        let distance = length(ray.xyz)
+        let dir = ray.xyz / distance
+        let slab = (1.0 + corner.xyz * sign(dir)) / max(abs(dir), vec3f(0.00001))
+        let entry = min(min(slab.x, slab.y), min(slab.z, distance))
+        let stop = 0.0
+        if corner.w > 0.0 {
+            let depth = sample_level(opaque, coord.xy / sizes.xy, 0.0).a
+            stop = distance * max(0.0, 1.0 - coord.w / max(0.00001, depth))
+        }
+        if stop >= entry { discard }
+        // See fire_volume in fire.flex for the packed material layout.
+        let tag = floor(source.w + 0.5)
+        let kind = mod(tag, 8.0)
+        let age = source.g * 255.0
+        // Advect the field upwards on standing fires and back from a
+        // projectile's leading face along its direction of travel.
+        let axis = vec3f(0.0, -1.0, 0.0)
+        let salt = source.r
+        let speed = 0.32
+        if kind == 6.0 { speed = 0.315 }
+        else if kind == 5.0 { speed = 0.21 }
+        else if kind == 4.0 or kind == 7.0 {
+            axis = normalize(source.rgb * 255.0 - 128.0 + vec3f(0.0001))
+            salt = 0.38 + floor(tag / 64.0) * 0.31
+            age = mod(floor(tag / 8.0), 8.0) / 7.0
+            speed = 0.94
+        }
+        let phase = fract(salt * vec3f(7.7, 3.9, 17.6))
+        let drift = axis * ray.w * speed
+        // Anchor layers to the centre, so a grazing wall or the edge of
+        // a crate only shortens the last sample instead of stretching all
+        // the layers in front of it. Integrate both partial end segments.
+        let stride = 0.10
+        if kind == 4.0 or kind == 7.0 { stride = 0.055 }
+        if kind == 5.0 { stride = 0.067 }
+        stride += 0.094 * smoothstep(7.0, 20.0, distance)
+        let metric = vec3f(1.0, abs(corner.w), 1.0)
+        let metres = length(dir * metric)
+        let centre = distance - length((ray.xyz - corner.xyz) * metric) / metres
+        if kind == 6.0 { stride = 0.049 }
+        stride /= metres
+        let base = corner.xyz - dir * centre
+        let t = centre - entry
+        let end = centre - stop
+        let boundary = (floor(t / stride) + 1.0) * stride
+        let rgb = vec3f(0.0)
+        let transmittance = 1.0
+        for i in 0..68 {
+            if t >= end or transmittance < 0.018 { break }
+            let next = min(boundary, end)
+            let p = base + dir * (0.5 * (t + next))
+            let sampleGas = gas(p, phase, drift, axis, kind, age)
+            let opacity = 1.0 - exp(-sampleGas.a * (next - t))
+            rgb += transmittance * sampleGas.rgb * (opacity / max(sampleGas.a, 0.00001))
+            transmittance *= 1.0 - opacity
+            t = next
+            boundary += stride
+        }
+        let alpha = 1.0 - transmittance
+        // Refract only the background behind thin hot gas. Reject taps
+        // on nearer geometry, and keep the original scene depth untouched.
+        if corner.w > 0.0 and alpha > 0.018 and alpha < 0.90 {
+            let air = base + dir * (centre - (entry + stop) * 0.5)
+            let wobble = flow(air * 0.64 + phase + 1.27 * drift)
+            let offset = wobble.xy * sizes.y * 0.009
+            let bent = sample_level(opaque, (coord.xy + offset) / sizes.xy, 0.0)
+            let heat = clamp(rgb.r * 3.0, 0.0, 1.0)
+            let lens = heat * transmittance * 0.37 * (1.0 - smoothstep(0.58, 0.9, alpha))
+            if bent.a * (distance - entry) <= coord.w * distance {
+                rgb += bent.rgb * lens
+                alpha += lens
+            }
+        }
+        pixel = vec4f(rgb / max(0.00001, alpha), alpha)
+    }
+}

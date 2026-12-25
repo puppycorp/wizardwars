@@ -14,6 +14,8 @@ global slate_map=0;
 global oak_map=0;
 global models=0;
 global ribbons=0;
+global flames=0;
+global flow_map=0;
 global orc=0;
 global rifle=0;
 global blade=0;
@@ -126,6 +128,7 @@ fn graphics_init() {
     horizon_map=landscape_texture("target/horizon.rgba",6144,512);
     slate_map=landscape_texture("target/slate.rgba",1024,1024);
     oak_map=landscape_texture("target/oak.rgba",1024,1024);
+    flow_map=landscape_texture("target/flow.rgba",528,528);
     // Opposite the sun used for the mountain bake. The shaders recover
     // the same direction from this matrix for every material and the sky.
     require(game_ortho(light,0,12500,0,560000,-360000,1000000,81000,49000,96000),"Light camera");
@@ -535,9 +538,11 @@ fn scene_lights() {
                 }
             }else {
                 let power=radius*26*(32-age)/(32*10);
-                if age<4 {emit_color(game_x(f),game_y(f)+750,game_z(f),power,100,86,52);}
-                else if age<14 {emit_color(game_x(f),game_y(f)+700,game_z(f),power,100,46,10);}
-                else {emit_color(game_x(f),game_y(f)+550,game_z(f),power,88,22,4);}
+                let flash=1000-ease_ticks(age,8);
+                let cool=ease_ticks(age-7,18);
+                let height=radius*(85+age*12)/1000;
+                emit_color(game_x(f),game_y(f)+height,game_z(f),power,
+                    100-cool/72,56+flash/30-cool/39,14+flash/25-cool/100);
             }
         }
         i=i+1;
@@ -561,6 +566,9 @@ fn scene_lights() {
             if k==CAST_FLAME || k==BOMB {power=3470+load64(b+FIRE_POWER)*29;}
             if k==FLAME_JET {power=1540;}
             if k==STAFF {wand_light(load64(b+8),load64(b+16),load64(b+24),2210);}
+            else if k==CAST_FLAME || k==FLAME_JET {
+                emit_color(load64(b+8),load64(b+16),load64(b+24),power*fire_flicker(i)/1000,100,53,13);
+            }
             else if k==FROST {emit_color(load64(b+8),load64(b+16),load64(b+24),2360,23,81,100);}
             else if k==WAND_BOLT {emit_color(load64(b+8),load64(b+16),load64(b+24),2100,48,74,100);}
             else if k==LEVITATE {emit_color(load64(b+8),load64(b+16),load64(b+24),2150,35,100,68);}
@@ -597,12 +605,24 @@ fn scene_lights() {
                 emit_light(game_x(p)+load64(p+AIM_X)/1200,eye(p)-280,game_z(p)+load64(p+AIM_Z)/1200,-2140);
             }else if actor_fire_ticks(i) {
                 let grip=grips+i*24;
-                emit_light(game_x(grip)*2,game_y(grip)*2+720,game_z(grip)*2,1500+actor_fire_ticks(i)*29);
+                let power=(1500+actor_fire_ticks(i)*29)*fire_flicker(i)/1000;
+                emit_color(game_x(grip)*2,game_y(grip)*2+720,game_z(grip)*2,power,100,54,14);
             }else if species(p)==TROLL && actor_windup(i) {
                 let style=actor_heavy(i);let charge=actor_windup(i)*1000/orc_impact_tick(style);
                 if charge<1000 {emit_light(orc_center_x(p,style),game_y(p)+350,orc_center_z(p,style),600+charge);}
             }else if load64(p+CHANNEL)==FLIGHT {
                 emit_light(game_x(p),game_y(p)-310,game_z(p),-2010);
+            }
+            let time=load64(p+SEA_TIME);
+            if time {
+                let d=as_min(7700,(96-time)*323)*3/4;
+                let a=0;
+                while a<360000 && emitters<max_lights {
+                    let reach=as_min(d+1750,as_min(time*215,5400));
+                    emit_color(load64(p+SEA_X)+d*render__cos(a)/1000000,load64(p+SEA_Y)+740,
+                        load64(p+SEA_Z)+d*render__sin(a)/1000000,reach*fire_flicker(a)/1000,100,48,9);
+                    a=a+90000;
+                }
             }
         }
         i=i+1;
@@ -610,7 +630,11 @@ fn scene_lights() {
     i=0;
     while i<piece_count && emitters<max_lights {
         let c=piece(i);
-        if load8(c+4) {emit_light(cx(c),cy(c)+730,cz(c),2800+render__sin((tick*10000+i*7000)%360000)/4700);}
+        if load8(c+4) {
+            let flicker=fire_flicker(index_of(c));
+            let reach=as_min(2850,1300+load8(c+4)*134);
+            emit_color(cx(c),cy(c)+flicker+165,cz(c),reach*flicker/1000,100,49,10);
+        }
         i=i+1;
     }
     if rules==ESCAPE {emit_light(rune_x(mission),1290,rune_z(mission),-3650);}
@@ -814,8 +838,16 @@ fn draw_eye_color(target,fixed,casters) {
         // The finish pass reads reciprocal depth from alpha. Blend colour
         // only, keeping both the depth buffer and that channel intact.
         write_alpha(0);
-        require(render_block(ribbons,1,"sw_block0",0,view,64) &&
-            render_mesh_draw(mesh,ribbons,1,trail_start-fixed,game_count(scene)-trail_start),"Sword trails");
+        if fire_start>trail_start {
+            require(render_block(ribbons,1,"sw_block0",0,view,64) &&
+                render_mesh_draw(mesh,ribbons,1,trail_start-fixed,fire_start-trail_start),"Sword trails");
+        }
+        if fire_start<game_count(scene) {
+            require(fire_depth() && render_block(flames,1,"sw_block0",0,view,64) &&
+                render_block(flames,1,"sw_block1",1,frame,16) &&
+                render_texture(flames,1,"sw_r4006",6,0x0de1,flow_map) &&
+                render_mesh_draw(mesh,flames,1,fire_start-fixed,game_count(scene)-fire_start),"Fire volumes");
+        }
         write_alpha(1);
     }
     finish_world_to(target);

@@ -14,30 +14,6 @@ global trail_start=0;
 // boxes alongside 2,048 separate supports, grass, actors and effects.
 global world_triangles=765760;
 
-fn fire_sprite(x,y,z,r,h,salt,airborne) {
-    // Pack vertical billboard coordinates in the two low colour bytes,
-    // just like floor decals. The shader shapes and animates each flame.
-    let a=render__cos(load64(observed+YAW))*r/1000000;
-    let b=render__sin(load64(observed+YAW))*r/1000000;
-    if view {
-        let rx=load64(view+160)/1000;let rz=load64(view+176)/1000;
-        let len=render_root(rx*rx+rz*rz);
-        if len>10 {a=rx*r/len;b=rz*r/len;}
-    }
-    let base=game_count(scene);let tag=17;
-    if airborne {tag=27;}
-    game_quad(scene,(x-a)/2,y/2,(z-b)/2,(x-a)/2,(y+h)/2,(z-b)/2,(x+a)/2,(y+h)/2,(z+b)/2,
-        (x+a)/2,y/2,(z+b)/2,(tag<<24)|((salt&255)<<16));
-    encode_uv(base);
-}
-fn burning_fx(c) {
-    let i=0;
-    while i<6 {
-        let a=i*60000;let h=1120+render__sin((clock_fx*9100+a)%360000)/3300;
-        let x=cx(c)+render__sin(a)/1650;let z=cz(c)+render__cos(a)/1650;
-        fire_sprite(x,cy(c)+84,z,334,h+300,index_of(c)+i*39,0);i=i+1;
-    }
-}
 fn draw_leg_link(a,b,base,r,t,col) {
     let x=0;let y=0;let z=0;
     if base {x=game_x(base);y=game_y(base);z=game_z(base);}
@@ -474,13 +450,11 @@ fn projectiles() {
                 rod(x,y,z,tx,ty,tz,ro,ro*2/3,6,c);
                 rod(x,y,z,tx,ty,tz,ro*45/100,ro*3/10,5,0x03ffffff);
                 jewel(x,y,z,ro+6,ro+6,0x03fff6d6);
+            }else if k==CAST_FLAME || k==FLAME_JET {
+                fire_in_flight(i,x,y,z,dx,dy,dz,r);
             }else {
                 rod(x,y,z,x-dx*2,y-dy*2,z-dz*2,r,3,7,c);
-                if k==CAST_FLAME {fire_core(x,y,z,r);}
-                else {jewel(x,y,z,r+6,r+7,0x03fff2a1);}
-                if k==CAST_FLAME || k==FLAME_JET {
-                    fire_sprite(x,y-r,z,r*2,r*4,i*67,1);
-                }
+                jewel(x,y,z,r+6,r+7,0x03fff2a1);
                 let j=0;
                 while j<7 && r>=74 {
                     let a=(j*128000+clock_fx*6900)%360000;
@@ -871,7 +845,7 @@ fn effects() {
         !load64(observed+HIDDEN) && species(observed)==WIZARD && !tumbling(observed) {
         wizard_viewmodel(observed);
     }
-    i=0;
+    basis(0,0,0,0,0);i=0;
     while i<piece_count {
         if load8(piece(i)+4) {burning_fx(piece(i));}
         i=i+1;
@@ -940,23 +914,24 @@ fn effects() {
         if living(p) && species(p)==WIZARD && !load64(p+HIDDEN) && !tumbling(p) {blade_trail(p);}
         i=i+1;
     }
+    fire_boxes();
     return casters;
 }
 fn magic_fx(p) {
     let time=load64(p+SEA_TIME);
     if time {
         let r=as_min(7700,(96-time)*323);
-        let y=load64(p+SEA_Y);let i=0;
-        while i<72 {
-            let a=i*5000;let d=r*(7+(i*19)%9)/15;
+        let y=load64(p+SEA_Y);let h=as_min(render_root(time*95)*24,230+r/2);
+        let strength=as_min(255,time*11);
+        fire_volume(load64(p+SEA_X),y+h,load64(p+SEA_Z),r*11/10,h,
+            0x06000000|((seat(p)*41&255)<<16)|(strength<<8));
+        let i=0;
+        while i<36 {
+            let a=i*10000;let d=r*(7+(i*19)%9)/15;
             let x=load64(p+SEA_X)+render__cos(a)*d/1000000;
             let z=load64(p+SEA_Z)+render__sin(a)*d/1000000;
-            let h=(1340+render__sin((clock_fx*7000+i*93000)%360000)/1300)*time/95;
-            fire_sprite(x,y,z,as_min(710,time*24),h*3/2,i*53,0);
-            if i%2==0 {
-                let ember=(clock_fx*36+i*77)%1500;
-                column(x,z,y+h/2+ember,47,19,0x03ffbc48);
-            }
+            let ember=(clock_fx*36+i*77)%1500;
+            column(x,z,y+h/2+ember,28,8,0x03ffbc48);
             i=i+1;
         }
     }

@@ -79,10 +79,21 @@ fn finish_size() {
     store64(blit_args+16,width);store64(blit_args+24,height);
     store64(blit_args+48,width);store64(blit_args+56,height);
 }
-fn finish_world_to(target) {
+fn resolve_world() {
     render_gl(device,"glBindFramebuffer",0x8ca8,load64(hdr+16),0,0,0,0);
     render_gl(device,"glBindFramebuffer",0x8ca9,load64(resolved+16),0,0,0,0);
     ffi_call_words(blit,blit_args);
+}
+// Only fire needs a copy before grading. Reuse the final resolve texture
+// while the volumes still draw into the separate multisample framebuffer.
+fn fire_depth() {
+    resolve_world();
+    render_gl(device,"glBindFramebuffer",0x8d40,load64(hdr+16),0,0,0,0);
+    return render_texture(flames,1,"sw_r4002",2,0x0de1,render_target_texture(resolved)) &&
+        render_block(flames,1,"sw_block4",4,sizes,16);
+}
+fn finish_world_to(target) {
+    resolve_world();
     require(render_begin(device,highlights,width,height) &&
         render_texture(bloom,0,"sw_r4000",0,0x0de1,render_target_texture(resolved)) &&
         render_block(bloom,0,"sw_block4",4,sizes,16) && render_fullscreen(bloom,0),"Collecting highlights");

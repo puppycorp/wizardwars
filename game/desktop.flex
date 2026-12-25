@@ -5,7 +5,7 @@ import "render.flex";
 import "finish.flex";
 import "../target/shaders.flex";
 
-// All three maps are deterministic raw RGBA8 bakes. Repeat in azimuth
+// All maps are deterministic raw RGBA8 bakes. Repeat in azimuth
 // or along the material UVs, with mipmaps for receding surfaces.
 fn landscape_texture(path,w,h) {
     let source=read_asset(path);
@@ -27,6 +27,8 @@ fn init_materials() {
     render_material_state(models,0,0);
     ribbons=require(render_material(device,shader_ribbon_vertex(device),shader_ribbon_fragment(device)),"Sword trails");
     render_material_state(ribbons,1,0);
+    flames=require(render_material(device,shader_fire_vertex(device),shader_fire_fragment(device)),"Fire volumes");
+    render_material_state(flames,1,0);
 }
 fn write_alpha(enabled) {render_gl(device,"glColorMask",1,1,1,enabled,0,0);}
 fn graphics_close() {
@@ -41,8 +43,10 @@ fn graphics_close() {
     render_texture_close(device,horizon_map);
     render_texture_close(device,slate_map);
     render_texture_close(device,oak_map);
+    render_texture_close(device,flow_map);
     render_mesh_close(load64(orc));render_mesh_close(load64(rifle));render_mesh_close(load64(blade));
     render_material_close(models);render_material_close(sky);render_material_close(ribbons);
+    render_material_close(flames);
     game_renderer_close(renderer);
 }
 

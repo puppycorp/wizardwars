@@ -74,7 +74,7 @@ for path in sorted(Path("game/shaders").glob("*.seta")):
     stages[path.stem] = dest.read_text()
 (out / "shaders.json").write_text(json.dumps(stages, separators=(",", ":")))
 public("shaders.json", resource=True)
-for name in ("font.atlas", "katana.mesh", "orkki.mesh"):
+for name in ("font.atlas", "katana.mesh", "orkki.mesh", "flow.rgba"):
     asset(name)
 for name in ("horizon.rgba", "slate.rgba", "oak.rgba"):
     asset(name, landscape)

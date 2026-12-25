@@ -51,7 +51,7 @@ fn draw_timber(c,x,y,z,color) {
     let deck=iy==3;
     let burnt=load8(c+4);
     if deck {color=0x1f96613b;}
-    if burnt {color=(color&0xff000000)|0x493122;}
+    if burnt {color=0x11493122;if deck {color=0x1b493122;}}
     column(x,z,y,996,475,color);
     column(x,z,y+46,62,495,0x21463e34);
     column(x,z,y+886,62,495,0x21463e34);
@@ -84,7 +84,7 @@ fn draw_cut(c,m,x,z,kind,skin) {
     }
     if kind==WOOD || kind==BRIDGE || kind==PIER {
         skin=0x0aa26637;core=0x31573120;lip=0x31cd8e4c;
-        if load8(c+4) {skin=0x0a493122;}
+        if load8(c+4) {skin=0x11493122;}
     }
     if kind==ICE {core=0x0c5792cf;lip=0x0cc8faff;}
     if arena_id==VAULT {vault_cut_trim(c,x,cy(c),z);}

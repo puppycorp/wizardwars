@@ -1,0 +1,36 @@
+plugin wizardwars.fire_vertex v1 {}
+
+shader vertex {
+    input position: vec3f location(0)
+    input normal: vec3f location(1)
+    input color: vec4f location(2)
+    uniform view: mat4f binding(0)
+    uniform eye: vec4f binding(1)
+    output clip: vec4f builtin(position)
+    output corner: vec4f location(0)
+    output ray: vec4f location(1)
+    output source: vec4f location(2)
+
+    fn main() -> void {
+        let world = position * 0.002
+        let offset = normal * 65.534
+        let extent = abs(offset)
+        clip = view * vec4f(world, 1.0)
+        // The exit face can be behind a wall: test the actual path against
+        // scene depth in the fragment stage instead of rejecting the box.
+        clip.z = 0.0
+        // Store the vertical aspect ratio, with its sign marking the
+        // projection. The fragment shader marches in a unit cube.
+        corner = vec4f(offset / extent, extent.y / extent.x)
+        ray = vec4f((world - eye.xyz) / extent, eye.w)
+        let rows = transpose(view)
+        if dot(rows[3].xyz, rows[3].xyz) < 0.01 {
+            // The orthographic map has no perspective reciprocal depth.
+            let axis = -normalize(cross(rows[0].xyz, rows[1].xyz))
+            ray = vec4f(axis * 150.0 / extent, eye.w)
+            clip.z = (view * vec4f(world - offset, 1.0)).z
+            corner.w = -corner.w
+        }
+        source = vec4f(color.rgb, round(color.a * 255.0))
+    }
+}

@@ -38,6 +38,7 @@ class Graphics {
     this.compile(5, 'hud');
     this.compile(6, 'fullscreen', 'bloom');
     this.compile(7, 'fullscreen', 'finish');
+    this.compile(8, 'fire');
     this.compile(11, 'depth');
     this.compile(12, 'model', 'depth');
     this.link();
@@ -123,7 +124,7 @@ class Graphics {
     gl.useProgram(this.programs.get(material + (pass === 2 ? 10 : 0)).program);
     if (pass === 1) gl.enable(gl.BLEND);
     else gl.disable(gl.BLEND);
-    if (material <= 4) gl.enable(gl.DEPTH_TEST);
+    if (material <= 4 || material === 8) gl.enable(gl.DEPTH_TEST);
     else gl.disable(gl.DEPTH_TEST);
     gl.depthMask(material <= 3 && pass !== 1);
   }
@@ -187,7 +188,8 @@ class Graphics {
     const gl = this.gl;
     if (this.world?.width === w && this.world?.height === h) return;
     if (this.world) {
-      for (const target of [this.resolved, this.highlights]) {
+      for (const target of [this.resolved, this.highlights, this.opaque]) {
+        if (!target) continue;
         gl.deleteTexture(target.texture);
         gl.deleteFramebuffer(target.fb);
       }
@@ -195,6 +197,7 @@ class Graphics {
       for (const buffer of this.buffers) gl.deleteRenderbuffer(buffer);
     }
     this.resolved = this.target(w, h);
+    this.opaque = null;
     const bw = Math.ceil(w / 4), bh = Math.ceil(h / 4);
     this.highlights = this.target(bw, bh);
     this.sizes = new Float32Array([w, h, bw, bh]);
@@ -228,13 +231,27 @@ class Graphics {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  resolve(target) {
+    const gl = this.gl, {width, height} = this.world;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.world.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target.fb);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  }
+
+  fireDepth() {
+    const gl = this.gl;
+    // Without MSAA the world renders directly to resolved. Never sample
+    // that attachment while it is also the destination of the draw.
+    const copy = this.samples ? this.resolved : (this.opaque ??= this.target(this.world.width, this.world.height));
+    this.resolve(copy);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.world.fb);
+    this.texture(2, copy.texture);
+    this.block(4, this.sizes);
+  }
+
   finish() {
     const gl = this.gl, {width, height} = this.world;
-    if (this.samples) {
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.world.fb);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.resolved.fb);
-      gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    }
+    if (this.samples) this.resolve(this.resolved);
     this.begin(this.highlights);
     this.texture(0, this.resolved.texture);
     this.block(4, this.sizes);
@@ -278,7 +295,13 @@ class Graphics {
       case 1007: this.block(c, this.game.bytes(d, e)); break;
       case 1008: this.texture(c, this.textures[d]); break;
       case 1009: return this.map(a, b, this.game.bytes(d, e), true);
-      case 1010: return this.map(b / 2, c / 2, this.assets.get(assetName()));
+      case 1010: {
+        const rgba = this.assets.get(assetName());
+        // Landscape maps are half resolution. Volume slice borders must
+        // stay texel-exact, so the flow texture ships at its native size.
+        const scale = rgba.length === 4 * b * c ? 1 : 2;
+        return this.map(b / scale, c / scale, rgba);
+      }
       case 1011: this.screen(a); break;
       case 1012: gl.colorMask(true, true, true, Boolean(a)); break;
       case 1013:
@@ -287,6 +310,7 @@ class Graphics {
         break;
       case 1014: this.resize(a, b); break;
       case 1015: this.finish(); break;
+      case 1016: this.fireDepth(); break;
       default: throw Error('Unknown game device call ' + code);
     }
   }

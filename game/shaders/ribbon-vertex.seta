@@ -14,14 +14,10 @@ shader vertex {
         stroke = vec3f(color.r * (255.0 / 256.0) + color.g / 32.0, 1.0 - color.b, round(color.a * 3.0))
         // The sword uses tags 0, 85, 170 and 255. Dust uses tag 51
         // with ordinary UV coordinates and its age-dependent opacity.
-        // Explosions add 68 (fireball), 102 (smoke), 119 (shockwave),
-        // 136 (detonation flare) and 153 (arc overload).
+        // Explosions use 119 (shockwave) and 153 (arc overload).
         let tag = round(color.a * 255.0)
         if tag == 51.0 { stroke = vec3f(color.gb, 4.0 + color.r) }
-        if tag == 68.0 { stroke = vec3f(color.gb, 6.0 + color.r) }
-        if tag == 102.0 { stroke = vec3f(color.gb, 8.0 + color.r) }
         if tag == 119.0 { stroke = vec3f(color.gb, 10.0 + color.r) }
-        if tag == 136.0 { stroke = vec3f(color.gb, 12.0 + color.r) }
         if tag == 153.0 { stroke = vec3f(color.gb, 14.0 + color.r) }
         // Ice carries barycentric coordinates and a per-face brightness.
         if tag == 187.0 { stroke = vec3f(color.gb, 16.0 + color.r) }

@@ -133,12 +133,14 @@ if __name__ == "__main__":
     from orc import bake_orc, bake_hit_rig
     from landscape import bake_horizon
     from surfaces import bake_oak, bake_slate
+    from turbulence import bake_flow
 
     bake("horizon.rgba", [Path("tools/landscape.py")], bake_horizon)
 
     surfaces = [Path("tools/landscape.py"), Path("tools/surfaces.py")]
     bake("slate.rgba", surfaces, bake_slate)
     bake("oak.rgba", surfaces, bake_oak)
+    bake("flow.rgba", [Path("tools/turbulence.py")], bake_flow)
     orc = Path("assets/orkki.glb")
     bake("orkki.mesh", [orc, Path("tools/orc.py")], lambda dest: bake_orc(Model(orc), dest, VERTEX))
     mesh = OUT / "orkki.mesh"
