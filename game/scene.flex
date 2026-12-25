@@ -5,6 +5,7 @@ import "king-model.flex";
 import "king-fx.flex";
 import "breakage.flex";
 import "frost.flex";
+import "ctf-art.flex";
 
 global cached_scenery= -1;
 global floor_vertices=0;
@@ -771,7 +772,7 @@ fn vault_upper_view() {
 }
 // Distinct negative keys for the two cutaways avoid invalidating bot paths.
 fn scenery_key() {
-    if arena_id==VAULT && camera_y>=vault_height {return -2-2*scenery_revision-vault_upper_view();}
+    if indoor_arena() && camera_y>=vault_height {return -2-2*scenery_revision-vault_upper_view();}
     return scenery_revision;
 }
 fn build_arena() {
@@ -783,14 +784,31 @@ fn build_arena() {
         if load64(floor+32)<0 && rules!=DUNGEON {col=0x183f3345;}
         let x0=game_x(floor);let z0=game_z(floor);
         let x1=load64(floor+24);let z1=load64(floor+40);
-        if rules==DUNGEON || arena_id==VAULT {
+        if rules==DUNGEON || indoor_arena() {
             let cap=dungeon_bound+1000;
-            if arena_id==VAULT {cap=vault_bound;}
+            if indoor_arena() {cap=vault_bound;}
             x0=as_max(x0,-cap);x1=as_min(x1,cap);
-            if arena_id==VAULT {cap=vault_depth;}
+            if indoor_arena() {cap=vault_depth;}
             z0=as_max(z0,-cap);z1=as_min(z1,cap);
         }
-        if x0<x1 && z0<z1 {
+        if arena_id==MINISTRY {
+            let z_start=as_max(-47,(z0+50500)/1000-50);
+            let z_stop=as_min(47,(z1+50499)/1000-50);
+            let iz=z_start;
+            while iz<=z_stop {
+                let hx=ministry_half_x(iz);
+                let iz_end=iz;
+                while iz_end<z_stop && ministry_half_x(iz_end+1)==hx {iz_end=iz_end+1;}
+                if hx>=0 {
+                    let lx=as_max(x0,-(hx*1000+500));
+                    let rx=as_min(x1,hx*1000+500);
+                    let lz=as_max(z0,iz*1000-500);
+                    let rz=as_min(z1,iz_end*1000+500);
+                    if lx<rx && lz<rz {stone(lx,game_y(floor),lz,rx,load64(floor+32),rz,col);}
+                }
+                iz=iz_end+1;
+            }
+        }else if x0<x1 && z0<z1 {
             stone(x0,game_y(floor),z0,x1,load64(floor+32),z1,col);
         }
         i=i+1;
@@ -807,6 +825,7 @@ fn build_arena() {
         i=i+1;
     }
     if arena_id==VAULT {vault_floor();}
+    if arena_id==MINISTRY {ministry_floor();}
     floor_vertices=game_count(scene);draw_fractures();
     if vault_upstairs {vault_stair_art();}
     i=0;
@@ -820,6 +839,7 @@ fn build_arena() {
     }
     if rules==DUNGEON {draw_dungeon_walls();}
     else if arena_id==VAULT {vault_walls(cutaway);}
+    else if arena_id==MINISTRY {ministry_walls(cutaway);}
     else {ground_cover();}
     game_scene_mark(scene);
     cached_scenery=scenery_key();
@@ -842,9 +862,11 @@ fn effects() {
         i=i+1;
     }
     if has_king() {draw_king();}
+    if arena_id==MINISTRY {ministry_memos();}
     let casters=game_count(scene);
     // Let overhead and free replay cameras look through the roof.
     if arena_id==VAULT && camera_y<vault_height {vault_roof();}
+    if arena_id==MINISTRY && camera_y<vault_height {ministry_roof();}
     if (first_person || vr_mode) && hide_body && observed && living(observed) &&
         !load64(observed+HIDDEN) && species(observed)==WIZARD && !tumbling(observed) {
         wizard_viewmodel(observed);
@@ -908,6 +930,7 @@ fn effects() {
     projectiles();
     if has_king() {king_fx();}
     if rules==DUNGEON {draw_dungeon_gate();}
+    if rules==CTF {draw_ctf();}
     draw_gashes();draw_blood();draw_wounds();draw_severed_spiders();
     // Draw the translucent strips last, over the complete opaque depth.
     trail_start=game_count(scene);dust_clouds();blast_clouds();i=0;

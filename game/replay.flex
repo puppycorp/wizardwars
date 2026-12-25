@@ -11,6 +11,7 @@ global protocol_instant_frost=0x575A575300000012;
 global protocol_flat_vault=0x575A575300000013;
 global protocol_two_storey=0x575A575300000014;
 global protocol_first_cuts=0x575A575300000015;
+global protocol_pillars=0x575A575300000016;
 
 global replay_record_path=0;
 global replay_rec=0;
@@ -115,6 +116,7 @@ fn replay_record_tick() {
 }
 fn replay_load_buffer(buf,size) {
     let p=game_replay_open(buf,size,protocol);
+    if !p {p=game_replay_open(buf,size,protocol_pillars);}
     if !p {p=game_replay_open(buf,size,protocol_first_cuts);}
     if !p {p=game_replay_open(buf,size,protocol_two_storey);}
     if !p {p=game_replay_open(buf,size,protocol_flat_vault);}
@@ -130,6 +132,7 @@ fn replay_load_buffer(buf,size) {
     let me=load64(h+40);
     let cls=load64(h+48);
     if !valid_arena(m,arena) || (arena && game_replay_protocol(p)==protocol_instant_frost) ||
+        ((m==CTF || arena==MINISTRY) && game_replay_protocol(p)!=protocol) ||
         s<0 || s>4294967295 || count<1 || count>player_limit(m) ||
         me<0 || me>=count || cls<0 || cls>2 || slot<1 || slot>max_slots {return 0;}
     let i=0;
@@ -153,13 +156,14 @@ fn replay_load_buffer(buf,size) {
     replay_floor=0;
     replay_overhead_zoom=18500;
     if arena_id==VAULT {replay_overhead_zoom=26500;}
+    if arena_id==MINISTRY {replay_overhead_zoom=56000;}
     replay_pan_x=0;replay_pan_z=0;replay_pan_last= -1;
     replay_move_mask=0;replay_vert_mask=0;replay_boost=0;
     replay_looking=0;replay_scrubbing=0;
     replay_cam=REPLAY_CAM_PLAYER;
     if replay_cam_override>=0 {replay_cam=replay_cam_override;}
     restart(replay_seed);
-    if vault_upstairs {replay_overhead_zoom=29200;}
+    if arena_id==VAULT && vault_upstairs {replay_overhead_zoom=29200;}
     replay_freecam=game_freecam(0,12000,18000,0,-28000,14000);
     replay_phase=0;
     return 1;
@@ -237,7 +241,7 @@ fn replay_wizard_seat(seat_idx) {
     if seat_idx<0 || seat_idx>=max_fighters {return 0;}
     if seat_idx<humans {return 1;}
     if species(actor(seat_idx))!=WIZARD {return 0;}
-    return rules==DUEL || rules==ROYALE || rules==MOBA;
+    return rules==DUEL || rules==ROYALE || rules==MOBA || rules==CTF;
 }
 fn replay_cycle_seat() {
     let i=1;

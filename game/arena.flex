@@ -1,6 +1,7 @@
 import "terrain.flex";
 import "../flexscript/libs/game/spatial.flex";
 import "vault.flex";
+import "ministry.flex";
 import "fragments.flex";
 import "breach.flex";
 import "pillars.flex";
@@ -52,26 +53,27 @@ fn chunk(i) {return rubble+i*chunk_size;}
 fn arena_init() {
     grid=fracture_grid(101,7,101);
     terrain_init();stair_init();pillars_init();
-    shapes=fracture_shapes(grid,2048);
+    shapes=fracture_shapes(grid,8192);
     chisel=fracture_brush();solid_work=alloc(64);
-    let capacity=10201+5+48*vault_steps+2048+detail_budget/10;
+    let capacity=as_min(65536,10201+5+96*vault_steps+8192+detail_budget/10);
     solids=game_solids(capacity);solid_cells=alloc(capacity*8);
     regions=game_spatial(solids,50,2048,512);
-    pieces=alloc(2048*8);occupied=alloc(2*10201);
+    pieces=alloc(8192*8);occupied=alloc(2*10201);
     stair_levels=alloc(10201);
     route=alloc(2*10201*8);queue=alloc(2*10201*8);
     rubble=alloc(128*chunk_size);dust_origin=alloc(128*32);sparks=alloc(32*40);
 }
 fn inside_vault(x,y,z) {
     if vault_upstairs && y*1000<vault_tread(x*1000,z*1000,499) {return 0;}
+    if arena_id==MINISTRY && !ministry_inside(x,z) {return 0;}
     return game_abs(x)*1000<vault_bound && game_abs(z)*1000<vault_depth && y*1000<vault_height;
 }
 fn put_cell(x,y,z,k) {
     if game_abs(x)>49 || game_abs(z)>49 || y<0 || y>=7 || !k {return 0;}
-    if arena_id==VAULT && !inside_vault(x,y,z) {return 0;}
+    if indoor_arena() && !inside_vault(x,y,z) {return 0;}
     let c=site(x,y,z);
     if !load8(c) {
-        if piece_count>=2048 {return 0;}
+        if piece_count>=8192 {return 0;}
         store64(pieces+piece_count*8,c);piece_count=piece_count+1;
     }
     let loss=28;
@@ -172,19 +174,25 @@ fn rebuild() {
     destination=0;terrain_solids();
     let b=49500;let floor_y=0;
     if rules==DUNGEON {b=dungeon_bound;floor_y=-2400;}
-    if arena_id==VAULT {
+    if indoor_arena() {
         b=vault_bound;if detail_enabled {floor_y= -2000;}
         game_solid(solids,-b,vault_height,-vault_depth,b,30000,vault_depth);
     }
-    let depth=b;if arena_id==VAULT {depth=vault_depth;}
+    let depth=b;if indoor_arena() {depth=vault_depth;}
     game_solid(solids,-51000,floor_y,-51000,-b,30000,51000);
     game_solid(solids,b,floor_y,-51000,51000,30000,51000);
     game_solid(solids,-b,floor_y,-51000,b,30000,-depth);
     game_solid(solids,-b,floor_y,depth,b,30000,51000);
+    if arena_id==MINISTRY {ministry_outer_solids(floor_y);}
+    let fixed_end=load64(solids);
+    if fixed_end>terrain_contacts {bytes_fill(solid_cells+terrain_contacts*8,0,(fixed_end-terrain_contacts)*8);}
     if vault_upstairs {vault_staircases();}
     let i=0;
     while i<10201 {
-        store8(occupied+i,game_abs(i%101-50)>b/1000 || game_abs(i/101-50)>depth/1000);
+        let ix=i%101-50;let iz=i/101-50;
+        let out=game_abs(ix)>b/1000 || game_abs(iz)>depth/1000;
+        if arena_id==MINISTRY && !ministry_inside(ix,iz) {out=1;}
+        store8(occupied+i,out);
         i=i+1;
     }
     i=0;let n=0;
@@ -232,6 +240,7 @@ fn arena_generate(value) {
     bytes_fill(rubble,0,128*chunk_size);rubble_next=0;
     bytes_fill(sparks,0,32*40);next_spark=0;
     if arena_id==VAULT {vault_generate();rebuild();return 1;}
+    if arena_id==MINISTRY {ministry_generate();rebuild();return 1;}
     // Rotate the layout by 180 degrees for equal duel approaches.
     let side= -1;
     while side<=1 {

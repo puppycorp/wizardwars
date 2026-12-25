@@ -56,7 +56,7 @@ const word = () => Number(take(8).readBigUInt64LE());
 const vertices = word(), casters = word(), hudCount = word(), floorVertices = word(), trailStart = word(), rigidCount = word();
 assert(casters <= trailStart && trailStart <= vertices);
 const view = take(64), light = take(64);
-const frame = uniform(take(224)), bounds = uniform(take(16));
+const frame = uniform(take(544)), bounds = uniform(take(16));
 
 // The game passes OpenGL clip matrices. Remap depth to [0,1] and flip
 // the shadow render target so light-space UVs address its upper-left origin.

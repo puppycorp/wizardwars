@@ -2,7 +2,7 @@ plugin wizardwars.stone_fragment v1 {}
 
 shader fragment {
     struct Glow { center: vec4f, tint: vec4f }
-    struct Frame { eye: vec4f, arena: vec4f, lights: array<Glow, 6> }
+    struct Frame { eye: vec4f, arena: vec4f, lights: array<Glow, 16> }
     input world: vec3f location(0)
     input surface: vec3f location(1)
     input albedo: vec3f location(2)
@@ -44,15 +44,49 @@ shader fragment {
         return sum
     }
 
-    fn sun() -> f32 {
-        // Four overlapping, bilinearly filtered shadow comparisons.
-        let a = vec2f(0.82, 0.49) / 4096.0
-        let b = vec2f(-a.y, a.x)
-        let z = shadow.z - 0.00053
-        return 0.25 * (sample_compare_level(shadowMap, shadow.xy + a, z)
-            + sample_compare_level(shadowMap, shadow.xy - a, z)
-            + sample_compare_level(shadowMap, shadow.xy + b, z)
-            + sample_compare_level(shadowMap, shadow.xy - b, z))
+    fn toLinear(c: vec3f) -> vec3f {
+        return pow(max(c, vec3f(0.00001)), vec3f(2.2))
+    }
+    fn fresnel(cosT: f32, f0: vec3f) -> vec3f {
+        return f0 + (vec3f(1.0) - f0) * pow(clamp(1.0 - cosT, 0.00001, 1.0), 5.0)
+    }
+    fn fresnelRough(cosT: f32, f0: vec3f, rough: f32) -> vec3f {
+        return f0 + (max(vec3f(1.0 - rough), f0) - f0) * pow(clamp(1.0 - cosT, 0.00001, 1.0), 5.0)
+    }
+    fn ggxSpec(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
+        let ndl = max(0.0, dot(n, l))
+        if ndl <= 0.0 { return vec3f(0.0) }
+        let ndv = max(0.001, dot(n, v))
+        let h = normalize(v + l + vec3f(0.00001))
+        let ndh = max(0.0, dot(n, h))
+        let vdh = max(0.0, dot(v, h))
+        let a = max(0.045, rough * rough)
+        let a2 = a * a
+        let denom = ndh * ndh * (a2 - 1.0) + 1.0
+        let d = a2 / max(0.0001, 3.14159265 * denom * denom)
+        let k = (rough + 1.0) * (rough + 1.0) * 0.125
+        let g = (ndv / (ndv * (1.0 - k) + k)) * (ndl / (ndl * (1.0 - k) + k))
+        let f = fresnel(vdh, f0)
+        return (d * g * f) / max(0.001, 4.0 * ndv)
+    }
+
+    // Symmetric 9-tap dual-ring soft PCF filter with slope-scaled bias.
+    fn sun(n: vec3f, key: vec3f) -> f32 {
+        let z = shadow.z - (0.00032 + 0.00044 * (1.0 - max(0.0, dot(n, key))))
+        let r1 = vec2f(0.95, 0.55) / 4096.0
+        let r1b = vec2f(-r1.y, r1.x)
+        let r2 = vec2f(1.35, -1.95) / 4096.0
+        let r2b = vec2f(-r2.y, r2.x)
+        let s = sample_compare_level(shadowMap, shadow.xy, z) * 0.20
+        s += (sample_compare_level(shadowMap, shadow.xy + r1, z)
+            + sample_compare_level(shadowMap, shadow.xy - r1, z)
+            + sample_compare_level(shadowMap, shadow.xy + r1b, z)
+            + sample_compare_level(shadowMap, shadow.xy - r1b, z)) * 0.12
+        s += (sample_compare_level(shadowMap, shadow.xy + r2, z)
+            + sample_compare_level(shadowMap, shadow.xy - r2, z)
+            + sample_compare_level(shadowMap, shadow.xy + r2b, z)
+            + sample_compare_level(shadowMap, shadow.xy - r2b, z)) * 0.08
+        return s
     }
 
     // Surface gradient in metres. The determinant handles both API
@@ -148,10 +182,10 @@ shader fragment {
         let warp = vec2f(fbm(uv * 0.46 + vec2f(time * 0.14, -time * 0.11)), fbm(uv * 0.46 + vec2f(5.2 - time * 0.12, 1.7 + time * 0.13)))
         let flow = uv * 0.72 + (warp - 0.5) * 1.45 + vec2f(time * 0.22, -time * 0.18)
         let wave = fbm(flow) + 0.34 * noise(flow * 3.7 - time * 0.48)
-        let heat = mix(vec3f(0.16, 0.018, 0.012), vec3f(0.95, 0.24, 0.022), smoothstep(0.32, 0.62, wave))
-        heat = mix(heat, vec3f(1.18, 0.62, 0.055), smoothstep(0.56, 0.82, wave))
-        heat += vec3f(0.75, 0.58, 0.18) * smoothstep(0.78, 0.96, wave)
-        return mix(base, heat, smoothstep(-0.07, 0.05, edge)) + vec3f(1.15, 0.52, 0.06) * exp(-5.6 * abs(edge))
+        let heat = mix(vec3f(0.022, 0.002, 0.001), vec3f(2.4, 0.18, 0.008), smoothstep(0.32, 0.62, wave))
+        heat = mix(heat, vec3f(3.8, 0.92, 0.022), smoothstep(0.56, 0.82, wave))
+        heat += vec3f(2.1, 1.25, 0.16) * smoothstep(0.78, 0.96, wave)
+        return mix(base, heat, smoothstep(-0.07, 0.05, edge)) + vec3f(2.8, 0.72, 0.028) * exp(-5.6 * abs(edge))
     }
     fn flame(st: vec2f, phase: f32, time: f32, airborne: bool) -> vec3f {
         let q = st * vec2f(3.3, 2.35) + vec2f(phase * 0.83, -time * 2.8)
@@ -170,40 +204,95 @@ shader fragment {
         if fire < 0.12 or sides > 0.97 or st.y > 0.985 { discard }
         let flicker = 0.93 + 0.07 * sin(time * 19.0 + phase * 3.1)
         let cool = 1.0 - 0.55 * st.y
-        let color = mix(vec3f(0.58, 0.05, 0.01), vec3f(0.98, 0.17, 0.02), smoothstep(0.12, 0.34, fire))
-        color = mix(color, vec3f(1.12, 0.56, 0.05), smoothstep(0.28, 0.58, fire))
-        color = mix(color, vec3f(1.28, 0.86, 0.16), smoothstep(0.50, 0.84, fire))
+        let color = mix(vec3f(0.42, 0.015, 0.002), vec3f(2.1, 0.16, 0.006), smoothstep(0.12, 0.34, fire))
+        color = mix(color, vec3f(3.0, 0.72, 0.025), smoothstep(0.28, 0.58, fire))
+        color = mix(color, vec3f(3.9, 1.35, 0.08), smoothstep(0.50, 0.84, fire))
         let heart = smoothstep(0.66, 1.08, fire * (0.72 + 0.48 * cool))
-        return mix(color, vec3f(1.52, 1.18, 0.44), heart) * flicker
+        return mix(color, vec3f(5.2, 2.5, 0.28), heart) * flicker
     }
-    fn reflection(ray: vec3f, key: vec3f) -> vec3f {
+
+    // Environment-aware reflection probe (strictly sample_level so branch calls are valid in WGSL).
+    fn envProbe(ray: vec3f, key: vec3f, rough: f32, vault: bool, ministry: bool, dungeon: bool, biome: f32) -> vec3f {
+        let sharp = 1.0 - 0.72 * rough
+        if ministry {
+            let ceil = smoothstep(0.15, 0.85, ray.y) * vec3f(0.028, 0.085, 0.072)
+            let chand = exp(-8.0 * abs(ray.y - 0.42)) * vec3f(0.62, 0.48, 0.22)
+            let floo = exp(-6.0 * abs(ray.y)) * vec3f(0.06, 0.38, 0.24)
+            let floorBounce = smoothstep(0.0, -0.6, ray.y) * vec3f(0.02, 0.055, 0.048)
+            return (ceil + chand + floo + floorBounce) * sharp
+        }
+        if vault {
+            let ceil = smoothstep(0.10, 0.80, ray.y) * vec3f(0.07, 0.16, 0.34)
+            let sconce = exp(-7.0 * abs(ray.y - 0.12)) * vec3f(0.45, 0.22, 0.08)
+            let floorBounce = smoothstep(0.0, -0.6, ray.y) * vec3f(0.03, 0.04, 0.08)
+            return (ceil + sconce + floorBounce) * sharp
+        }
+        if dungeon {
+            let rim = vec3f(0.36, 0.15, 0.045)
+            let top = vec3f(0.022, 0.026, 0.052)
+            if biome > 0.5 and biome < 1.5 {
+                rim = vec3f(0.06, 0.28, 0.44)
+                top = vec3f(0.024, 0.055, 0.095)
+            } else if biome >= 1.5 {
+                rim = vec3f(0.48, 0.10, 0.022)
+                top = vec3f(0.045, 0.018, 0.024)
+            }
+            return (top * smoothstep(-0.2, 0.7, ray.y) + rim * exp(-6.5 * abs(ray.y - 0.06))) * sharp
+        }
         let slope = ray.y / max(0.001, length(ray.xz))
         let uv = vec2f(atan2(ray.x, -ray.z) * 0.15915494, clamp((slope + 0.06) * 1.9098593, 0.004, 0.996))
-        let ridge = sample_level(horizonMap, uv, 1.0)
+        let ridge = sample_level(horizonMap, uv, 1.0 + rough * 3.0)
         let air = exp(-2.6 * max(0.0, ray.y))
-        let sky = mix(vec3f(0.15, 0.348, 0.595), vec3f(0.85, 0.827, 0.794), air)
+        let sky = mix(vec3f(0.035, 0.135, 0.36), vec3f(0.68, 0.64, 0.58), air)
         let r = length(ray - key)
-        let sun = 0.54 * exp(-6.0 * r) + 1.7 * exp(-51.0 * r)
-        return ridge.rgb + sky * (1.0 - ridge.a) + vec3f(1.0, 0.76, 0.41) * sun
+        let glint = vec3f(3.2, 2.0, 0.85) * exp(-mix(38.0, 4.0, rough) * r) * sharp
+        return toLinear(ridge.rgb) * ridge.a + sky * (1.0 - ridge.a) + glint
     }
-    fn glow(normal: vec3f) -> vec3f {
-        let shine = vec3f(0.0)
-        for i in 0..6 {
+
+    // 16-light physically windowed Cook-Torrance PBR evaluator.
+    fn pointLights(albedoLin: vec3f, n: vec3f, v: vec3f, rough: f32, metallic: f32, f0: vec3f) -> vec3f {
+        let sum = vec3f(0.0)
+        let kD = (vec3f(1.0) - f0) * (1.0 - metallic)
+        for i in 0..16 {
             let lamp = frame.lights[i]
             let reach = lamp.center.w
             if reach <= 0.0 { break }
             let delta = lamp.center.xyz - world
-            let falloff = max(0.0, 1.0 - length(delta) / reach)
-            let diffuse = 0.28 + 0.72 * max(0.0, dot(normal, normalize(delta + vec3f(0.001))))
-            shine += lamp.tint.rgb * falloff * falloff * diffuse * 1.65
+            let dist = length(delta)
+            let ratio = clamp(dist / reach, 0.0, 1.0)
+            let win = 1.0 - ratio * ratio
+            let att = (win * win) / (1.0 + 0.22 * dist * dist / max(1.0, reach))
+            if att <= 0.0005 { continue }
+            let l = delta / max(0.001, dist)
+            let rad = toLinear(lamp.tint.rgb) * 3.2 * att
+            let diff = kD * albedoLin * (0.14 + 0.86 * max(0.0, dot(n, l))) * 0.31830988
+            let spec = ggxSpec(n, v, l, rough, f0)
+            sum += (diff * 2.2 + spec) * rad
         }
-        return shine / (1.0 + shine * 0.78)
+        return sum / (1.0 + sum * 0.22)
+    }
+
+    // Subtle dusty volumetric scatter around the first 8 active indoor lights.
+    fn volumetricHaze(look: vec3f, d: f32) -> vec3f {
+        let haze = vec3f(0.0)
+        for i in 0..8 {
+            let lamp = frame.lights[i]
+            let reach = lamp.center.w
+            if reach <= 0.0 { break }
+            let toLamp = lamp.center.xyz - frame.eye.xyz
+            let t = clamp(dot(toLamp, -look), 0.0, d)
+            let perp = length((frame.eye.xyz - look * t) - lamp.center.xyz)
+            let normD = perp / max(0.5, reach * 0.42)
+            let scatter = exp(-normD * normD * 2.2) * smoothstep(0.0, reach * 0.6, d) * (1.0 - smoothstep(reach * 2.2, reach * 5.0, perp))
+            haze += toLinear(lamp.tint.rgb) * scatter * 0.036
+        }
+        return haze
     }
 
     fn main() -> void {
         let n = normalize(surface) * select(-1.0, 1.0, front)
         let ray = frame.eye.xyz - world
-        let look = normalize(ray)
+        let look = normalize(ray + vec3f(0.00001))
         let d = length(ray)
         let time = frame.eye.w
         let key = -normalize(transpose(light)[2].xyz)
@@ -260,38 +349,50 @@ shader fragment {
             if timber { slope = (select(oak.rg, oak.gr, kind == 31) - 0.5) * 0.92 }
             normal = normalize(coarse - slope.x * tangent - slope.y * bitangent)
         }
-        let facing = max(0.0, dot(normal, key))
-        let grazing = max(0.0, 1.0 - abs(dot(normal, look)))
-        let halfLight = max(0.0, dot(normal, normalize(look + key)))
         let sky = 0.5 + 0.5 * normal.y
         let is_dungeon = frame.arena.z > 0.5
         let vault = frame.arena.z < -0.5
         let dungeon = is_dungeon and frame.eye.y <= 80.0
         let biome = frame.arena.w
-        let ambient = mix(vec3f(0.146, 0.12, 0.097), vec3f(0.404, 0.526, 0.675), sky)
-        let daylight = vec3f(2.07, 1.445, 0.844)
-        if vault {
-            ambient = mix(vec3f(0.13, 0.12, 0.17), vec3f(0.40, 0.50, 0.69), sky)
-            daylight = vec3f(0.38, 0.48, 0.64)
+        let ministry = vault and biome > 0.5
+
+        // Linear-space sky/ground hemisphere irradiance and directional sunlight.
+        let ambient = mix(vec3f(0.10, 0.078, 0.058), vec3f(0.32, 0.48, 0.78), sky)
+        let daylight = vec3f(3.6, 2.55, 1.48)
+        if ministry {
+            ambient = mix(vec3f(0.058, 0.155, 0.125), vec3f(0.21, 0.46, 0.37), sky)
+            daylight = vec3f(0.86, 0.78, 0.56)
+        } else if vault {
+            ambient = mix(vec3f(0.065, 0.062, 0.11), vec3f(0.24, 0.36, 0.62), sky)
+            daylight = vec3f(0.46, 0.62, 0.94)
         }
         if dungeon {
             let abyss = clamp((frame.arena.z - 1.0) * 0.18, 0.0, 0.45)
-            let low = vec3f(0.088, 0.072, 0.096)
-            let high = vec3f(0.165, 0.175, 0.245)
-            let keyTint = vec3f(0.84, 0.62, 0.44)
+            let low = vec3f(0.032, 0.025, 0.038)
+            let high = vec3f(0.078, 0.092, 0.155)
+            let keyTint = vec3f(1.05, 0.68, 0.38)
             if biome > 0.5 and biome < 1.5 {
-                low = vec3f(0.068, 0.105, 0.148)
-                high = vec3f(0.165, 0.275, 0.365)
-                keyTint = vec3f(0.58, 0.82, 0.98)
+                low = vec3f(0.020, 0.042, 0.074)
+                high = vec3f(0.072, 0.165, 0.28)
+                keyTint = vec3f(0.55, 0.98, 1.38)
             } else if biome >= 1.5 {
-                low = vec3f(0.115, 0.058, 0.068)
-                high = vec3f(0.21, 0.12, 0.145)
-                keyTint = vec3f(0.95, 0.48, 0.30)
+                low = vec3f(0.048, 0.015, 0.020)
+                high = vec3f(0.115, 0.042, 0.058)
+                keyTint = vec3f(1.32, 0.44, 0.22)
             }
             ambient = mix(low, high, sky) * (1.0 - abyss * 0.32)
-            daylight = keyTint * (0.96 - abyss * 0.24)
+            daylight = keyTint * (0.98 - abyss * 0.24)
         }
-        let c = albedo
+
+        // Per-material linear PBR state for unified 16-light shading.
+        let pbrN = normal
+        let pbrAlbedo = vec3f(0.0)
+        let pbrRough = 0.72
+        let pbrMetal = 0.0
+        let pbrF0 = vec3f(0.04)
+        let useLights = true
+        let c = vec3f(0.0)
+
         if kind == 24 or ((kind == 1 or warning) and world.y < -0.01 and not is_dungeon) {
             // Broken stone, ash and jagged glowing fissures exposed below the paving.
             let grit = fbm(uv * 3.8) + 0.35 * noise(uv * 17.0)
@@ -301,62 +402,79 @@ shader fragment {
             let coreVein = 1.0 - smoothstep(0.001, 0.010, seam)
             let depth = clamp(-world.y, 0.0, 1.0)
             let layer = fract(depth * 4.44444)
-            let ash = mix(vec3f(0.36, 0.26, 0.29), vec3f(0.085, 0.05, 0.07), depth)
-            c = ash * (0.55 + 0.58 * grit) * (0.54 + facing * 0.58)
+            let ash = mix(vec3f(0.32, 0.23, 0.26), vec3f(0.072, 0.042, 0.06), depth)
+            let base = ash * (0.55 + 0.58 * grit)
             if abs(normal.y) < 0.5 {
-                c *= 0.34 + 0.8 * (1.0 - smoothstep(0.02, 0.31, layer))
+                base *= 0.34 + 0.8 * (1.0 - smoothstep(0.02, 0.31, layer))
             } else {
-                c *= 0.83 + 0.17 * smoothstep(0.006, 0.025 + aa, e)
+                base *= 0.83 + 0.17 * smoothstep(0.006, 0.025 + aa, e)
             }
+            pbrAlbedo = toLinear(base)
+            pbrRough = 0.90
+            let ndl = max(0.0, dot(normal, key))
             let pulse = 0.78 + 0.22 * sin(time * 4.6 + v * 9.0 + warp * 5.0)
-            c += vec3f(1.05, 0.26, 0.028) * ember * pulse
-            c += vec3f(1.38, 0.92, 0.22) * coreVein * ember * pulse
+            c = pbrAlbedo * (ambient * 0.75 + daylight * ndl * 0.48)
+            c += vec3f(2.4, 0.28, 0.012) * ember * pulse
+            c += vec3f(3.8, 1.65, 0.16) * coreVein * ember * pulse
         } else if kind == 25 {
-            let n = normalize(albedo * 255.0 - 128.0)
+            let fn_ = normalize(albedo * 255.0 - 128.0)
             let spin = vec2f(cos(time * 2.4), sin(time * 2.4))
-            let flow = vec2f(dot(n.xz, spin) + n.y * 0.42, n.y - time * 0.52)
+            let flow = vec2f(dot(fn_.xz, spin) + fn_.y * 0.42, fn_.y - time * 0.52)
             let warp = vec2f(
-                fbm(flow * 2.2 + n.zx * 1.4),
-                fbm(flow * 2.2 + n.yz * 1.6 + vec2f(4.3, 1.7))
+                fbm(flow * 2.2 + fn_.zx * 1.4),
+                fbm(flow * 2.2 + fn_.yz * 1.6 + vec2f(4.3, 1.7))
             )
             let cells = fbm(flow * 3.1 + (warp - 0.5) * 1.85)
             let ridge = 1.0 - abs(noise(flow * 5.6 + warp * 2.1) * 2.0 - 1.0)
             let plasma = clamp(cells * 0.92 + ridge * 0.38, 0.0, 1.35)
-            let rim = pow(max(0.0, 1.0 - abs(dot(n, look))), 1.85)
-            c = mix(vec3f(0.72, 0.045, 0.004), vec3f(1.16, 0.48, 0.032), smoothstep(0.32, 0.66, plasma))
-            c = mix(c, vec3f(1.36, 0.96, 0.24), smoothstep(0.60, 0.92, plasma))
-            c = mix(c, vec3f(1.58, 1.18, 0.46), smoothstep(0.92, 1.24, plasma))
-            c += vec3f(0.62, 0.44, 0.14) * rim
+            let rim = pow(clamp(1.0 - abs(dot(fn_, look)), 0.00001, 1.0), 1.85)
+            c = mix(vec3f(1.0, 0.02, 0.001), vec3f(2.8, 0.48, 0.016), smoothstep(0.32, 0.66, plasma))
+            c = mix(c, vec3f(4.0, 1.55, 0.14), smoothstep(0.60, 0.92, plasma))
+            c = mix(c, vec3f(5.5, 2.7, 0.42), smoothstep(0.92, 1.24, plasma))
+            c += vec3f(1.4, 0.62, 0.08) * rim
+            useLights = false
         } else if kind == 26 {
             let shock = abs(radius - 0.89)
             if shock > 0.105 or hash(floor(coord.xy)) > albedo.r * (1.85 - 15.0 * shock) { discard }
-            c = vec3f(1.18, 0.38, 0.04) + vec3f(0.65, 0.78, 0.42) * (1.0 - smoothstep(0.01, 0.055, shock))
+            c = vec3f(2.9, 0.48, 0.018) + vec3f(1.9, 1.45, 0.35) * (1.0 - smoothstep(0.01, 0.055, shock))
+            useLights = false
         } else if masonry or warning {
-            let shadowing = sun()
+            let shadowing = sun(normal, key)
             let slab = hash(floor(st))
             let distant = smoothstep(0.027, 0.24, footprint)
             let seam = mix(1.0 - smoothstep(0.003, 0.015 + aa * 0.52, e), 0.042, distant)
             let lip = mix(1.0 - smoothstep(0.009, 0.046 + aa, e), 0.112, distant)
+            let base = albedo
             if ground {
-                c = mix(vec3f(0.321, 0.323, 0.329), vec3f(0.536, 0.509, 0.458), slab)
+                base = mix(vec3f(0.321, 0.323, 0.329), vec3f(0.536, 0.509, 0.458), slab)
             }
             if kind == 32 {
-                c = vec3f(0.184, 0.24, 0.279) * (0.82 + 0.29 * slab)
-                c *= 0.65 + 0.35 * smoothstep(0.0, 0.27, 1.0 - fract(st.y))
+                base = vec3f(0.184, 0.24, 0.279) * (0.82 + 0.29 * slab)
+                base *= 0.65 + 0.35 * smoothstep(0.0, 0.27, 1.0 - fract(st.y))
             }
             let damp = smoothstep(0.52, 0.72, stain + 0.095 * lip)
             let lichen = smoothstep(0.66, 0.91, stain + 0.19 * lip + 0.25 * (grain.b - 0.5))
             let chipped = (grain.a - 0.44) * 0.15 + (grain.b - 0.51) * 0.87
-            c *= 0.95 + 0.15 * slab + chipped + 0.32 * (broad.b - 0.5) - 0.14 * damp
-            c *= 1.0 + 0.13 * lip - 0.68 * seam
-            c = mix(c, vec3f(0.203, 0.235, 0.128) * (0.51 + grain.b), lichen * 0.81)
-            if vault {
-                let base = select(albedo, vec3f(0.285, 0.32, 0.422), ground)
-                c = base * (0.79 + 0.24 * slab + chipped + 0.23 * (broad.b - 0.5))
-                c *= 1.0 + 0.23 * lip - 0.70 * seam
+            base *= 0.95 + 0.15 * slab + chipped + 0.32 * (broad.b - 0.5) - 0.14 * damp
+            base *= 1.0 + 0.13 * lip - 0.68 * seam
+            base = mix(base, vec3f(0.203, 0.235, 0.128) * (0.51 + grain.b), lichen * 0.81)
+            let emissive = vec3f(0.0)
+            if ministry {
+                let mbase = select(albedo, vec3f(0.13, 0.25, 0.22), ground)
+                base = mbase * (0.82 + 0.25 * slab + chipped + 0.22 * (broad.b - 0.5))
+                base *= 1.0 + 0.24 * lip - 0.68 * seam
+                let flooEdge = smoothstep(38.0, 47.5, abs(world.x))
+                emissive += vec3f(0.02, 0.62, 0.20) * flooEdge * 0.26
+                let endLight = smoothstep(37.0, 47.5, abs(world.z))
+                let endTint = mix(vec3f(0.02, 0.52, 0.32), vec3f(0.95, 0.34, 0.04), smoothstep(-6.0, 6.0, world.z))
+                emissive += endTint * endLight * 0.22
+            } else if vault {
+                let vbase = select(albedo, vec3f(0.285, 0.32, 0.422), ground)
+                base = vbase * (0.80 + 0.24 * slab + chipped + 0.23 * (broad.b - 0.5))
+                base *= 1.0 + 0.23 * lip - 0.70 * seam
                 let edgeLight = smoothstep(11.0, 17.6, max(abs(world.x), abs(world.z)))
-                let tint = mix(vec3f(0.08, 0.50, 0.99), vec3f(1.0, 0.4, 0.08), smoothstep(9.0, 16.0, world.z))
-                c += tint * edgeLight * 0.17
+                let tint = mix(vec3f(0.02, 0.28, 0.98), vec3f(0.98, 0.22, 0.02), smoothstep(9.0, 16.0, world.z))
+                emissive += tint * edgeLight * 0.24
             }
             if is_dungeon {
                 let elev = clamp(-world.y / 1.575, 0.0, 1.0)
@@ -364,226 +482,333 @@ shader fragment {
                     let stepBand = fract(max(0.0, -world.y) / 0.225)
                     let bevelLip = 1.0 + 0.38 * (1.0 - smoothstep(0.0, 0.18, stepBand))
                     let stepShadow = 1.0 - 0.44 * smoothstep(0.76, 1.0, stepBand)
-                    c *= vec3f(0.84, 0.88, 0.96) * bevelLip * stepShadow
+                    base *= vec3f(0.84, 0.88, 0.96) * bevelLip * stepShadow
                 } else if ground {
-                    c *= mix(1.26, 0.42, elev)
+                    base *= mix(1.26, 0.42, elev)
                     if biome < 0.5 {
-                        c *= mix(vec3f(1.08, 1.06, 1.03), vec3f(0.52, 0.64, 0.72), elev)
+                        base *= mix(vec3f(1.08, 1.06, 1.03), vec3f(0.52, 0.64, 0.72), elev)
                     } else if biome < 1.5 {
-                        c = mix(c, vec3f(0.46, 0.76, 0.94) * (0.88 + 0.24 * slab), clamp(elev * 1.15, 0.0, 0.82))
+                        base = mix(base, vec3f(0.46, 0.76, 0.94) * (0.88 + 0.24 * slab), clamp(elev * 1.15, 0.0, 0.82))
                     } else {
-                        c *= mix(vec3f(1.10, 1.00, 0.98), vec3f(0.42, 0.26, 0.28), elev)
+                        base *= mix(vec3f(1.10, 1.00, 0.98), vec3f(0.42, 0.26, 0.28), elev)
                     }
                 }
             }
-            let illumination = ambient + daylight * facing * shadowing
-            c *= sqrt(illumination)
+            pbrAlbedo = toLinear(base)
+            pbrRough = mix(0.74, 0.88, seam)
+            let reflBoost = 0.0
             if ground {
-                // Darker, smoother pockets of rain left on worn flagstones.
-                let wet = smoothstep(0.54, 0.85, broad.a + (grain.a - 0.5) * 0.12)
-                let roughness = 0.32 - 0.23 * wet
-                let gloss = roughness * roughness
-                let den = 1.0 + halfLight * halfLight * (gloss - 1.0)
-                let specular = 0.029 * gloss / max(0.0001, den * den)
-                let shine = (0.39 + 0.61 * wet) * (1.0 - seam) * (1.0 - lichen)
-                c += vec3f(1.0, 0.745, 0.422) * min(1.1, specular) * shadowing * shine
-                c += vec3f(0.235, 0.287, 0.315) * pow(grazing, 4.0) * shine
-                let pulse = 0.5 + 0.5 * sin(atan2(uv.x, uv.y) * 4.0 - time * 1.35)
-                let inlay = vec3f(0.78, 0.467, 0.16) * (0.61 + 0.58 * grain.b + 0.24 * pulse)
-                if not is_dungeon and not vault { c = mix(c, inlay * (1.0 - 0.49 * seam), circle * 0.87) }
+                if ministry {
+                    pbrRough = mix(0.20, 0.36, grain.b)
+                    pbrRough = mix(pbrRough, 0.78, seam)
+                    reflBoost = 0.68 * (1.0 - seam)
+                } else if vault {
+                    pbrRough = mix(0.30, 0.52, grain.a)
+                    pbrRough = mix(pbrRough, 0.82, seam)
+                    reflBoost = 0.42 * (1.0 - seam)
+                } else if is_dungeon {
+                    pbrRough = mix(0.42, 0.72, grain.a)
+                    if biome > 0.5 and biome < 1.5 { pbrRough = 0.24; reflBoost = 0.55 * (1.0 - seam) }
+                    else { reflBoost = 0.25 * (1.0 - seam) }
+                } else {
+                    // Wet rain puddles darken porous flagstones and turn mirror-smooth.
+                    let wet = smoothstep(0.52, 0.84, broad.a + (grain.a - 0.5) * 0.12)
+                    pbrAlbedo *= 1.0 - 0.34 * wet
+                    pbrRough = mix(0.76, 0.09, wet)
+                    pbrN = normalize(mix(normal, n, wet * 0.84))
+                    reflBoost = (0.12 + 0.88 * wet) * (1.0 - seam) * (1.0 - lichen)
+                    // Duel circle brass inlay catches metallic sunlight and sky reflections.
+                    let pulse = 0.5 + 0.5 * sin(atan2(uv.x, uv.y) * 4.0 - time * 1.35)
+                    let inlay = vec3f(0.68, 0.32, 0.06) * (0.72 + 0.52 * grain.b + 0.26 * pulse) * (1.0 - 0.49 * seam)
+                    let cMask = circle * 0.87
+                    pbrAlbedo = mix(pbrAlbedo, inlay, cMask)
+                    pbrMetal = mix(pbrMetal, 0.88, cMask)
+                    pbrRough = mix(pbrRough, 0.24, cMask)
+                    reflBoost = max(reflBoost, cMask * 0.9)
+                }
+            } else {
+                if ministry {
+                    pbrRough = mix(0.28, 0.46, grain.a)
+                    reflBoost = 0.38 * (1.0 - seam)
+                } else if vault {
+                    pbrRough = 0.62
+                    reflBoost = 0.16
+                } else {
+                    pbrRough = 0.78
+                    reflBoost = 0.10
+                }
+                pbrAlbedo *= 0.62 + 0.38 * smoothstep(0.0, 0.77, world.y)
+            }
+            if kind == 4 { pbrAlbedo *= 0.44 + 0.56 * smoothstep(0.02, 0.96, dot(q, q)) }
+            pbrF0 = mix(vec3f(0.04), pbrAlbedo, pbrMetal)
+            let ndl = max(0.0, dot(pbrN, key))
+            let ndv = max(0.001, dot(pbrN, look))
+            let kD = (vec3f(1.0) - pbrF0) * (1.0 - pbrMetal)
+            let direct = (kD * pbrAlbedo * 0.31830988 * 2.2 + ggxSpec(pbrN, look, key, pbrRough, pbrF0)) * daylight * ndl * shadowing
+            let env = envProbe(reflect(-look, pbrN), key, pbrRough, vault, ministry, dungeon, biome)
+            let fIbl = fresnelRough(ndv, pbrF0, pbrRough)
+            let aoStone = 1.0 - 0.28 * seam
+            let ibl = env * fIbl * mix(0.18, 0.85, max(pbrMetal, reflBoost)) * aoStone
+            if ground and not vault and not is_dungeon {
+                ibl *= mix(0.45, 1.0, shadowing * 0.45 + 0.55)
+            }
+            c = pbrAlbedo * ambient * aoStone * (1.0 - pbrMetal * 0.82) + direct + ibl + emissive
+            if kind == 7 {
+                let pulse = 0.5 + 0.5 * sin(3.0 * time - radius * 9.0)
+                let gateTint = mix(vec3f(2.6, 0.56, 0.04), vec3f(0.08, 2.2, 1.85), albedo.r)
+                c += gateTint * (rune + (0.14 + 0.22 * pulse) * (1.0 - smoothstep(0.75, 1.0, radius)))
+            }
+            if ground {
                 if frame.arena.y > 0.5 { c = lava(c, uv, time) }
                 if is_dungeon and up and world.y < -1.45 and biome >= 1.5 {
                     let mwarp = vec2f(fbm(uv * 0.48 + vec2f(time * 0.15, -time * 0.11)), fbm(uv * 0.48 + vec2f(4.2 - time * 0.12, 2.3)))
                     let wave = fbm(uv * 0.78 + (mwarp - 0.5) * 1.35 + time * 0.24) + 0.32 * noise(uv * 3.1 - time * 0.45)
                     let crust = smoothstep(0.36, 0.70, wave)
-                    let magma = mix(vec3f(0.24, 0.024, 0.014), vec3f(1.16, 0.46, 0.045), crust)
-                    magma += vec3f(1.08, 0.84, 0.24) * smoothstep(0.74, 0.95, wave)
+                    let magma = mix(vec3f(0.036, 0.002, 0.001), vec3f(2.9, 0.48, 0.015), crust)
+                    magma += vec3f(3.0, 1.55, 0.14) * smoothstep(0.74, 0.95, wave)
                     c = magma
+                    useLights = false
                 }
                 if is_dungeon and not up and world.y < -0.9 and biome >= 1.5 {
-                    c += vec3f(0.45, 0.11, 0.025) * clamp((-world.y - 0.9) / 0.675, 0.0, 1.0)
+                    c += vec3f(0.95, 0.12, 0.012) * clamp((-world.y - 0.9) / 0.675, 0.0, 1.0)
                 }
-            } else {
-                c *= 0.59 + 0.41 * smoothstep(0.0, 0.77, world.y)
-                c += vec3f(0.093, 0.109, 0.12) * pow(grazing, 4.0)
-            }
-            if kind == 4 { c *= 0.44 + 0.56 * smoothstep(0.02, 0.96, dot(q, q)) }
-            if kind == 7 {
-                let pulse = 0.5 + 0.5 * sin(3.0 * time - radius * 9.0)
-                let gateTint = mix(vec3f(1.0, 0.51, 0.16), vec3f(0.24, 0.96, 0.88), albedo.r)
-                c += gateTint * (rune + (0.11 + 0.18 * pulse) * (1.0 - smoothstep(0.75, 1.0, radius)))
             }
         } else if timber {
-            let shadowing = sun()
+            let shadowing = sun(normal, key)
             let variation = hash(vec2f(floor(pitch), floor(plankUV.y)))
             let aged = smoothstep(0.35, 0.87, oak.a) * 0.57
-            c = mix(c, vec3f(0.408, 0.351, 0.282), aged)
-            c *= (0.47 + oak.b) * (0.79 + 0.36 * variation)
-            if not brace { c *= 0.295 + 0.705 * joint }
+            let base = mix(albedo, vec3f(0.408, 0.351, 0.282), aged)
+            base *= (0.47 + oak.b) * (0.79 + 0.36 * variation)
+            if not brace { base *= 0.295 + 0.705 * joint }
             if not up {
-                let edge = abs(fract(uv.x + 0.5) - 0.5)
-                let post = smoothstep(0.37, 0.39, edge)
-                c *= 1.0 - 0.26 * post - 0.28 * exp(-95.0 * abs(edge - 0.384))
+                let pEdge = abs(fract(uv.x + 0.5) - 0.5)
+                let post = smoothstep(0.37, 0.39, pEdge)
+                base *= 1.0 - 0.26 * post - 0.28 * exp(-95.0 * abs(pEdge - 0.384))
             }
-            c *= 0.62 + 0.38 * smoothstep(0.0, 0.138, min(fract(world.y), 1.0 - fract(world.y)))
-            c *= sqrt(ambient + daylight * facing * shadowing)
-            c += vec3f(1.0, 0.77, 0.48) * 0.19 * pow(halfLight, 45.0) * shadowing
+            base *= 0.62 + 0.38 * smoothstep(0.0, 0.138, min(fract(world.y), 1.0 - fract(world.y)))
+            pbrAlbedo = toLinear(base)
+            pbrRough = mix(0.46, 0.84, clamp((1.0 - joint) * 0.65 + aged * 0.55, 0.0, 1.0))
+            let ndl = max(0.0, dot(normal, key))
+            let ndv = max(0.001, dot(normal, look))
+            let diff = pbrAlbedo * 0.31830988 * 2.2 * daylight * ndl * shadowing
+            let spec = ggxSpec(normal, look, key, pbrRough, pbrF0) * daylight * ndl * shadowing
+            let env = envProbe(reflect(-look, normal), key, pbrRough, vault, ministry, dungeon, biome)
+            c = pbrAlbedo * ambient + diff + spec + env * fresnelRough(ndv, pbrF0, pbrRough) * 0.18
         } else if kind == 3 {
-            c *= 1.11 + 0.065 * sin(time * 4.0 + world.x)
+            let pulse = 1.0 + 0.08 * sin(time * 4.0 + world.x)
+            c = toLinear(albedo) * 2.85 * pulse
+            useLights = false
         } else if kind == 5 {
-            c *= sqrt(ambient + daylight * facing * sun())
-            c += vec3f(0.169, 0.096, 0.041) * grazing
+            pbrAlbedo = toLinear(albedo)
+            pbrRough = 0.68
+            let shadowing = sun(normal, key)
+            let ndl = max(0.0, dot(normal, key))
+            c = pbrAlbedo * (ambient + daylight * ndl * shadowing * 0.70) + ggxSpec(normal, look, key, pbrRough, pbrF0) * daylight * ndl * shadowing
         } else if kind == 6 {
             let heart = 0.5 + 0.5 * sin(3.0 * time + world.y * 6.0)
-            c *= 0.58 + 0.94 * facing + 0.21 * heart
-            c += vec3f(0.38, 0.69, 0.77) * pow(grazing, 2.0) + 0.055
+            let base = toLinear(albedo)
+            let ndl = max(0.0, dot(normal, key))
+            let fres = pow(clamp(1.0 - abs(dot(normal, look)), 0.00001, 1.0), 2.2)
+            c = base * (0.55 + 1.25 * ndl + 0.35 * heart) + vec3f(0.18, 0.88, 1.42) * fres + base * 0.16
+            pbrAlbedo = base
+            pbrRough = 0.18
         } else if kind == 34 {
-            let scatter = pow(max(0.0, dot(-look, key)), 3.0)
-            let direct = sun() * (0.32 + 0.33 * facing + 0.61 * scatter)
-            let blade = vec3f(albedo.rg, 0.131 + 0.04 * albedo.b)
-            c = blade * (0.28 + 0.84 * albedo.b) * (vec3f(0.59, 0.72, 0.69) + vec3f(1.27, 0.94, 0.38) * direct)
+            let scatter = pow(clamp(dot(-look, key), 0.00001, 1.0), 3.0)
+            let shadowing = sun(normal, key)
+            let ndl = max(0.0, dot(normal, key))
+            let direct = shadowing * (0.34 + 0.36 * ndl + 0.72 * scatter)
+            let blade = toLinear(vec3f(albedo.rg, 0.131 + 0.04 * albedo.b))
+            c = blade * (0.28 + 0.92 * albedo.b) * (ambient * 1.15 + daylight * 0.52 * direct)
+            pbrAlbedo = blade
+            pbrRough = 0.66
         } else if kind == 49 {
             // Freshly broken rock has a dry, granular cut without mortar.
             let rough = 0.57 + 0.6 * grain.b + 0.24 * grain.a
-            c *= rough * (ambient + facing * sun() * daylight * 0.77)
-            c += vec3f(0.13, 0.092, 0.047) * pow(grazing, 4.0)
+            pbrAlbedo = toLinear(albedo * rough)
+            pbrRough = 0.92
+            let ndl = max(0.0, dot(normal, key))
+            c = pbrAlbedo * (ambient + daylight * ndl * sun(normal, key) * 0.68)
         } else if kind == 46 or kind == 47 {
             // Fractured basalt plates and a more porous, sun-bleached mask.
-            let frost = vec3f(0.39, 0.53, 0.86) * pow(grazing, 3.0)
-            let sheen = pow(halfLight, 34.0) * sun()
+            let shadowing = sun(normal, key)
             let mineral = 0.57 * grain.b + 0.37 * broad.b + 0.59
-            c *= mineral * sqrt(ambient + daylight * facing * sun())
+            pbrAlbedo = toLinear(albedo * mineral)
+            pbrRough = select(0.56, 0.32, kind == 46)
+            pbrF0 = select(vec3f(0.04), vec3f(0.055), kind == 46)
+            let ndl = max(0.0, dot(normal, key))
+            let ndv = max(0.001, dot(normal, look))
+            let spec = ggxSpec(normal, look, key, pbrRough, pbrF0) * daylight * ndl * shadowing
+            let env = envProbe(reflect(-look, normal), key, pbrRough, vault, ministry, dungeon, biome)
+            let frost = vec3f(0.18, 0.36, 0.98) * pow(clamp(1.0 - ndv, 0.00001, 1.0), 3.0)
+            c = pbrAlbedo * (ambient + daylight * ndl * shadowing * 0.72) + spec + env * fresnelRough(ndv, pbrF0, pbrRough) * 0.24
             if kind == 46 {
-                let edge = 1.0 - smoothstep(0.0, 0.042, facets(uv * 2.73 + grain.gb * 0.12))
-                let vein = edge * smoothstep(0.53, 0.77, grain.a)
-                c += frost * 0.49 + vec3f(0.66, 0.58, 0.48) * sheen
-                c += vec3f(0.73, 0.121, 0.029) * vein
+                let pEdge = 1.0 - smoothstep(0.0, 0.042, facets(uv * 2.73 + grain.gb * 0.12))
+                let vein = pEdge * smoothstep(0.53, 0.77, grain.a)
+                c += frost * 0.55 + vec3f(2.2, 0.18, 0.014) * vein
             } else {
-                c += frost * 0.26 + vec3f(0.15, 0.11, 0.069) * sheen
+                c += frost * 0.28
             }
         } else if kind == 48 {
             let pulse = 0.64 + 0.15 * sin(time * 4.7 + world.y * 1.2) + 0.53 * grain.b
-            c *= vec3f(2.65, 1.44, 1.18) * pulse
+            c = toLinear(albedo) * vec3f(5.2, 2.2, 1.1) * pulse
+            useLights = false
         } else if kind == 45 {
-            let transmission = 0.036 + 0.105 * max(0.0, dot(-look, key))
-            c *= 0.43 + 0.38 * sky + vec3f(1.06, 0.87, 0.62) * sun() * (facing + transmission)
-            c *= 0.51 + 0.82 * grain.b
+            let transmission = 0.045 + 0.28 * max(0.0, dot(-look, key))
+            let base = toLinear(albedo * (0.51 + 0.82 * grain.b))
+            let ndl = max(0.0, dot(normal, key))
+            c = base * (ambient * 1.1 + daylight * sun(normal, key) * (ndl * 0.62 + transmission))
+            pbrAlbedo = base
+            pbrRough = 0.62
         } else if kind == 9 or kind == 33 {
-            let shadowing = sun()
-            let reflected = reflect(-look, normal)
-            let horizon = exp(-12.0 * abs(reflected.y - 0.18))
-            let rim = pow(grazing, 4.0)
-            let spec = pow(halfLight, 64.0) * shadowing
-            let skyLight = smoothstep(-0.19, 0.46, reflected.y)
+            // True metallic PBR brass/gold/iron catching environment probes & lights.
+            let shadowing = sun(normal, key)
             let patina = 0.69 + 0.53 * grain.b
-            c *= (0.544 + 0.32 * skyLight + 0.32 * horizon + 0.74 * facing * shadowing) * patina
+            let base = albedo * patina
+            let metal = 0.90
             if kind == 33 {
                 let at = vec2f(fract(uv.x * 4.0 + 0.5) - 0.5, (fract(uv.y) - 0.497) * 4.0)
                 let head = vec2f(at.x, abs(at.y) - 1.68)
                 let rivet = 1.0 - smoothstep(0.043, 0.085, length(head))
-                c *= 0.84 + 0.6 * grain.b
-                c += vec3f(0.19, 0.122, 0.067) * smoothstep(0.56, 0.87, stain)
-                if not up { c *= 1.0 + rivet * (0.49 + 9.0 * head.y) }
+                base *= 0.84 + 0.6 * grain.b
+                let rust = smoothstep(0.56, 0.87, stain)
+                base = mix(base, base + vec3f(0.19, 0.122, 0.067), rust)
+                metal = mix(0.86, 0.30, rust)
+                if not up { base *= 1.0 + rivet * (0.49 + 9.0 * head.y) }
             }
-            c += vec3f(1.0, 0.78, 0.44) * (spec + 0.105 * rim)
-            c += vec3f(0.09, 0.149, 0.20) * skyLight * rim
+            pbrAlbedo = toLinear(base)
+            pbrMetal = metal
+            pbrRough = clamp(0.20 + 0.30 * (1.0 - grain.b), 0.16, 0.62)
+            pbrF0 = mix(vec3f(0.04), pbrAlbedo, pbrMetal)
+            let ndl = max(0.0, dot(normal, key))
+            let ndv = max(0.001, dot(normal, look))
+            let diff = pbrAlbedo * (1.0 - pbrMetal) * 0.31830988 * 2.2 * (ambient + daylight * ndl * shadowing)
+            let spec = ggxSpec(normal, look, key, pbrRough, pbrF0) * daylight * ndl * shadowing
+            let env = envProbe(reflect(-look, normal), key, pbrRough, vault, ministry, dungeon, biome)
+            c = diff + spec + env * fresnelRough(ndv, pbrF0, pbrRough) * 0.92 + pbrAlbedo * ambient * 0.12
         } else if kind == 38 or kind == 39 {
-            let diffuse = max(0.0, 0.26 + 0.74 * dot(normal, key)) * sun()
-            let velvet = pow(grazing, 3.0)
-            c *= sqrt(ambient + daylight * diffuse)
-            if kind == 38 { c += albedo * vec3f(0.154, 0.112, 0.092) }
-            else { c += vec3f(0.114, 0.121, 0.136) * velvet }
+            let shadowing = sun(normal, key)
+            let ndl = max(0.0, 0.26 + 0.74 * dot(normal, key)) * shadowing
+            let velvet = pow(clamp(1.0 - abs(dot(normal, look)), 0.00001, 1.0), 3.0)
+            pbrAlbedo = toLinear(albedo)
+            pbrRough = select(0.76, 0.90, kind == 39)
+            c = pbrAlbedo * (ambient + daylight * ndl * 0.68)
+            if kind == 38 { c += pbrAlbedo * vec3f(0.06, 0.04, 0.03) }
+            else { c += (pbrAlbedo * 0.22 + vec3f(0.04, 0.04, 0.05)) * velvet }
         } else if kind == 37 {
-            c *= sqrt(ambient + daylight * facing * sun())
-            c += vec3f(0.131, 0.095, 0.065) * (pow(grazing, 4.0) + pow(halfLight, 22.0))
+            let shadowing = sun(normal, key)
+            let ndl = max(0.0, dot(normal, key))
+            pbrAlbedo = toLinear(albedo)
+            pbrRough = 0.56
+            c = pbrAlbedo * (ambient + daylight * ndl * shadowing * 0.68) + ggxSpec(normal, look, key, pbrRough, pbrF0) * daylight * ndl * shadowing
         } else if kind == 8 or kind == 12 or kind == 14 or kind >= 40 {
-            let shadowing = sun()
-            let diff = facing * shadowing
-            let rim = pow(grazing, 3.0)
-            let spec = pow(halfLight, 49.0) * shadowing
-            let stitching = 0.0
-            let fiber = 0.5
-            if kind >= 40 {
-                let pattern = sample_grad(slate, cloth, clothDx, clothDy)
-                fiber = pattern.b
-                stitching = goldwork(cloth, clothScale, kind)
-                c *= 0.78 + 0.21 * pattern.a + 0.28 * fiber
-                if kind == 40 {
-                    c *= 0.61 + 0.39 * smoothstep(0.025, 0.074, min(cloth.x, 1.0 - cloth.x))
-                    c *= 0.67 + 0.33 * smoothstep(0.08, 0.36, cloth.y)
-                }
-                if kind == 41 {
-                    let panel = abs(cloth.x - 0.5)
-                    c *= 0.52 + 0.48 * smoothstep(0.011, 0.039, 0.5 - panel)
-                }
-                if kind == 42 { c *= 0.71 + 0.63 * cloth.y }
-                if kind == 43 {
-                    let seam = abs(fract(cloth.x * 6.0 + 0.092 * cloth.y) - 0.5)
-                    c *= 0.58 + 0.42 * smoothstep(0.56, 1.0, 1.0 - 0.43 * cloth.y)
-                    c *= 0.72 + 0.28 * smoothstep(0.0, 0.035, seam)
-                }
-            }
-            c *= sqrt(ambient + daylight * diff)
-            c += vec3f(0.64, 0.42, 0.17) * rim * (0.08 + 0.51 * diff)
-            if kind == 8 or kind >= 40 {
-                c += albedo * (0.13 + 0.11 * pow(grazing, 2.0))
-                c += vec3f(0.096, 0.132, 0.18) * rim * (0.3 + sky)
-                let thread = vec3f(0.84, 0.618, 0.301) * (0.54 + 0.52 * fiber + 0.65 * diff + 0.26 * rim)
-                c = mix(c, thread, stitching)
-            }
+            let shadowing = sun(normal, key)
+            let ndl = max(0.0, dot(normal, key))
+            let ndv = max(0.001, dot(normal, look))
+            let grazing = pow(clamp(1.0 - ndv, 0.00001, 1.0), 3.2)
             if kind == 12 {
+                // Crystal clear dielectric ice with facet veins and sky/vault reflections.
                 let fracture = facets(uv * 1.73 + 0.067 * v)
                 let split = 1.0 - smoothstep(0.002, 0.021 + 0.09 * aa, fracture)
                 let frost = smoothstep(0.78, 1.27, v + 0.19 * broad.a)
                 let chips = 1.0 - smoothstep(0.006, 0.076, fracture)
-                let sheen = reflection(reflect(-look, normal), key)
-                c = mix(vec3f(0.042, 0.449, 0.711), vec3f(0.567, 0.867, 0.975), frost)
-                c *= 0.69 + 0.27 * diff + 0.29 * grain.b
-                c += vec3f(0.394, 0.631, 0.67) * (0.32 * chips + 0.53 * split + spec)
-                c += sheen * (0.052 + 0.23 * rim)
-            }
-            if kind == 14 {
-                if mod(coord.x + coord.y * 2.0, 4.0) > 1.0 { discard }
-                c = mix(c, vec3f(0.32, 0.68, 0.94), 0.65) + rim * 0.2
+                let iceCol = mix(vec3f(0.042, 0.449, 0.711), vec3f(0.567, 0.867, 0.975), frost)
+                pbrAlbedo = toLinear(iceCol) * (0.69 + 0.29 * grain.b)
+                pbrRough = 0.14
+                pbrF0 = vec3f(0.045)
+                let env = envProbe(reflect(-look, normal), key, pbrRough, vault, ministry, dungeon, biome)
+                let spec = ggxSpec(normal, look, key, pbrRough, pbrF0) * daylight * ndl * shadowing
+                c = pbrAlbedo * (ambient * 1.15 + daylight * ndl * shadowing * 0.56)
+                c += vec3f(0.14, 0.48, 0.68) * (0.38 * chips + 0.68 * split)
+                c += spec + env * fresnelRough(ndv, pbrF0, pbrRough) * 0.85
+                c += vec3f(0.06, 0.26, 0.52) * grazing
+            } else {
+                let stitching = 0.0
+                let fiber = 0.5
+                let base = albedo
+                if kind >= 40 {
+                    let pattern = sample_grad(slate, cloth, clothDx, clothDy)
+                    fiber = pattern.b
+                    stitching = goldwork(cloth, clothScale, kind)
+                    base *= 0.78 + 0.21 * pattern.a + 0.28 * fiber
+                    if kind == 40 {
+                        base *= 0.61 + 0.39 * smoothstep(0.025, 0.074, min(cloth.x, 1.0 - cloth.x))
+                        base *= 0.67 + 0.33 * smoothstep(0.08, 0.36, cloth.y)
+                    }
+                    if kind == 41 {
+                        let panel = abs(cloth.x - 0.5)
+                        base *= 0.52 + 0.48 * smoothstep(0.011, 0.039, 0.5 - panel)
+                    }
+                    if kind == 42 { base *= 0.71 + 0.63 * cloth.y }
+                    if kind == 43 {
+                        let seam = abs(fract(cloth.x * 6.0 + 0.092 * cloth.y) - 0.5)
+                        base *= 0.58 + 0.42 * smoothstep(0.56, 1.0, 1.0 - 0.43 * cloth.y)
+                        base *= 0.72 + 0.28 * smoothstep(0.0, 0.035, seam)
+                    }
+                }
+                let woolLin = toLinear(base)
+                let goldLin = vec3f(0.84, 0.48, 0.10) * (0.68 + 0.55 * fiber)
+                pbrAlbedo = mix(woolLin, goldLin, stitching)
+                pbrMetal = stitching * 0.92
+                pbrRough = mix(0.82, 0.22, stitching)
+                pbrF0 = mix(vec3f(0.04), pbrAlbedo, pbrMetal)
+                let kD = (vec3f(1.0) - pbrF0) * (1.0 - pbrMetal)
+                let diff = kD * pbrAlbedo * 0.31830988 * 2.2 * (ambient + daylight * ndl * shadowing)
+                let spec = ggxSpec(normal, look, key, pbrRough, pbrF0) * daylight * ndl * shadowing
+                let env = envProbe(reflect(-look, normal), key, pbrRough, vault, ministry, dungeon, biome)
+                // Microfiber velvet grazing sheen on wool cloth; crisp reflection on goldwork.
+                let sheen = (woolLin * 0.42 + vec3f(0.04, 0.06, 0.10) * (0.3 + sky)) * grazing * (1.0 - stitching)
+                c = diff + spec + sheen + env * fresnelRough(ndv, pbrF0, pbrRough) * mix(0.08, 0.95, pbrMetal)
+                c += woolLin * 0.26 * (1.0 - stitching)
+                c += vec3f(0.18, 0.10, 0.03) * grazing * ndl * shadowing * (1.0 - stitching)
+                if kind == 14 {
+                    if mod(coord.x + coord.y * 2.0, 4.0) > 1.0 { discard }
+                    c = mix(c, vec3f(0.08, 0.48, 1.05), 0.68) + vec3f(0.06, 0.14, 0.28) * grazing
+                    useLights = false
+                }
             }
         } else if kind == 11 {
-            // Two travelling ripples bend the same mountains and sunlight
-            // seen above the wall. The submerged pattern moves more slowly.
+            // 3-layer animated water ripples, caustics, Fresnel reflections & 16-light glints.
             let flow = time * vec2f(0.021, -0.035)
-            let lod = 2.7 + 2.8 * smoothstep(13.0, 68.0, d)
+            let lod = 2.4 + 2.6 * smoothstep(13.0, 68.0, d)
             let a = sample_level(slate, uv * vec2f(0.107, 0.247) + flow, lod)
             let b = sample_level(slate, uv.yx * vec2f(0.31, 0.17) - flow * 0.72, lod)
-            let slope = (a.rg + b.gr - 1.0) + vec2f(0.023, 0.067) * sin(uv.yx * 7.1 + time * 2.28 + a.a * 2.4)
+            let cap = sin(uv.yx * 9.3 + time * 2.85 + a.a * 3.1) * 0.028 + sin(uv * 13.7 - time * 1.9 + b.a * 2.2) * 0.014
+            let slope = (a.rg + b.gr - 1.0) * 0.95 + cap
             let ripple = normalize(n + tangent * slope.x + bitangent * slope.y)
-            let ray = reflect(-look, ripple)
-            let fresnel = 0.097 + 0.69 * pow(1.0 - abs(dot(ripple, look)), 4.0)
+            let reflRay = reflect(-look, ripple)
+            let ndv = clamp(dot(ripple, look), 0.001, 1.0)
+            let fWater = fresnel(ndv, vec3f(0.02)).r
             let caustic = facets(uv * 2.74 + 0.27 * vec2f(a.a, b.a) + flow)
-            let bed = mix(vec3f(0.019, 0.226, 0.371), vec3f(0.046, 0.447, 0.57), 0.61 * a.a + 0.39 * b.a)
-            let shadowing = sun()
-            bed += vec3f(0.067, 0.174, 0.154) * shadowing * exp(-19.0 * caustic)
-            let skyTint = reflection(ray, key) * vec3f(0.49, 0.842, 0.98)
-            c = mix(bed * (0.79 + 0.38 * shadowing), skyTint, fresnel)
-            c += vec3f(1.0, 0.9, 0.67) * 3.6 * shadowing * pow(max(0.0, dot(ray, key)), 480.0)
+            let shadowing = sun(ripple, key)
+            let bed = mix(vec3f(0.003, 0.055, 0.195), vec3f(0.008, 0.145, 0.365), 0.61 * a.a + 0.39 * b.a)
+            bed += vec3f(0.028, 0.115, 0.145) * shadowing * exp(-18.0 * caustic)
+            let skyTint = envProbe(reflRay, key, 0.05, vault, ministry, dungeon, biome) * vec3f(0.42, 0.78, 1.15)
+            c = mix(bed * (0.85 + 0.55 * shadowing), skyTint, clamp(0.08 + fWater * 0.78, 0.0, 0.72))
+            c += ggxSpec(ripple, look, key, 0.045, vec3f(0.02)) * daylight * max(0.0, dot(ripple, key)) * shadowing * 1.65
+            pbrN = ripple
+            pbrAlbedo = bed
+            pbrRough = 0.045
+            pbrF0 = vec3f(0.02)
         } else if kind == 16 or kind == 29 or kind == 30 {
             let local = (albedo * 255.0 - 128.0) / 127.0
             let p = uv * 3.6
             let opacity = 0.85
             if kind == 29 {
                 if not front { discard }
-                let n = normalize(local)
+                let sn = normalize(local)
                 // Twelve complete repeats. The pattern meets at the rear seam.
-                p = vec2f(atan2(n.z, n.x) * 3.30797, acos(clamp(n.y, -1.0, 1.0)) * 3.31)
-                opacity = 0.57 + 0.53 * pow(1.0 - abs(dot(n, look)), 2.0)
+                p = vec2f(atan2(sn.z, sn.x) * 3.30797, acos(clamp(sn.y, -1.0, 1.0)) * 3.31)
+                opacity = 0.57 + 0.53 * pow(clamp(1.0 - abs(dot(sn, look)), 0.00001, 1.0), 2.0)
             }
             let trim = 0.0
             let gold = 0.0
             if kind == 30 {
                 p = local.xy * 3.6
-                let edge = length(local.xy)
+                let pEdge = length(local.xy)
                 let inner = abs(local.x) - abs(local.z)
-                let rim = max(smoothstep(0.968, 0.982, edge), 1.0 - smoothstep(0.004, 0.012, abs(edge - 0.913)))
+                let rim = max(smoothstep(0.968, 0.982, pEdge), 1.0 - smoothstep(0.004, 0.012, abs(pEdge - 0.913)))
                 let stripe = 1.0 - smoothstep(0.003, 0.012, abs(inner))
-                let notch = step(0.83, edge) * step(0.982, cos(atan2(local.y, local.x) * 16.0 - time * 1.9))
+                let notch = step(0.83, pEdge) * step(0.982, cos(atan2(local.y, local.x) * 16.0 - time * 1.9))
                 trim = max(rim, max(stripe, notch))
                 // Gold marks the flat return zone while the two blue
                 // wings keep their lateral deflection.
@@ -594,14 +819,17 @@ shader fragment {
             let b = fract(p / cell + 0.5) * cell - cell * 0.5
             let h = abs(select(a, b, dot(b, b) < dot(a, a)))
             let border = max(h.y, dot(h, vec2f(0.866, 0.5)))
-            let sweep = pow(0.5 + 0.5 * cos(p.y * 1.31 - time * 4.5), 5.0)
+            let sweep = pow(max(0.0, 0.5 + 0.5 * cos(p.y * 1.31 - time * 4.5)), 5.0)
             if border < 0.483 - 0.023 * sweep and trim < 0.34 { discard }
-            c = mix(vec3f(0.061, 0.54, 0.94), vec3f(0.57, 0.98, 1.0), sweep)
-            c *= 0.49 + 0.76 * opacity
-            c = mix(c, vec3f(1.55, 0.91, 0.26), gold) * (1.0 + 1.5 * trim)
+            c = mix(vec3f(0.018, 0.36, 1.25), vec3f(0.32, 1.28, 1.95), sweep)
+            c *= 0.45 + 0.72 * opacity
+            c = mix(c, vec3f(2.95, 1.25, 0.14), gold) * (1.0 + 1.45 * trim)
+            useLights = false
         } else if kind == 17 or kind == 27 {
             c = flame(albedo.gb, albedo.r * 31.0, time, kind == 27)
+            useLights = false
         }
+
         if kind >= 20 and kind <= 23 {
             let hook = kind == 21 or kind == 23
             let side = -q.y - radius * 0.3
@@ -612,40 +840,56 @@ shader fragment {
             let rim = max(step(0.93, radius), select(0.0, 1.0, hook and side < 0.048))
             let ticks = step(0.82, radius) * (1.0 - step(0.91, radius)) * marks
             let fill = 1.0 - smoothstep(0.012, 0.038, abs(radius - charge))
-            let color = mix(vec3f(1.0, 0.24, 0.048), vec3f(1.0, 0.77, 0.31), charge)
+            let color = mix(vec3f(2.6, 0.24, 0.004), vec3f(3.1, 1.05, 0.012), charge)
             if kind >= 22 {
                 let shock = max(0.0, 1.0 - abs(radius - (1.0 - charge * charge)) * 8.0)
                 let cracks = step(0.85, cos(angle * 9.0 + 1.6 * v))
                 if hash(floor(coord.xy)) > (0.25 + shock + 0.75 * cracks) * charge { discard }
-                c = vec3f(1.0, 0.28, 0.032) * charge + vec3f(1.0, 0.72, 0.43) * shock
+                c = vec3f(2.9, 0.38, 0.008) * charge + vec3f(3.4, 1.25, 0.04) * shock
+                useLights = false
             } else {
                 let line = max(rim, max(fill, ticks))
-                let tint = mix(c, vec3f(0.76, 0.084, 0.033), 0.22 + 0.38 * charge)
-                c = mix(tint, color, line) + vec3f(0.5, 0.33, 0.12) * fill
-                c += vec3f(0.16, 0.075, 0.01) * rim
+                let tint = mix(c, vec3f(0.85, 0.04, 0.002), 0.25 + 0.38 * charge)
+                c = mix(tint, color, line) + vec3f(0.95, 0.32, 0.008) * fill
+                c += vec3f(0.28, 0.06, 0.002) * rim
             }
         }
-        let shine = glow(normal)
-        c += select(shine, shine * 1.28, dungeon)
+
+        if useLights {
+            let lightSum = pointLights(pbrAlbedo, pbrN, look, pbrRough, pbrMetal, pbrF0)
+            if kind == 11 {
+                c += lightSum * 1.45
+            } else {
+                c += select(lightSum, lightSum * 1.32, dungeon or vault)
+            }
+        }
+
         let sunward = max(0.0, dot(-look, key))
-        let fog = pow(sunward, 5.0)
-        let haze = mix(vec3f(0.535, 0.626, 0.715), vec3f(1.04, 0.812, 0.536), fog)
+        let fog = pow(max(0.0, sunward), 6.0)
+        let haze = mix(vec3f(0.25, 0.36, 0.49), vec3f(1.32, 0.74, 0.28), fog)
         if frame.eye.y > 80.0 {
-            if kind == 1 { c *= 0.69 }
-            if kind == 2 { c *= 1.38 }
-        } else if vault and frame.eye.y >= 9.0 {
+            if kind == 1 { c *= 0.44 }
+            if kind == 2 { c *= 2.02 }
+        } else if vault and frame.eye.y >= select(9.0, 16.0, ministry) {
             // The overhead cutaway is outside the roof. Keep the two
             // routes visible when zooming out over the entire hall.
-            c *= vec3f(1.19, 1.16, 1.13)
+            c *= vec3f(1.48, 1.40, 1.32)
+        } else if ministry {
+            c += volumetricHaze(look, d) * 0.75
+            c = mix(c, vec3f(0.006, 0.020, 0.018), 1.0 - exp(-0.0052 * max(0.0, d - 12.0)))
         } else if vault {
-            c = mix(c, vec3f(0.08, 0.105, 0.19), 1.0 - exp(-0.013 * max(0.0, d - 5.0)))
+            c += volumetricHaze(look, d) * 0.85
+            c = mix(c, vec3f(0.010, 0.016, 0.044), 1.0 - exp(-0.013 * max(0.0, d - 5.0)))
         } else if dungeon {
-            let caveFog = vec3f(0.046, 0.042, 0.068)
-            if biome > 0.5 and biome < 1.5 { caveFog = vec3f(0.038, 0.072, 0.112) }
-            else if biome >= 1.5 { caveFog = vec3f(0.072, 0.034, 0.042) }
+            c += volumetricHaze(look, d)
+            let caveFog = vec3f(0.005, 0.004, 0.009)
+            if biome > 0.5 and biome < 1.5 { caveFog = vec3f(0.003, 0.009, 0.020) }
+            else if biome >= 1.5 { caveFog = vec3f(0.012, 0.003, 0.005) }
             c = mix(c, caveFog, 1.0 - exp(-0.0155 * max(0.0, d - 3.5)))
         } else {
-            c = mix(c, haze, 1.0 - exp(-(0.0067 + 0.0042 * fog) * max(0.0, d - 3.5)))
+            let heightFade = exp(-0.075 * max(0.0, world.y))
+            let density = (0.0046 + 0.0032 * fog) * (0.45 + 0.55 * heightFade)
+            c = mix(c, haze, 1.0 - exp(-density * max(0.0, d - 3.5)))
         }
         pixel = vec4f(c, coord.w)
     }

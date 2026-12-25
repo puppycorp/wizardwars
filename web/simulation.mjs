@@ -3,12 +3,12 @@
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 export const modes = ['Duel', 'Survival', 'Sandbox', 'Battle Royale', 'Zombie Escape',
-  'Campaign', 'Nexus 5v5', 'Boss Hunt', 'Dungeon'];
+  'Campaign', 'Nexus 5v5', 'Boss Hunt', 'Dungeon', 'Capture the Flag'];
 export const builds = ['Ember', 'Tempest', 'Weaver'];
-export const arenas = ['Courtyard', 'The Vault'];
+export const arenas = ['Courtyard', 'The Vault', 'The Ministry'];
 export const validArena = (mode, arena) => Number.isInteger(mode) && !!modes[mode] &&
-  (arena === 0 || (arena === 1 && mode <= 3));
-export const limit = mode => mode === 0 ? 2 : mode === 6 ? 10 : 8;
+  (arena === 0 || ((arena === 1 || arena === 2) && (mode <= 3 || mode === 9)));
+export const limit = mode => mode === 0 ? 2 : (mode === 6 || mode === 9) ? 10 : 8;
 
 export class Game {
   constructor(module, device) {

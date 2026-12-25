@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 GAME = str(Path("target/wizardwars").resolve())
-MODES = ("duel", "survival", "sandbox", "royale", "escape", "campaign", "moba", "boss", "dungeon")
+MODES = ("duel", "survival", "sandbox", "royale", "escape", "campaign", "moba", "boss", "dungeon", "ctf")
 
 
 def line(process, expected):
@@ -173,7 +173,7 @@ if __name__ == "__main__":
     headless()
     menu()
     cases = [(mode, 2, 480) for mode in range(len(MODES))]
-    cases += [(mode, size, 405) for mode, size in enumerate((2, 8, 4, 8, 4, 3, 10, 6, 4)) if size > 2]
+    cases += [(mode, size, 405) for mode, size in enumerate((2, 8, 4, 8, 4, 3, 10, 6, 4, 6)) if size > 2]
     with ThreadPoolExecutor(max_workers=3) as pool:
         for report in pool.map(match, cases):
             print(report, flush=True)

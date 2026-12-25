@@ -25,7 +25,7 @@ fn fit_cut(field,c,previous) {
     if !fracture_remaining(m) {fracture_forget(field,c);return 0;}
     let cost=detail_cost(m);
     let budget=detail_budget;
-    if arena_id!=VAULT {budget=budget/2;}
+    if !indoor_arena() {budget=budget/2;}
     if detail_used+cost>budget {fracture_forget(field,c);return 0;}
     detail_used=detail_used+cost;return 1;
 }

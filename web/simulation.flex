@@ -7,8 +7,6 @@ fn require(ok,message) {
     if !ok {syscall(231,message,0,0,0,0,0);}
     return ok;
 }
-fn render__sin(angle) {return fixed3_sin(angle);}
-fn render__cos(angle) {return fixed3_cos(angle);}
 fn gui__zero(p,n) {return bytes_fill(p,0,n);}
 
 fn web_init() {

@@ -41,6 +41,43 @@ fn place_loot_at(x,y,z,k) {
 }
 fn stock() {
     bytes_fill(loot,0,loot_max*80);bytes_fill(loot_bodies,0,loot_max*chunk_size);
+    if arena_id==MINISTRY {
+        // North & South Sanctums.
+        let side= -1;
+        while side<=1 {
+            place_loot(6000*side,38000*side,STAFF);
+            place_loot(-6000*side,38000*side,KATANA);
+            place_loot(11000*side,39000*side,POTION);
+            place_loot(-11000*side,39000*side,POTION);
+            // Central Rotunda & Sky-Viaducts.
+            place_loot(7000*side,7000*side,HELM);
+            place_loot(-7000*side,7000*side,TONIC);
+            place_loot_at(0,vault_deck_y,21000*side,POTION);
+            // West Courtroom & East Mysteries upper galleries.
+            place_loot_at(-38000,vault_deck_y,12000*side,BOMB);
+            place_loot_at(38000,vault_deck_y,12000*side,TONIC);
+            side=side+2;
+        }
+        // West Wizengamot Courtroom.
+        place_loot(-33000,3000,CROSSBOW);
+        place_loot_at(-43000,vault_deck_y,0,PLATE);
+        // East Department of Mysteries.
+        place_loot(33000,-3000,ARC);
+        place_loot_at(43000,vault_deck_y,0,PULSE);
+        // NW Ministerial Offices.
+        place_loot(-20000,-30000,PULSE);
+        place_loot_at(-32000,vault_deck_y,-29000,CROSSBOW);
+        // SW Auror Detention Vaults.
+        place_loot(-32000,30000,PLATE);
+        place_loot_at(-32000,vault_deck_y,29000,BOMB);
+        // NE Grand Arcane Library.
+        place_loot(32000,-30000,ARC);
+        place_loot_at(32000,vault_deck_y,-29000,POTION);
+        // SE Crystal Conservatory.
+        place_loot(19000,27000,HELM);
+        place_loot_at(32000,vault_deck_y,29000,TONIC);
+        return 1;
+    }
     if arena_id==VAULT {
         let side= -1;
         while side<=1 {
@@ -219,7 +256,10 @@ fn inventory_tick(p,held,pressed) {
             else {notice(p,"Item unlocked");}
         }else {notice(p,"Spell bound");}
     }
-    if pressed&DROP {discard(p);}
+    if pressed&DROP {
+        if rules==CTF && ctf_carrying(p)>=0 {ctf_drop_flag(p,1);}
+        else {discard(p);}
+    }
     if pressed&PICK {if take(p,closest_pickup(p)) {store64(p+PULL_ITEM,0);}}
     pull_tick(p,held);
     if pressed&RELOAD {reload(p);}
@@ -256,8 +296,9 @@ fn init_fighter(i,kind,side,class,x,y,z,yaw) {
 fn fits(p,x,y,z,h) {return clearance(x,y,z,load64(p+24),h);}
 fn clearance(x,y,z,r,h) {
     let i=0;
-    if arena_id==VAULT && y+h>vault_height {return 0;}
-    if game_abs(x)>49100 || game_abs(z)>49100 || y< -max_terrain_depth()*ledge || y>11500 {return 0;}
+    if indoor_arena() && y+h>vault_height {return 0;}
+    let ceiling=11500;if arena_id==MINISTRY {ceiling=15500;}
+    if game_abs(x)>49100 || game_abs(z)>49100 || y< -max_terrain_depth()*ledge || y>ceiling {return 0;}
     while i<load64(solids) {
         let b=solids+16+i*48;
         if game_overlap(x-r,x+r,b,0) && game_overlap(y,y+h,b,8) && game_overlap(z-r,z+r,b,16) {return 0;}
@@ -286,10 +327,12 @@ fn blink(p) {
     while d>1100 {
         let x=game_x(p)+load64(p+AIM_X)*d/1000000;
         let z=game_z(p)+load64(p+AIM_Z)*d/1000000;
-        let y=as_clamp(game_y(p)+load64(p+AIM_Y)*d/1000000,footing(x,z,load64(p+24)),11000);
+        let top_y=11000;if arena_id==MINISTRY {top_y=14500;}
+        let y=as_clamp(game_y(p)+load64(p+AIM_Y)*d/1000000,footing(x,z,load64(p+24)),top_y);
         if fits(p,x,y,z,load64(p+32)) && !inside_fighter(x,y,z) &&
            scenery_hit(game_x(p),eye(p),game_z(p),x-game_x(p),y-game_y(p),z-game_z(p))>1000000 {
             if !spend(p,spell_cost(p,2400)) {return 0;}
+            if rules==CTF && ctf_carrying(p)>=0 {ctf_drop_flag(p,0);notice(p,"Blink dropped the flag");}
             burst(game_x(p),eye(p),game_z(p),0x92eaff);
             game_place(p,x,y,z);bounds(p);burst(x,y+900,z,0x92eaff);
             store64(p+ROPE,0);return 1;
@@ -313,13 +356,13 @@ fn ice_terrain(hit,x,z,caster,melt) {
     }
     x=(x+50500)/1000-50;z=(z+50500)/1000-50;
     let c=site(x,y,z);
-    if arena_id==VAULT && !inside_vault(x,y,z) {return 0;}
+    if indoor_arena() && !inside_vault(x,y,z) {return 0;}
     if !c || game_abs(x)>48 || game_abs(z)>48 || inside_fighter(x*1000,y*1000,z*1000) {return 0;}
     if melt {
         if load8(c)!=ICE || !spend(caster,spell_cost(caster,500)) {return 0;}
         put_cell(x,y,z,WATER);
     }else {
-        if (load8(c) && load8(c)!=WATER) || (!load8(c) && piece_count>=2048) ||
+        if (load8(c) && load8(c)!=WATER) || (!load8(c) && piece_count>=8192) ||
             (caster && !spend(caster,spell_cost(caster,1400))) {return 0;}
         put_cell(x,y,z,ICE);
     }

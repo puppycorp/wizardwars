@@ -13,8 +13,10 @@ global CAMPAIGN=5;
 global MOBA=6;
 global RAID=7;
 global DUNGEON=8;
+global CTF=9;
 global COURTYARD=0;
 global VAULT=1;
+global MINISTRY=2;
 global arena_id=0;
 global vault_bound=17500;
 global vault_depth=17500;
@@ -25,7 +27,11 @@ global vault_supports=0;
 global vault_deck_y=4000;
 global vault_deck_thickness=450;
 global vault_steps=16;
+global stair_flights=4;
+global vault_stair_x=6000;
 global vault_stair_top=6500;
+global vault_stair_x2=34000;
+global vault_stair_top2=4500;
 global vault_stair_run=500;
 global dungeon_bound=27500;
 global dungeon_floor=1;
@@ -212,19 +218,21 @@ global IMPALE=1272;
 global SEVER_HEAD=1;
 global SEVER_LARM=2;
 global SEVER_RARM=4;
+fn indoor_arena() {return arena_id==VAULT || arena_id==MINISTRY;}
 fn arena_name(id) {
     if id==VAULT {return "The Vault";}
+    if id==MINISTRY {return "The Ministry";}
     return "Courtyard";
 }
 fn valid_arena(mode,id) {
-    return mode>=DUEL && mode<=DUNGEON && (id==COURTYARD || (id==VAULT && mode<=ROYALE));
+    return mode>=DUEL && mode<=CTF && (id==COURTYARD || ((id==VAULT || id==MINISTRY) && (mode<=ROYALE || mode==CTF)));
 }
 // The low byte stays the original mode. Old courtyard recordings and
 // rosters use a zero high byte and keep their exact simulation checksum.
 fn match_code(mode,id) {return mode|(id<<8);}
 fn player_limit(id) {
     if id==DUEL {return 2;}
-    if id==MOBA {return max_players;}
+    if id==MOBA || id==CTF {return max_players;}
     // Keep room for 64 monsters, or the remaining Battle Royale bots.
     return 8;
 }
@@ -293,6 +301,7 @@ fn mode_name(id) {
     if id==MOBA {return "NEXUS 5v5";}
     if id==RAID {return "BOSS HUNT";}
     if id==DUNGEON {return "DUNGEON";}
+    if id==CTF {return "CAPTURE THE FLAG";}
     return "DUEL";
 }
 fn build_name(id) {

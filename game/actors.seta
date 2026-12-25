@@ -165,7 +165,7 @@ actor Fighter[72] inbox 1 {
         let armor = (host_helmet(id) ? 10 : 0) + (host_plate(id) ? 22 : 0)
         let loss = amount * (100 - armor) / 100
         let killed = ask self.set_health(hp - (loss > 0 ? loss : 1)) == 0
-        if killed and state.lane and kind == state.wizard { respawn = 360 }
+        if killed and (state.lane or state.ctf) and kind == state.wizard { respawn = state.ctf ? 270 : 360 }
         host_hit(id, attacker, killed)
         return true
     }
@@ -294,11 +294,12 @@ fn actor_accepts(address: i32) -> bool {
     return id >= 0 and Fighter[id].hp > 0
 }
 
-fn actors_reset(sandbox: bool, royale: bool, lane: bool, dungeon: bool) -> i32 {
+fn actors_reset(sandbox: bool, royale: bool, lane: bool, dungeon: bool, ctf: bool) -> i32 {
     state.sandbox = sandbox
     state.royale = royale
     state.lane = lane
     state.dungeon = dungeon
+    state.ctf = ctf
     for id in 0..72 { despawn(Fighter[id]) }
     return 0
 }

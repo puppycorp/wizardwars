@@ -87,6 +87,7 @@ fn host_hit(id,attacker,killed) {
         store64(p+LEVITATING,0);store64(p+LEV_OWNER,0);store64(p+LEV_TARGET,0);store64(p+LEV_DIST,0);store64(p+FLUNG,0);
         if rules==MOBA {lane_death(p,source);}
         if rules==DUNGEON {dungeon_death(p,source);}
+        if rules==CTF {ctf_drop_flag(p,0);}
         if !(source && sword(ability(source)) && (rag_brute(p) || species(p)==SPIDER)) {
             burst(game_x(p),eye(p),game_z(p),0xffcf70);
         }
@@ -177,6 +178,7 @@ fn cast(p,k,speed,amount,mass,life) {
 }
 fn freeze_fighter(p,owner) {
     if !actor_ice(actor_address(seat(p)),1) {return 0;}
+    if rules==CTF {ctf_drop_flag(p,0);}
     release_grab(p);stop_tracking(p);clear_cuts(seat(p));
     store64(p+ROPE,0);store64(p+CHARGE,0);store64(p+HIDDEN,0);
     store64(p+CHANNEL,0);store64(p+CAST,0);store64(p+HELD,0);
@@ -447,7 +449,10 @@ fn apply_hit(b,q,owner) {
             }else {notice(owner,"Need more mana");}
         }
     }
-    if k==DISARM {discard(q);}
+    if k==DISARM {
+        if rules==CTF && ctf_carrying(q)>=0 {ctf_drop_flag(q,0);}
+        else {discard(q);}
+    }
     if k==ARC {
         store64(q+ARC_HEAT,load64(q+ARC_HEAT)+26);
         if load64(q+ARC_HEAT)>=100 {
@@ -808,9 +813,7 @@ fn weapon(p,held,pressed,spell_btn) {
 fn impact(body,x,y,z,rx,ry,rz) {
     let dx=game_x(body)-x;let dy=game_y(body)-y;let dz=game_z(body)-z;
     let source=0;let mass=material_mass(load64(body+56));
-    if load64(body+IMPACT_TIME) && load64(body+THROWN_BY) {
-        source=source_actor(load64(body+THROWN_BY));
-    }
+    if load64(body+IMPACT_TIME) && load64(body+THROWN_BY) {source=source_actor(load64(body+THROWN_BY));}
     let speed=render_root(dist2(dx,dz)+dy*dy);
     if speed<80 || (!source && (!load64(body+56) || load64(body+THROWN_BY))) {return 0;}
     let force=speed*mass;let damage=as_clamp(force/33,6,56);

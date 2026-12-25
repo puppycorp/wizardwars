@@ -6,14 +6,15 @@ shader fragment {
     input coord: vec4f builtin(position)
     output pixel: vec4f location(0)
 
-    // Threshold each bilinear pair before averaging so small glints survive.
+    // Soft quadratic knee on linear HDR scene values with firefly clamp.
     fn highlight(uv: vec2f) -> vec3f {
-        let c = sample_level(scene, uv, 0.0).rgb
+        let c = min(sample_level(scene, uv, 0.0).rgb, vec3f(3.8))
         let peak = max(c.r, max(c.g, c.b))
-        let hot = smoothstep(0.71, 0.997, peak)
-        let base = min(c, vec3f(1.24))
-        let extra = max(vec3f(0.0), min(c, vec3f(2.15)) - vec3f(1.24)) * 0.88
-        return c * (base + extra) * hot
+        let threshold = 0.90
+        let knee = 0.45
+        let soft = clamp(peak - threshold + knee, 0.0, 2.0 * knee)
+        let contrib = max(peak - threshold, (soft * soft) / (4.0 * knee))
+        return c * (contrib / max(0.0001, peak))
     }
     fn main() -> void {
         let uv = coord.xy / sizes.zw

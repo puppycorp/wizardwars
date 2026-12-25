@@ -67,7 +67,7 @@ fn sword_gore_checks() {
 fn run_game() {
     survival_init();setup(SURVIVAL,0);
     scene=game_scene(world_triangles);local_points=alloc(96);grips=alloc(max_fighters*24);
-    frame=alloc(224);view=game_view();build_arena();
+    frame=alloc(frame_bytes);view=game_view();build_arena();
     sword_gore_checks();
     write_number(checks);say(" sword checks passed.\n");
     shield_checks();wand_checks();wand_duel_checks();ragdoll_checks();rag_corner_checks();rag_prop_checks();

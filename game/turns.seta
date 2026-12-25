@@ -6,6 +6,7 @@ state {
     royale: bool = false
     lane: bool = false
     dungeon: bool = false
+    ctf: bool = false
 
     wizard: i32 = 0
     troll: i32 = 0
@@ -204,11 +205,13 @@ fn actors_tick(players: i32, departed: i32, clock: i32, waves: bool) -> bool {
     }
     if lane { host_lane_spawn() }
     for id in 0..72 {
-        if lane and id < 10 and Fighter[id].hp == 0 {
+        if (lane or state.ctf) and id < 10 and Fighter[id].side > 0 and Fighter[id].hp == 0 {
             if ask Fighter[id].await_respawn() { host_respawn(id) }
         } else if (id >= players or (departed & (1 << id)) != 0) and Fighter[id].hp > 0 and Fighter[id].kind == state.wizard {
             if lane {
                 if not ask Brain[id].lane_turn() { return false }
+            } else if state.ctf {
+                if not ask Brain[id].ctf_turn(clock) { return false }
             } else if not ask Brain[id].wizard_turn(clock, state.royale) { return false }
             if not actor_take_input(id, false) { return false }
         }

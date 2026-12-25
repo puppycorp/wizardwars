@@ -22,6 +22,8 @@ global light=0;
 global frame=0;
 global pose=0;
 global pose_bytes=1648;
+global frame_bytes=544;
+global max_lights=16;
 global joint_bytes=1536;
 global width=1280;
 global height=720;
@@ -120,7 +122,7 @@ fn graphics_init() {
     require(render_mesh_upload(skyline_mesh,game_vertices(skyline),game_count(skyline),0x88e4),"Skyline geometry");
     arena_mesh=require(game_batch_mesh(device),"Terrain mesh");uploaded_revision= -1;
     identity=render_identity(alloc(64));
-    view=game_view();light=game_view();frame=alloc(224);pose=alloc(pose_bytes);
+    view=game_view();light=game_view();frame=alloc(frame_bytes);pose=alloc(pose_bytes);
     horizon_map=landscape_texture("target/horizon.rgba",6144,512);
     slate_map=landscape_texture("target/slate.rgba",1024,1024);
     oak_map=landscape_texture("target/oak.rgba",1024,1024);
@@ -187,7 +189,7 @@ fn observer() {
     let i=0;
     while i<max_fighters {
         if living(actor(i)) && species(actor(i))==WIZARD && !load64(actor(i)+HIDDEN) &&
-            (rules!=MOBA || !hostile(actor(i),self())) {return actor(i);}
+            ((rules!=MOBA && rules!=CTF) || !hostile(actor(i),self())) {return actor(i);}
         i=i+1;
     }
     return self();
@@ -219,7 +221,8 @@ fn camera_update() {
         x=0;y=92000;z=30000;
         let half=as_max(61000,61000*height/width);
         if arena_id==VAULT {half=as_max(20700,20700*height/width);}
-        if vault_upstairs {half=as_max(22800,22800*height/width);}
+        if arena_id==VAULT && vault_upstairs {half=as_max(22800,22800*height/width);}
+        if arena_id==MINISTRY {half=as_max(51500,51500*height/width);}
         require(game_ortho(view,0,4000,0,0,-980000,-140000,half*width/height,half,130000),"Map camera");
         camera_x=x;camera_y=y;camera_z=z;
         render_float(frame,x,1000);render_float(frame+4,y,1000);render_float(frame+8,z,1000);
@@ -233,7 +236,7 @@ fn camera_update() {
         let cx=0;let cy=0;let cz=0;let n=0;let i=0;
         while i<max_fighters {
             let q=actor(i);
-            if living(q) && species(q)==WIZARD && (i<humans || rules==DUEL || rules==ROYALE || rules==MOBA) {
+            if living(q) && species(q)==WIZARD && (i<humans || rules==DUEL || rules==ROYALE || rules==MOBA || rules==CTF) {
                 cx=cx+game_x(q);cy=cy+game_y(q);cz=cz+game_z(q);n=n+1;
             }
             i=i+1;
@@ -245,6 +248,10 @@ fn camera_update() {
             // duel as the viewer zooms in. Leave room for the transport.
             let wide=as_clamp((replay_overhead_zoom-12500)/14,0,1000);
             cx=blend_thousand(cx,0,wide);cz=blend_thousand(cz,4600,wide);
+        }
+        if arena_id==MINISTRY {
+            let wide=as_clamp((replay_overhead_zoom-18500)/24,0,1000);
+            cx=blend_thousand(cx,0,wide);cz=blend_thousand(cz,6000,wide);
         }
         cx=cx+replay_pan_x;cz=cz+replay_pan_z;
         perspective(cx,cy+replay_overhead_zoom,cz+replay_overhead_zoom*82/100,cx,cy+900,cz,1480000);
@@ -331,7 +338,8 @@ fn camera_update() {
     render_float(frame+12,clock_fx,60);
     render_float(frame+16,ring,1000);render_float(frame+20,rules==ROYALE,1);
     let mood=0;let biome=0;
-    if arena_id==VAULT {mood= -1000;}
+    if indoor_arena() {mood= -1000;}
+    if arena_id==MINISTRY {biome=1;}
     if rules==DUNGEON {mood=1000+as_min(3000,(dungeon_floor-1)*375);biome=dungeon_biome;}
     render_float(frame+24,mood,1000);render_float(frame+28,biome,1);
 }
@@ -358,7 +366,7 @@ fn draw_actors(pass) {
     else {
         require(render_block(models,0,"sw_block1",1,light,64) &&
             render_texture(models,0,"sw_r4002",2,0x0de1,render_target_texture(load64(renderer+24))) &&
-            render_block(models,0,"sw_block5",5,frame,224),"Model lighting");
+            render_block(models,0,"sw_block5",5,frame,frame_bytes),"Model lighting");
     }
     require(render_block(models,pass,"sw_block0",0,lens,64),"Model camera");
     let i=0;
@@ -497,10 +505,10 @@ fn draw_gore_models(pass) {
         }
     }
 }
-// Six local emitters. Positive energy lights the stone with fire, negative
+// Sixteen local emitters. Positive energy lights the stone with fire, negative
 // energy produces cold light. The shadow pass stays independent of sparks.
 fn emit_color(x,y,z,strength,red,green,blue) {
-    if emitters>=6 || dist2(x-camera_x,z-camera_z)>33000*33000 {return 0;}
+    if emitters>=max_lights || dist2(x-camera_x,z-camera_z)>44000*44000 {return 0;}
     let data=frame+32+emitters*32;
     render_float(data,x,1000);render_float(data+4,y,1000);render_float(data+8,z,1000);
     render_float(data+12,game_abs(strength),1000);
@@ -513,10 +521,10 @@ fn emit_light(x,y,z,strength) {
 }
 fn wand_light(x,y,z,strength) {return emit_color(x,y,z,strength,62,24,100);}
 fn scene_lights() {
-    bytes_fill(frame+32,0,192);emitters=0;
+    bytes_fill(frame+32,0,512);emitters=0;
     if has_king() {king_light();}
     let i=0;
-    while i<explosion_max && emitters<6 {
+    while i<explosion_max && emitters<max_lights {
         let f=explosion((explosion_next+explosion_max-1-i)%explosion_max);
         let age=clock_fx-load64(f+24);let radius=load64(f+32);
         if radius && age>=0 && age<32 {
@@ -536,7 +544,7 @@ fn scene_lights() {
     }
     if vault_supports && loose_count {
         i=0;
-        while i<pillar_count && emitters<6 {
+        while i<pillar_count && emitters<max_lights {
             let m=pillar(i);
             if fracture_deadline(m)>=0 {
                 let c=fracture_member_site(m,0);
@@ -546,7 +554,7 @@ fn scene_lights() {
         }
     }
     i=0;
-    while i<shot_max && emitters<6 {
+    while i<shot_max && emitters<max_lights {
         let b=bolt(i);
         if load64(b) {
             let k=load64(b+KIND);let power= -1900;
@@ -564,7 +572,7 @@ fn scene_lights() {
         i=i+1;
     }
     i=0;
-    while i<32 && emitters<6 {
+    while i<32 && emitters<max_lights {
         let s=spark((next_spark+31-i)%32);
         if load64(s)>3 && !(load64(s+32)&0x02000000) {
             let power=load64(s)*263;
@@ -575,7 +583,7 @@ fn scene_lights() {
         i=i+1;
     }
     i=0;
-    while i<max_fighters && emitters<6 {
+    while i<max_fighters && emitters<max_lights {
         let p=actor(i);
         if living(p) && !load64(p+HIDDEN) {
             if frozen(p) {
@@ -600,12 +608,52 @@ fn scene_lights() {
         i=i+1;
     }
     i=0;
-    while i<piece_count && emitters<6 {
+    while i<piece_count && emitters<max_lights {
         let c=piece(i);
         if load8(c+4) {emit_light(cx(c),cy(c)+730,cz(c),2800+render__sin((tick*10000+i*7000)%360000)/4700);}
         i=i+1;
     }
     if rules==ESCAPE {emit_light(rune_x(mission),1290,rune_z(mission),-3650);}
+    if arena_id==MINISTRY {
+        if emitters<max_lights && dist2(camera_x,camera_z)<44000*44000 {emit_color(0,3200,0,7200,100,78,36);}
+        if emitters<max_lights && dist2(camera_x,camera_z)<44000*44000 {emit_color(0,5600,0,9800,100,74,28);}
+        if emitters<max_lights && dist2(camera_x+33000,camera_z)<44000*44000 {emit_color(-33000,5200,0,9200,100,32,26);}
+        if emitters<max_lights && dist2(camera_x-33000,camera_z)<44000*44000 {emit_color(33000,5200,0,9400,28,82,100);}
+        if emitters<max_lights && dist2(camera_x+27000,camera_z+27000)<44000*44000 {emit_color(-27000,5500,-27000,8400,14,100,56);}
+        if emitters<max_lights && dist2(camera_x+27000,camera_z-27000)<44000*44000 {emit_color(-27000,5500,27000,8400,100,62,22);}
+        if emitters<max_lights && dist2(camera_x-27000,camera_z+27000)<44000*44000 {emit_color(27000,5500,-27000,8400,100,78,38);}
+        if emitters<max_lights && dist2(camera_x-27000,camera_z-27000)<44000*44000 {emit_color(27000,5500,27000,8400,24,100,82);}
+        if emitters<max_lights && dist2(camera_x,camera_z+40000)<44000*44000 {emit_color(0,6200,-40000,8600,16,96,68);}
+        if emitters<max_lights && dist2(camera_x,camera_z-40000)<44000*44000 {emit_color(0,6200,40000,8600,100,68,26);}
+        let side= -1;
+        while side<=1 && emitters<max_lights {
+            let fz= -12000;
+            while fz<=12000 && emitters<max_lights {
+                if dist2(side*46800-camera_x,fz-camera_z)<28000*28000 {
+                    let flick=render__sin((clock_fx*9000+fz*7)%360000)/4000;
+                    emit_color(side*46800,2100,fz,6800+flick,16,100,56);
+                }
+                fz=fz+8000;
+            }
+            let ez= -25000;
+            while ez<=25000 && emitters<max_lights {
+                if dist2(side*36800-camera_x,ez-camera_z)<28000*28000 {
+                    let flick=render__sin((clock_fx*9000+ez*5)%360000)/4000;
+                    emit_color(side*36800,2100,ez,6800+flick,16,100,56);
+                }
+                ez=ez+50000;
+            }
+            let nz= -40500;
+            while nz<=40500 && emitters<max_lights {
+                if dist2(side*22800-camera_x,nz-camera_z)<28000*28000 {
+                    let flick=render__sin((clock_fx*9000+nz*3)%360000)/4000;
+                    emit_color(side*22800,2100,nz,6800+flick,16,100,56);
+                }
+                nz=nz+81000;
+            }
+            side=side+2;
+        }
+    }
     if arena_id==VAULT {
         let side= -1;
         let upper=0;let centre=4210;
@@ -614,46 +662,85 @@ fn scene_lights() {
             if camera_y>=vault_height && !vault_upper_view() {upper=0;}
             centre=blend_thousand(3250,7500,upper);
         }
-        while side<=1 && emitters<6 {
+        while side<=1 && emitters<max_lights {
             // Each pier has two sconces. Blend across its depth as
             // the camera crosses an arch, sharing one light per pair.
             let z=side*5000;let offset=as_clamp(camera_z-z,-1220,1220);
             let x= -2000;
-            while x<=2000 && emitters<6 {
+            while x<=2000 && emitters<max_lights {
                 let row=2;if upper>=500 {row=6;}
+                let flick=render__sin((clock_fx*9000+x*3+side*5000)%360000)/5500;
                 if load8(site(x/1000,row,side*5))==ROCK {
                     let h=blend_thousand(2600,6550,upper);
-                    if side<0 {emit_color(x,h,z+offset,4240+upper,100-76*upper/1000,47+25*upper/1000,12+88*upper/1000);}
-                    else {emit_color(x,h,z+offset,4240+upper,100,47,12);}
+                    if side<0 {emit_color(x,h,z+offset,4240+upper+flick,100-76*upper/1000,47+25*upper/1000,12+88*upper/1000);}
+                    else {emit_color(x,h,z+offset,4240+upper+flick,100,47,12);}
                 }
                 x=x+4000;
             }
             side=side+2;
         }
-        if emitters<6 {emit_color(0,centre,0,7820,12,46,87);}
-        if emitters<6 {emit_color(0,2900,-15700,7420,8,55,96);}
+        if emitters<max_lights {emit_color(0,centre,0,7820,12,46,87);}
+        if emitters<max_lights {emit_color(0,2900,-15700,7420,8,55,96);}
+        if emitters<max_lights {emit_color(0,3200,15200,7200,100,52,16);}
+        if emitters<max_lights && vault_upstairs {emit_color(0,7600,-14500,6800,16,62,100);}
+        if vault_upstairs && emitters<max_lights {
+            side= -1;
+            while side<=1 && emitters<max_lights {
+                let z=side*5000;let offset=as_clamp(camera_z-z,-1220,1220);
+                let x= -2000;
+                while x<=2000 && emitters<max_lights {
+                    let other_row=6;let h=6550;
+                    if upper>=500 {other_row=2;h=2600;}
+                    let flick=render__sin((clock_fx*9000+x*5+side*7000)%360000)/5500;
+                    if load8(site(x/1000,other_row,side*5))==ROCK {
+                        if side<0 && other_row==6 {emit_color(x,h,z+offset,4240+flick,24,72,100);}
+                        else {emit_color(x,h,z+offset,4240+flick,100,47,12);}
+                    }
+                    x=x+4000;
+                }
+                side=side+2;
+            }
+        }
     }
-    if rules==DUNGEON && emitters<6 {
+    if rules==DUNGEON && emitters<max_lights {
         let gz=dungeon_gate_z;
-        if dist2(camera_x,gz-camera_z)<=33000*33000 {
+        if dist2(camera_x,gz-camera_z)<=44000*44000 {
             let power=2900;if dungeon_cleared {power= -3800;}
             emit_light(0,1650,gz,power);
         }
+        let tr=100;let tg=48;let tb=12;
+        if dungeon_biome==1 {tr=24;tg=82;tb=100;}
+        else if dungeon_biome>=2 {tr=100;tg=28;tb=6;}
         let d=dungeon_bound+120;let side= -1;
         let ref_x=game_x(observed);let ref_z=game_z(observed);
         if replay_playing && replay_cam!=REPLAY_CAM_PLAYER {ref_x=camera_x;ref_z=camera_z;}
-        while side<=1 && emitters<6 {
+        while side<=1 && emitters<max_lights {
             let k= -18000;
-            while k<=18000 && emitters<6 {
-                if dist2(k-ref_x,side*d-ref_z)<18000*18000 {
-                    emit_light(k,3850,side*d,4100);
+            while k<=18000 && emitters<max_lights {
+                let flick=render__sin((clock_fx*9000+k*7+side*11000)%360000)/5500;
+                if dist2(k-ref_x,side*d-ref_z)<28000*28000 {
+                    emit_color(k,3850,side*d,4800+flick,tr,tg,tb);
                 }
-                if emitters<6 && dist2(side*d-ref_x,k-ref_z)<18000*18000 {
-                    emit_light(side*d,3850,k,4100);
+                if emitters<max_lights && dist2(side*d-ref_x,k-ref_z)<28000*28000 {
+                    emit_color(side*d,3850,k,4800+flick,tr,tg,tb);
                 }
                 k=k+9000;
             }
             side=side+2;
+        }
+    }
+    if arena_id==COURTYARD && rules!=DUNGEON && emitters<max_lights {
+        let lamps=0;i=0;
+        while i<piece_count && emitters<max_lights && lamps<6 {
+            let c=piece(i);
+            if cy(c)==4000 && load8(c)==ROCK && dist2(cx(c)-camera_x,cz(c)-camera_z)<26000*26000 {
+                let gx=cx(c)/1000;let gz=cz(c)/1000;
+                if load8(site(gx,3,gz))==WOOD && !load8(site(gx,5,gz)) {
+                    emit_color(cx(c),5300,cz(c),6200,100,62,22);
+                    lamps=lamps+1;
+                }
+            }
+            i=i+1;
         }
     }
 }
@@ -697,7 +784,7 @@ fn draw_shadows(casters) {
         render_block(material,2,"sw_block11",11,frame,16) &&
         render_mesh_draw(arena_mesh,material,2,floor_vertices,fixed-floor_vertices) &&
         render_mesh_draw(mesh,material,2,0,casters-fixed) &&
-        (rules==DUNGEON || arena_id==VAULT || render_mesh_draw(skyline_mesh,material,2,0,game_count(skyline))),"Arena shadows");
+        (rules==DUNGEON || indoor_arena() || render_mesh_draw(skyline_mesh,material,2,0,game_count(skyline))),"Arena shadows");
     draw_costumes(material,2);draw_actors(2);
     return fixed;
 }
@@ -706,7 +793,7 @@ fn draw_eye_color(target,fixed,casters) {
     require(render_begin(device,hdr,width,height) &&
         render_block(material,0,"sw_block0",0,view,64) &&
         render_block(material,0,"sw_block1",1,light,64) &&
-        render_block(material,0,"sw_block4",4,frame,224) &&
+        render_block(material,0,"sw_block4",4,frame,frame_bytes) &&
         render_texture(material,0,"sw_r4002",2,0x0de1,render_target_texture(shadow)) &&
         render_texture(material,0,"sw_r4006",6,0x0de1,slate_map) &&
         render_texture(material,0,"sw_r4008",8,0x0de1,oak_map) &&
@@ -715,7 +802,7 @@ fn draw_eye_color(target,fixed,casters) {
         render_block(material,0,"sw_block11",11,frame,16) &&
         render_mesh_draw(arena_mesh,material,0,0,fixed) &&
         render_mesh_draw(mesh,material,0,0,trail_start-fixed) &&
-        (rules==DUNGEON || arena_id==VAULT || render_mesh_draw(skyline_mesh,material,0,0,game_count(skyline))),"Drawing the arena");
+        (rules==DUNGEON || indoor_arena() || render_mesh_draw(skyline_mesh,material,0,0,game_count(skyline))),"Drawing the arena");
     draw_costumes(material,0);
     require(render_block(sky,0,"sw_block0",0,view,64) &&
         render_block(sky,0,"sw_block1",1,light,64) &&

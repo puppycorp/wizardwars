@@ -218,7 +218,10 @@ fn host_lane_spawn() {
     spawn_in=as_max(0,spawn_in-1);
     if !spawn_in && lane_wave() {spawn_in=as_max(275,535-lane_waves*17);}
 }
-fn host_respawn(id) {return lane_return(actor(id));}
+fn host_respawn(id) {
+    if rules==CTF {return ctf_respawn(id);}
+    return lane_return(actor(id));
+}
 fn lane_rules() {
     if !living(nexus(1)) {result=2;}
     if !living(nexus(2)) {result=1;}

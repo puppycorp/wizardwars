@@ -81,11 +81,11 @@ fn cut_paving(i,x,z,r,salt,depth) {
     return 1;
 }
 fn carve_ground(x,y,z,power) {
-    if arena_id==VAULT && (!detail_enabled || y>190) {return 0;}
+    if indoor_arena() && (!detail_enabled || y>190) {return 0;}
     power=as_clamp(power,0,90);
     let radius=760+power*42;
     if detail_enabled && power<10 {radius=455+power*72;}
-    if arena_id==VAULT {radius=455+power*21;}
+    if indoor_arena() {radius=455+power*21;}
     if y>=radius {return 0;}
     let extent=radius+power*17;
     if detail_enabled {extent=extent+770;}
@@ -101,9 +101,10 @@ fn carve_ground(x,y,z,power) {
             let base=site(col-50,0,row-50);
             // Preserve foundations and pools until their block is destroyed.
             let inside=1;
-            if arena_id==VAULT {
+            if indoor_arena() {
                 inside=game_abs(cell_x(i))<vault_bound && game_abs(cell_z(i))<vault_depth &&
                     !vault_tread(cell_x(i),cell_z(i),499);
+                if arena_id==MINISTRY && !ministry_inside(col-50,row-50) {inside=0;}
             }
             if d<extent && inside && !load8(base+1) {
                 // Three broad tears plus five smaller breaks and individual
@@ -122,7 +123,7 @@ fn carve_ground(x,y,z,power) {
                         depth=as_min(depth_limit,1+(rim-d)/1100);
                     }
                 }
-                if arena_id==VAULT {depth=as_min(2,depth);}
+                if indoor_arena() {depth=as_min(2,depth);}
                 let changed=depth>before;
                 let cut=0;
                 if detail_enabled && d<rim+770 && rim>0 {

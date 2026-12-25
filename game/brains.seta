@@ -19,6 +19,9 @@ extern fn host_empty(id: i32) -> bool
 extern fn host_face_center(id: i32) -> bool
 extern fn host_shop(id: i32) -> i32
 extern fn host_face_lane(id: i32) -> i32
+extern fn host_ctf_carrying(id: i32) -> bool
+extern fn host_ctf_target(id: i32) -> i32
+extern fn host_ctf_move(id: i32, clock: i32) -> i32
 
 fn actor_keys(sprint: i32, jump: i32, fire: i32, block: i32, reload: i32) -> i32 {
     state.sprintKey = sprint
@@ -90,6 +93,80 @@ actor Brain[72] {
         if royale and host_face_center(id) {
             held = state.sprintKey | 1
             if phase % 50 == 0 { pressed = state.jumpKey }
+        }
+        return actor_send_input(actor_address(id), held, pressed, 0, 0, slot)
+    }
+
+    message ctf_turn(clock: i32) -> bool
+    on ctf_turn(clock) {
+        let carrying = host_ctf_carrying(id)
+        let target = host_ctf_target(id)
+        let move = host_ctf_move(id, clock)
+        let held = 0
+        let pressed = 0
+        let slot = 1
+        let phase = clock + id * 39
+        trigger = countdown_tick(trigger)
+        reaction = countdown_tick(reaction)
+        if phase % 80 == 0 { sidestep = 4 + random(2) * 4 }
+        if carrying {
+            if move >= 0 { held = move }
+            if target >= 0 {
+                let d = host_distance(id, target)
+                let visible = host_visible(id, target)
+                if visible and d < 10500 and trigger == 0 {
+                    slot = bot_slot(id, d)
+                    if slot == 8 { slot = 1 }
+                    if slot == 7 and host_empty(id) { pressed = pressed | state.reloadKey }
+                    else if host_aim(id, target, d, phase, 3200, false) {
+                        if slot == 1 { pressed = pressed | state.fireKey }
+                        else { held = held | state.fireKey }
+                        trigger = slot == 1 ? 56 + random(28) : 11 + random(8)
+                    }
+                }
+            }
+            if reaction == 0 and Fighter[id].recovery == 0 and host_incoming(id) {
+                reaction = 42
+                if random(100) < 38 {
+                    pressed = pressed | state.blockKey
+                    held = held | state.blockKey
+                }
+            }
+        } else {
+            let fighting = false
+            if target >= 0 {
+                let d = host_distance(id, target)
+                let visible = host_visible(id, target)
+                if visible and d < 14500 {
+                    fighting = true
+                    let aimed = host_aim(id, target, d, phase, 2600, false)
+                    if d > 11000 { held = 1 }
+                    else if d < 6500 { held = 2 }
+                    if phase % 110 < 38 { held = held | sidestep }
+                    slot = bot_slot(id, d)
+                    if slot == 8 {
+                        held = melee_step(d)
+                        if aimed { held = held | state.fireKey }
+                    }
+                    if slot == 7 and host_empty(id) { pressed = pressed | state.reloadKey }
+                    if slot != 8 and trigger == 0 and aimed {
+                        if slot == 1 { pressed = pressed | state.fireKey }
+                        else { held = held | state.fireKey }
+                        trigger = slot == 1 ? 52 + random(28) : 10 + random(7)
+                    }
+                }
+            }
+            if not fighting and move >= 0 {
+                held = move
+                if phase % 65 == 0 and (move & 1) != 0 { pressed = pressed | state.jumpKey }
+            }
+            if reaction == 0 and Fighter[id].recovery == 0 and host_incoming(id) {
+                reaction = 42
+                if random(100) < 38 {
+                    pressed = pressed | state.blockKey
+                    held = state.blockKey
+                }
+            }
         }
         return actor_send_input(actor_address(id), held, pressed, 0, 0, slot)
     }

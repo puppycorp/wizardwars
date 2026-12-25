@@ -9,6 +9,7 @@ fn pillar_marks(c,m,x,y,z,mask) {
     let timber=load8(c)==PIER;let hp=fracture_reserve_left(m);
     let n=6;if timber {n=4;}
     let tint=0x0349edff;
+    if arena_id==MINISTRY {tint=0x032bff9e;}
     if hp<=n*12 {tint=0x03ffa02b;}
     if hp<=25 {tint=0x03ff4320;}
     if !hp {tint=0x03ff220c;}

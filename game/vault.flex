@@ -84,15 +84,27 @@ fn vault_gallery() {
     if vault_supports {vault_bind_pillars();}
 }
 fn vault_stair_bottom() {return vault_stair_top+vault_steps*vault_stair_run;}
+fn vault_stair_bottom2() {return vault_stair_top2+vault_steps*vault_stair_run;}
 // Return the highest tread overlapped by the full width of a body.
 fn vault_tread(x,z,r) {
     let a=game_abs(x);let b=game_abs(z);
-    if a+r<=4500 || a-r>=7500 || b+r<=vault_stair_top || b-r>=vault_stair_bottom() {return 0;}
+    let in1=a+r>vault_stair_x-1500 && a-r<vault_stair_x+1500 && b+r>vault_stair_top && b-r<vault_stair_bottom();
+    let in2=stair_flights>4 && a+r>vault_stair_x2-1500 && a-r<vault_stair_x2+1500 && b+r>vault_stair_top2 && b-r<vault_stair_bottom2();
+    if !in1 && !in2 {return 0;}
     if torn_steps {return stair_surface(x,z,r);}
-    let step=(vault_stair_bottom()-(b-r)+vault_stair_run-1)/vault_stair_run;
-    return as_min(step,vault_steps)*vault_deck_y/vault_steps;
+    let best=0;
+    if in1 {
+        let step=(vault_stair_bottom()-(b-r)+vault_stair_run-1)/vault_stair_run;
+        best=as_min(step,vault_steps)*vault_deck_y/vault_steps;
+    }
+    if in2 {
+        let step=(vault_stair_bottom2()-(b-r)+vault_stair_run-1)/vault_stair_run;
+        best=as_max(best,as_min(step,vault_steps)*vault_deck_y/vault_steps);
+    }
+    return best;
 }
 fn vault_step_edge(i) {return vault_stair_bottom()-i*vault_stair_run;}
+fn vault_step_edge2(i) {return vault_stair_bottom2()-i*vault_stair_run;}
 fn vault_step_y(i) {return (i+1)*vault_deck_y/vault_steps;}
 // Use the walk animation's heel strikes. Cues are local to the listener
 // and never feed back into the authoritative movement or random stream.
@@ -112,10 +124,18 @@ fn vault_staircases() {
     stair_start=load64(solids);
     let i=0;
     while i<vault_steps {
-        let x= -6000;
-        while x<=6000 {
+        let x= -vault_stair_x;
+        while x<=vault_stair_x {
             stair_contacts(i,x,1);stair_contacts(i,x,-1);
-            x=x+12000;
+            x=x+vault_stair_x*2;
+        }
+        if stair_flights>4 {
+            x= -vault_stair_x2;
+            while x<=vault_stair_x2 {
+                stair_contacts_id(stair_id_at(1,i,x,1),x);
+                stair_contacts_id(stair_id_at(1,i,x,-1),x);
+                x=x+vault_stair_x2*2;
+            }
         }
         i=i+1;
     }
@@ -131,7 +151,7 @@ fn vault_walk(p,dx,dz,gravity) {
     let rise=next-y;let step=vault_deck_y/vault_steps;
     if rise>0 && rise<=step {game_sweep(p,solids,8,rise);}
     game_walk(p,travel_region(p,dx,dz),dx,dz,0,gravity);
-    if at==y && at>0 && !game_grounded(p) && game_abs(game_z(p))>=vault_stair_top {
+    if at==y && at>0 && !game_grounded(p) && (game_abs(game_z(p))>=vault_stair_top || (stair_flights>4 && game_abs(game_z(p))>=vault_stair_top2)) {
         let foot=vault_tread(game_x(p),game_z(p),r);
         if at-foot==step {
             game_sweep(p,solids,8,foot-game_y(p)-1);
@@ -146,15 +166,26 @@ fn vault_walk(p,dx,dz,gravity) {
 fn vault_paths() {
     bytes_fill(occupied+10201,1,10201);
     bytes_fill(stair_levels,0,10201);
-    let edge=vault_depth/1000;let z= -edge;
+    let bx=vault_bound/1000;let edge=vault_depth/1000;
+    let sx=vault_stair_x/1000;
+    let z_top=(vault_stair_top+500)/1000;
+    let z_bot=(vault_stair_bottom()-500)/1000;
+    let sx2=vault_stair_x2/1000;
+    let z_top2=(vault_stair_top2+500)/1000;
+    let z_bot2=(vault_stair_bottom2()-500)/1000;
+    let z= -edge;
     while z<=edge {
-        let x= -17;
-        while x<=17 {
+        let x= -bx;
+        while x<=bx {
             let i=cell(x,z);
             let h=vault_tread(x*1000,z*1000,499)/500;
             if h {store8(stair_levels+i,h);}
-            if torn_steps && game_abs(game_abs(x)-6)<=1 && game_abs(z)>=7 && game_abs(z)<=14 {
-                let expected=(15-game_abs(z))*500;
+            if torn_steps && game_abs(game_abs(x)-sx)<=1 && game_abs(z)>=z_top && game_abs(z)<=z_bot {
+                let expected=(z_bot+1-game_abs(z))*500;
+                if vault_tread(x*1000,z*1000,320)<expected {store8(occupied+i,1);}
+            }
+            if torn_steps && stair_flights>4 && game_abs(game_abs(x)-sx2)<=1 && game_abs(z)>=z_top2 && game_abs(z)<=z_bot2 {
+                let expected=(z_bot2+1-game_abs(z))*500;
                 if vault_tread(x*1000,z*1000,320)<expected {store8(occupied+i,1);}
             }
             if piece_floor(site(x,3,z)) && !piece_blocks(site(x,4,z)) && !piece_blocks(site(x,5,z)) {

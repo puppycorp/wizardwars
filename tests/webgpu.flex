@@ -340,7 +340,7 @@ fn run_game() {
     store64(header,game_count(scene));store64(header+8,casters);store64(header+16,hud_count);
     store64(header+24,floor_vertices);store64(header+32,trail_start);store64(header+40,rigids);
     emit_data(header,48);emit_data(view,64);emit_data(light,64);
-    emit_data(frame,224);emit_data(hud_size,16);
+    emit_data(frame,frame_bytes);emit_data(hud_size,16);
     emit_data(game_vertices(scene),game_count(scene)*16);
     emit_data(hud_buffer,hud_count*36);
     if !dungeon && !vault {

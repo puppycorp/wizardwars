@@ -34,8 +34,14 @@ fn spawn_enemy() {
     let tries=0;
     while tries<60 {
         let edge=25;let height=8500;let drop=7000;
-        if arena_id==VAULT {edge=16;height=2400;drop=0;}
         let x=(random(edge*2+1)-edge)*1000;let z=(random(edge*2+1)-edge)*1000;
+        if arena_id==VAULT {
+            edge=16;height=2400;drop=0;
+            x=(random(edge*2+1)-edge)*1000;z=(random(edge*2+1)-edge)*1000;
+        }else if arena_id==MINISTRY {
+            height=2400;drop=0;
+            x=(random(89)-44)*1000;z=(random(89)-44)*1000;
+        }
         if rules==ESCAPE {
             let focus=living_ally();
             if !focus {return 0;}

@@ -10,18 +10,31 @@ global torn_steps=0;
 global stair_start=0;
 global stair_end=0;
 fn stair_init() {
-    stair_grid=fracture_grid(3,4,4*vault_steps);
-    stair_shapes=fracture_shapes(stair_grid,3*4*4*vault_steps);
-    stair_damage=alloc(4*vault_steps);stair_ranges=alloc(4*vault_steps*16);
+    stair_grid=fracture_grid(3,4,8*vault_steps);
+    stair_shapes=fracture_shapes(stair_grid,3*4*8*vault_steps);
+    stair_damage=alloc(8*vault_steps);stair_ranges=alloc(8*vault_steps*16);
 }
 fn stair_reset() {
     torn_steps=0;stair_start=0;stair_end=0;
-    fracture_reset(stair_shapes);bytes_fill(stair_damage,0,4*vault_steps);
-    bytes_fill(stair_grid+32,0,3*4*4*vault_steps*8);
+    fracture_reset(stair_shapes);bytes_fill(stair_damage,0,8*vault_steps);
+    bytes_fill(stair_grid+32,0,3*4*8*vault_steps*8);
 }
-fn stair_id(i,x,side) {return i+vault_steps*((x>0)*2+(side<0));}
-fn stair_x(id) {if id>=vault_steps*2 {return 6000;}return -6000;}
+fn stair_id_at(group,i,x,side) {return i+vault_steps*(group*4+(x>0)*2+(side<0));}
+fn stair_id(i,x,side) {return stair_id_at(0,i,x,side);}
+fn stair_x(id) {
+    if id>=vault_steps*4 {
+        if id-vault_steps*4>=vault_steps*2 {return vault_stair_x2;}
+        return -vault_stair_x2;
+    }
+    if id>=vault_steps*2 {return vault_stair_x;}
+    return -vault_stair_x;
+}
 fn stair_z(id) {
+    if id>=vault_steps*4 {
+        let local=id-vault_steps*4;
+        if (local/vault_steps)&1 {return -vault_step_edge2(local%vault_steps);}
+        return vault_step_edge2(local%vault_steps+1);
+    }
     if (id/vault_steps)&1 {return -vault_step_edge(id%vault_steps);}
     return vault_step_edge(id%vault_steps+1);
 }
@@ -31,11 +44,14 @@ fn stair_blast(x,y,z,r,power,salt) {
     let radius=r*47/100;
     if power>=0 {radius=545+power*21;}
     let extent=radius*14/10;
-    if game_abs(game_abs(x)-6000)>1500+extent || y>vault_deck_y+extent ||
-        game_abs(z)<vault_stair_top-extent || game_abs(z)>vault_stair_bottom()+extent {return 0;}
+    let near1=game_abs(game_abs(x)-vault_stair_x)<=1500+extent &&
+        game_abs(z)>=vault_stair_top-extent && game_abs(z)<=vault_stair_bottom()+extent;
+    let near2=stair_flights>4 && game_abs(game_abs(x)-vault_stair_x2)<=1500+extent &&
+        game_abs(z)>=vault_stair_top2-extent && game_abs(z)<=vault_stair_bottom2()+extent;
+    if (!near1 && !near2) || y>vault_deck_y+extent {return 0;}
     fracture_stroke(chisel,x,y,z,x,y,z,radius,radius,40,salt);
     let id=0;
-    while id<4*vault_steps {
+    while id<stair_flights*vault_steps {
         let l=stair_x(id)-1500;let a=stair_z(id);let h=stair_height(id);
         if x>=l-extent && x<=l+3000+extent && z>=a-extent && z<=a+vault_stair_run+extent && y<h+extent {
             let i=0;
@@ -70,8 +86,8 @@ fn stair_blast(x,y,z,r,power,salt) {
         id=id+1;
     }
 }
-fn stair_contacts(i,x,side) {
-    let id=stair_id(i,x,side);let z=stair_z(id);let h=stair_height(id);
+fn stair_contacts_id(id,x) {
+    let z=stair_z(id);let h=stair_height(id);
     if !load8(stair_damage+id) {
         return game_solid(solids,x-1500,0,z,x+1500,h,z+vault_stair_run);
     }
@@ -90,6 +106,7 @@ fn stair_contacts(i,x,side) {
     store64(range+8,load64(solids));
     return 1;
 }
+fn stair_contacts(i,x,side) {return stair_contacts_id(stair_id(i,x,side),x);}
 fn stair_surface(x,z,r) {
     let high=0;let i=stair_start;
     while i<stair_end {
@@ -103,7 +120,7 @@ fn stair_surface(x,z,r) {
 }
 fn mix_stairs(h) {
     let id=0;
-    while id<4*vault_steps {
+    while id<stair_flights*vault_steps {
         if load8(stair_damage+id) {
             h=mix_word(h,id);let i=0;
             while i<12 {

@@ -852,7 +852,7 @@ fn dungeon_descend() {
     dungeon_floor=dungeon_floor+1;wave=dungeon_floor;
     dungeon_cleared=0;dungeon_gate_ticks=0;dungeon_banner=180;spawn_in=60;market_open=0;
     king_fall=0;king_hits=0;dungeon_enraged_adds=0;
-    actors_reset(0,0,0,1);
+    actors_reset(0,0,0,1,0);
     bytes_fill(fighters,0,max_fighters*fighter_bytes);
     bytes_fill(tethers,0,max_fighters*cord_bytes);
     bytes_fill(shots,0,shot_max*shot_bytes);

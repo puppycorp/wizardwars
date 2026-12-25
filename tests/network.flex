@@ -232,6 +232,27 @@ fn dungeon_net_checks() {
     let h0=dungeon_net_step(0);
     require(h0==dungeon_net_step(1),"Dungeon clear and descent matched across peers");
 }
+fn ctf_net_checks() {
+    baseline(CTF,6,3);
+    require(team(self())==2 && ctf_roster()==6,"Six-player CTF roster");
+    let p=actor(0);let bz1=ctf_base_z(1);let bz2=ctf_base_z(2);
+    // Move seat 0 straight to red flag, pick up, toss forward, let seat 2 pick up & carry home.
+    game_place(p,0,ground_y(0,bz2),bz2);bounds(p);
+    require(step_pair(),"CTF pickup turn");
+    require(ctf_carrying(p)==1,"Seat 0 picked up red flag");
+    write_command(command(0),0,DROP,0,0,0);
+    require(step_pair(),"CTF toss turn");
+    require(ctf_carrying(p)== -1 && load64(flag_at(1)+FLAG_STATE)==FLAG_DROPPED,"CTF flag tossed");
+    let h0=checksum();
+    // Replay the exact same setup on a fresh baseline and confirm identical digest.
+    baseline(CTF,6,3);p=actor(0);
+    game_place(p,0,ground_y(0,bz2),bz2);bounds(p);
+    require(step_pair(),"CTF replay pickup turn");
+    write_command(command(0),0,DROP,0,0,0);
+    require(step_pair(),"CTF replay toss turn");
+    require(checksum()==h0,"CTF state diverged across identical peer turns");
+    require(load64(flag_at(0)+FLAG_Z)==bz1,"Blue flag remains home");
+}
 fn run_game() {
     survival_init();replication_init();
     require(!valid_name(65<<8) && !valid_name(127) && !valid_name(-1) && valid_name(0),
@@ -241,7 +262,7 @@ fn run_game() {
     input_checks();prediction_checks();tracked_room_checks();party_checks();
     let deflected=deflection_turn(0);
     require(deflected==deflection_turn(1),"The two seats disagree on the wing return");
-    raid_checks();dungeon_net_checks();replication_clear();
+    raid_checks();dungeon_net_checks();ctf_net_checks();replication_clear();
     say("Multiplayer controls, prediction, authority, departures and party rules passed.\n");
     return 0;
 }

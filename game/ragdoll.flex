@@ -99,6 +99,7 @@ fn host_fall_pose(id) {
 }
 fn wand_impact(p,dx,dy,dz) {
     if !actor_topple(actor_address(seat(p)),dx,dy,dz) {return 0;}
+    if rules==CTF {ctf_drop_flag(p,0);}
     release_grab(p);store64(p+ROPE,0);store64(p+CHARGE,0);
     store64(p+CHANNEL,0);store64(p+CAST,0);store64(p+HELD,0);
     if range2(p,self())<625000000 {sounds=sounds|32768;}

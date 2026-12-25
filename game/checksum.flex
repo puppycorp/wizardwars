@@ -123,6 +123,7 @@ fn checksum() {
             h=mix_record(h,king_marks,humans*24);
         }
     }
+    if rules==CTF {h=mix_ctf(h);}
     let i=0;
     while i<max_fighters {h=mix_fighter(h,i);i=i+1;}
     i=0;

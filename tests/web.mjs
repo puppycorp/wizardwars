@@ -118,7 +118,10 @@ function checkModes(module) {
   const viewer = new Game(module);
   for (const [mode, name] of modes.entries()) {
     for (const count of [1, limit(mode)]) checkMatch(name, mode, count);
-    if (mode <= 3) for (const count of [1, limit(mode)]) checkMatch(name + ' in The Vault', mode, count, 1);
+    if (mode <= 3 || mode === 9) {
+      for (const count of [1, limit(mode)]) checkMatch(name + ' in The Vault', mode, count, 1);
+      for (const count of [1, limit(mode)]) checkMatch(name + ' in The Ministry', mode, count, 2);
+    }
   }
 
   function checkMatch(name, mode, count, arena = 0) {
@@ -262,6 +265,58 @@ function checkFrost(module) {
   console.log('Both browser seats matched the host through Frost, fire and movement recovery.');
 }
 
+function checkCtf(module) {
+  const host = new Game(module);
+  const peers = [new Game(module), new Game(module)];
+  const config = {mode: 9, arena: 1, seed: 235, players: [{name: 'BLUE', build: 0}, {name: 'RED', build: 1}]};
+  let digest = host.start(config);
+  for (const [seat, game] of peers.entries()) assert.equal(game.start(config, seat), digest);
+  // Move both players toward the centre / flag line and drop/toss once carrying isn't required to diverge.
+  for (let t = 0; t <= 120; t++) {
+    for (const [seat, game] of peers.entries()) {
+      const w = game.wasm;
+      assert.equal(game.receive(host.snapshot(seat, digest), t * 17), 0);
+      assert.equal(Number(w.checksum()), digest);
+      assert.equal(w.ctf_roster(), 6n);
+      if (t === 0) w.play_key(26n, 1n);
+      if (t === 60) {
+        w.play_key(26n, 0n);
+        w.play_key(10n, 1n);
+      }
+      if (t === 62) w.play_key(10n, 0n);
+      assert(host.accept(seat, game.input(t * 17)));
+    }
+    digest = host.step(3);
+  }
+  console.log('Both browser seats matched the host in 3v3 Vault Capture the Flag.');
+}
+
+function checkMinistry(module) {
+  const host = new Game(module);
+  const peers = [new Game(module), new Game(module)];
+  const config = {mode: 9, arena: 2, seed: 235, players: [{name: 'FLOO', build: 0}, {name: 'GOLD', build: 1}]};
+  let digest = host.start(config);
+  for (const [seat, game] of peers.entries()) assert.equal(game.start(config, seat), digest);
+  for (let t = 0; t <= 120; t++) {
+    for (const [seat, game] of peers.entries()) {
+      const w = game.wasm;
+      assert.equal(game.receive(host.snapshot(seat, digest), t * 17), 0);
+      assert.equal(Number(w.checksum()), digest);
+      assert.equal(w.ctf_base_z(1n), 42000n);
+      assert.equal(w.ctf_base_z(2n), -42000n);
+      if (t === 0) w.play_key(26n, 1n);
+      if (t === 60) {
+        w.play_key(26n, 0n);
+        w.play_key(10n, 1n);
+      }
+      if (t === 62) w.play_key(10n, 0n);
+      assert(host.accept(seat, game.input(t * 17)));
+    }
+    digest = host.step(3);
+  }
+  console.log('Both browser seats matched the host in 3v3 Ministry Capture the Flag.');
+}
+
 async function checkNetworkBoundary() {
   assert.throws(() => lanConfig('no-such-interface'), /private LAN/);
   const subnet = new BlockList();
@@ -320,6 +375,8 @@ try {
   const module = await WebAssembly.compileStreaming(wasm);
   checkModes(module);
   checkVault(module);
+  checkCtf(module);
+  checkMinistry(module);
   checkFrost(module);
 
   const host = new Client(), guest = new Client();
@@ -338,7 +395,7 @@ try {
   assert.match((await new Client().enter({type: 'create', mode: 0, slots: 0}, 'error')).message, /settings/);
   assert.match((await new Client().enter({type: 'create', mode: 0, slots: 3}, 'error')).message, /settings/);
   const group = [new Client(), new Client()];
-  for (const [mode, arena] of [[4, 1], [8, 1], [0, 2], [1, '1'], [2, -1]]) {
+  for (const [mode, arena] of [[4, 1], [8, 1], [4, 2], [8, 2], [0, 3], [1, '1'], [2, -1]]) {
     assert.match((await new Client().enter({type: 'create', mode, arena, slots: 2}, 'error')).message, /settings/);
   }
   const larger = await group[0].enter({type: 'create', mode: 2, arena: 1, slots: 4});

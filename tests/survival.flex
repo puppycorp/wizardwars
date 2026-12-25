@@ -2,6 +2,8 @@ import "../game/app.flex";
 import "actors.flex";
 import "fixtures.flex";
 import "dungeon.flex";
+import "ctf.flex";
+import "ministry.flex";
 
 fn arena_checks() {
     setup(SURVIVAL,0);
@@ -466,7 +468,7 @@ fn input_checks() {
 fn scene_checks() {
     setup(SURVIVAL,0);
     scene=game_scene(world_triangles);local_points=alloc(96);grips=alloc(max_fighters*24);
-    frame=alloc(224);view=game_view();check(build_arena(),"static geometry");
+    frame=alloc(frame_bytes);view=game_view();check(build_arena(),"static geometry");
     let fresh=cached_scenery;ignite(site(5,1,5));
     check(fresh!=scenery_revision,"spreading fire invalidates the static mesh");
     camera_update();let casters=effects();let total=game_count(scene);
@@ -885,6 +887,6 @@ fn extra_modes() {
 fn run_game() {
     survival_init();actor_checks();arena_checks();movement_checks();combat_checks();
     simultaneous_checks();weapon_checks();inventory_checks();
-    material_checks();interaction_checks();wave_checks();mode_checks();input_checks();extra_modes();dungeon_checks();scene_checks();view_checks();sound_checks();path_checks();
+    material_checks();interaction_checks();wave_checks();mode_checks();input_checks();extra_modes();dungeon_checks();ctf_checks();ministry_checks();scene_checks();view_checks();sound_checks();path_checks();
     write_number(checks);say(" checks passed including a complete wave and 1,000 enemy paths.\n");return 0;
 }

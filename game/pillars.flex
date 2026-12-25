@@ -3,13 +3,16 @@ import "state.flex";
 // Two timber members carry the bridge. Each of the four corner halls
 // rests on a stone column. Keep one reserve for the entire shaft so an
 // explosion straddling a joint counts once, regardless of its diameter.
+global vault_pillars=0;
+global ministry_pillars=0;
 global pillars=0;
 global pillar_index=0;
 global collapsing=0;
 global pillar_count=6;
+global pillar_max=16;
 global slabs=0;
 global slab_count=0;
-global slab_limit=224;
+global slab_limit=768;
 global loose_tiles=0;
 global loose_count=0;
 global braced=0;
@@ -18,14 +21,24 @@ global landing_x=0;
 global landing_z=0;
 fn pillar(i) {return load64(pillars+i*8);}
 fn pillars_init() {
-    pillars=alloc(pillar_count*8);pillar_index=alloc(10201*8);
+    vault_pillars=alloc(6*8);
+    ministry_pillars=alloc(pillar_max*8);
+    pillars=vault_pillars;pillar_count=6;
+    pillar_index=alloc(10201*8);
     slabs=alloc(slab_limit*chunk_size);
-    loose_tiles=alloc(2048*8);braced=alloc(pillar_count*4*16);
+    loose_tiles=alloc(8192*8);braced=alloc(pillar_max*4*16);
     let i=0;
-    while i<pillar_count {
+    while i<6 {
         let hp=150;let grace=36;
         if i<2 {hp=100;grace=27;}
-        store64(pillars+i*8,fracture_member(4,hp,grace));
+        store64(vault_pillars+i*8,fracture_member(4,hp,grace));
+        i=i+1;
+    }
+    i=0;
+    while i<pillar_max {
+        let hp=150;let grace=36;
+        if i<4 {hp=100;grace=27;}
+        store64(ministry_pillars+i*8,fracture_member(4,hp,grace));
         i=i+1;
     }
 }
@@ -38,6 +51,7 @@ fn pillar_bind(i,x,z,levels) {
     }
 }
 fn vault_bind_pillars() {
+    pillars=vault_pillars;pillar_count=6;
     bytes_fill(pillar_index,0,10201*8);collapsing=0;slab_count=0;loose_count=0;landing_tick= -100;
     pillar_bind(0,3,1,3);pillar_bind(1,-3,-1,3);
     pillar_bind(2,13,11,4);pillar_bind(3,-13,11,4);

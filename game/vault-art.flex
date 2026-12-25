@@ -65,9 +65,14 @@ fn vault_seal(c) {
 // Derive this from position so a paused or rewound view is identical.
 fn vault_stair_bend(p) {
     if !vault_upstairs || !game_grounded(p) || !game_y(p) || load64(p+STANCE)==2 {return 0;}
-    let r=load64(p+24);let z=game_z(p);
-    if vault_tread(game_x(p),z,r)!=game_y(p) {return 0;}
-    let travel=vault_stair_bottom()-game_abs(z)+r;
+    let r=load64(p+24);let z=game_z(p);let x=game_x(p);
+    if vault_tread(x,z,r)!=game_y(p) {return 0;}
+    let bottom=vault_stair_bottom();
+    if stair_flights>4 && game_abs(x)>=vault_stair_x2-1500-r && game_abs(x)<=vault_stair_x2+1500+r &&
+        game_abs(z)>=vault_stair_top2-r && game_abs(z)<=vault_stair_bottom2()+r {
+        bottom=vault_stair_bottom2();
+    }
+    let travel=bottom-game_abs(z)+r;
     let slope=travel*vault_deck_y/(vault_stair_run*vault_steps);
     return as_max(0,game_y(p)-slope);
 }
@@ -107,11 +112,15 @@ fn broken_step(id,x,h,low,high,side,runner) {
         sign=sign+2;
     }
 }
-fn vault_step_art(x,y,z0,z1,side) {
+fn vault_step_art_at(group,x,y,z0,z1,side) {
     let front=z1;if side<0 {front=z0;}
     let runner=0x02561f38;
     if side<0 {runner=0x02155766;}
-    let id=stair_id(y*vault_steps/vault_deck_y-1,x,side);
+    if arena_id==MINISTRY {
+        runner=0x026b1d28;
+        if side<0 {runner=0x02115743;}
+    }
+    let id=stair_id_at(group,y*vault_steps/vault_deck_y-1,x,side);
     if load8(stair_damage+id) {return broken_step(id,x,y,z0,z1,side,runner);}
     stone(x-1500,0,z0,x+1500,y,z1,0x02556980);
     stone(x-1500,y-54,front-14,x+1500,y,front+14,0x09d6a362);
@@ -131,10 +140,18 @@ fn vault_stair_art() {
     let i=0;
     while i<vault_steps {
         let high=vault_step_edge(i);let low=vault_step_edge(i+1);let y=vault_step_y(i);
-        let x= -6000;
-        while x<=6000 {
-            vault_step_art(x,y,low,high,1);vault_step_art(x,y,-high,-low,-1);
-            x=x+12000;
+        let x= -vault_stair_x;
+        while x<=vault_stair_x {
+            vault_step_art_at(0,x,y,low,high,1);vault_step_art_at(0,x,y,-high,-low,-1);
+            x=x+vault_stair_x*2;
+        }
+        if stair_flights>4 {
+            let high2=vault_step_edge2(i);let low2=vault_step_edge2(i+1);
+            x= -vault_stair_x2;
+            while x<=vault_stair_x2 {
+                vault_step_art_at(1,x,y,low2,high2,1);vault_step_art_at(1,x,y,-high2,-low2,-1);
+                x=x+vault_stair_x2*2;
+            }
         }
         i=i+1;
     }
@@ -188,6 +205,7 @@ fn vault_deck(c,x,z) {
     let h=vault_deck_y;
     let bridge=load8(c)==BRIDGE;
     let floor=0x02878a94;let timber=0x0a75432d;
+    if arena_id==MINISTRY && !bridge {floor=ministry_deck_color(x/1000,z/1000);}
     if bridge {floor=0x0ab7713f;timber=0x0a97502a;}
     if load8(c+1)<55 {floor=0x0259463e;}
     // Both the joists visible from below and the boards walked on above

@@ -36,7 +36,8 @@ shader vertex {
             cloth = vec2f(f32(tag % 32) / 30.0, f32(row) / 63.0)
             albedo = floor(color.rgb * 63.75 + 0.0001) * (4.0 / 255.0)
         }
-        shadow = (light * vec4f(p, 1.0)).xyz * 0.5 + 0.5
+        let sn = normalize(surface + vec3f(0.0001))
+        shadow = (light * vec4f(p + sn * 0.022, 1.0)).xyz * 0.5 + 0.5
         clip = view * vec4f(p, 1.0)
     }
 }

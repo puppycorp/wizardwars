@@ -149,6 +149,7 @@ fn move_body(p,held,pressed,preview) {
     let flying=ability(p)==FLIGHT && (held&(FIRE|ALT)) &&
         ((preview && mana(self())>=spell_cost(p,56)) || (!preview && spend(p,spell_cost(p,56))));
     if flying {
+        if !preview && rules==CTF && ctf_carrying(p)>=0 {ctf_drop_flag(p,0);notice(p,"Flight dropped the flag");}
         store64(p+CHANNEL,FLIGHT);
         dx=dx+load64(p+AIM_X)/5200;dz=dz+load64(p+AIM_Z)/5200;
         let lift=load64(p+AIM_Y)/5000+42;
@@ -222,6 +223,7 @@ fn move_body(p,held,pressed,preview) {
     if ability(p)==VEIL && held&FIRE && spend(p,spell_cost(p,15+render_root(dist2(dx+vx,dz+vz))/4)) {
         hidden=1;store64(p+CHANNEL,VEIL);
     }
+    if rules==CTF && ctf_carrying(p)>=0 {hidden=0;}
     store64(p+HIDDEN,hidden);
     if vault_upstairs && phase/180000!=load64(p+WALK)/180000 && (game_x(p)!=ox || game_z(p)!=oz) {
         sounds=sounds|vault_footstep(p);

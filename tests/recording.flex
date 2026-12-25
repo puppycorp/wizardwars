@@ -35,7 +35,7 @@ fn duel_input(t,wrist,basis) {
 fn run_game() {
     survival_init();
     scene=game_scene(world_triangles);local_points=alloc(96);grips=alloc(max_fighters*24);
-    frame=alloc(224);view=game_view();
+    frame=alloc(frame_bytes);view=game_view();
     // 1. Record a 240-tick 2-player Duel with wand bolts, flicks, and tracked hand poses.
     rules=DUEL;humans=2;local_id=0;build=0;party_builds=0;start_slot=6;
     replay_record_path="target/test-duel-rec.wwr";
@@ -190,6 +190,13 @@ fn run_game() {
     let header=game_replay_header(replay_player);
     store64(header,match_code(DUNGEON,VAULT));
     require(!replay_load_buffer(data,size),"Accepted invalid Vault mode");
+    store64(header,match_code(DUEL,VAULT));store64(data+8,protocol_pillars);
+    require(replay_load_buffer(data,size) && vault_supports && detail_enabled,
+        "Protocol 22 keeps Vault pillar rules");
+    store64(header,match_code(CTF,VAULT));
+    require(!replay_load_buffer(data,size),"Accepted CTF under protocol 22");
+    store64(header,match_code(DUEL,MINISTRY));
+    require(!replay_load_buffer(data,size),"Accepted Ministry under protocol 22");
     store64(header,match_code(DUEL,VAULT));store64(data+8,protocol_first_cuts);
     require(replay_load_buffer(data,size) && detail_enabled && !vault_supports,
         "Earlier cut profiles use original single-hit supports");
@@ -241,7 +248,56 @@ fn run_game() {
     replay_seek(0);replay_seek(480);
     require(!replay_desync && checksum()==end && !game_y(self()) && !slab_count,"Recreate collapse from the beginning");
 
-    // 10. Reject malformed and wrong-protocol buffers.
+    // 10. Record and rewind a Vault CTF match under protocol 23 using real inputs.
+    replay_playing=0;replay_rec=0;rules=CTF;arena_id=VAULT;humans=6;party_builds=0;local_id=0;
+    restart(235);
+    let i=0;
+    require(replay_start_recording(),"Start Vault CTF recording");
+    while tick<120 {
+        i=0;while i<6 {write_command(command(i),0,0,0,0,0);i=i+1;}
+        let held=1|SPRINT;let edge=0;
+        if tick==0 {edge=FIRE;held=held|FIRE;}
+        if tick==50 {held=held|4;}
+        if tick==85 {edge=DROP;}
+        write_command(command(0),held,edge,0,0,1);
+        step_pair();
+    }
+    let ctf_end=checksum();
+    data=game_replay_bytes(replay_rec);size=game_replay_size(replay_rec);
+    require(replay_load_buffer(data,size) && rules==CTF && arena_id==VAULT,"Load Vault CTF replay");
+    replay_seek(120);require(!replay_desync && checksum()==ctf_end,"Replay Vault CTF end");
+    replay_seek(0);require(load64(flag_at(1)+FLAG_STATE)==FLAG_HOME,"Rewind CTF to flag home");
+    replay_seek(120);require(!replay_desync && checksum()==ctf_end,"Replay Vault CTF second pass");
+
+    // 11. Record and rewind a Ministry Duel and Ministry CTF match under protocol 23.
+    replay_playing=0;replay_rec=0;rules=DUEL;arena_id=MINISTRY;humans=1;party_builds=0;local_id=0;
+    restart(235);
+    require(replay_start_recording(),"Start Ministry Duel recording");
+    while tick<90 {
+        write_command(command(0),1|SPRINT,0,0,0,1);
+        step_pair();
+    }
+    let min_end=checksum();
+    data=game_replay_bytes(replay_rec);size=game_replay_size(replay_rec);
+    require(replay_load_buffer(data,size) && rules==DUEL && arena_id==MINISTRY,"Load Ministry Duel replay");
+    replay_seek(90);require(!replay_desync && checksum()==min_end,"Replay Ministry Duel end");
+    replay_seek(0);require(!tick && arena_id==MINISTRY,"Rewind Ministry Duel to start");
+    replay_seek(90);require(!replay_desync && checksum()==min_end,"Replay Ministry Duel second pass");
+
+    replay_playing=0;replay_rec=0;rules=CTF;arena_id=MINISTRY;humans=6;party_builds=0;local_id=0;
+    restart(235);
+    require(replay_start_recording(),"Start Ministry CTF recording");
+    while tick<90 {
+        i=0;while i<6 {write_command(command(i),0,0,0,0,0);i=i+1;}
+        write_command(command(0),1|SPRINT,0,0,0,1);
+        step_pair();
+    }
+    let mctf_end=checksum();
+    data=game_replay_bytes(replay_rec);size=game_replay_size(replay_rec);
+    require(replay_load_buffer(data,size) && rules==CTF && arena_id==MINISTRY,"Load Ministry CTF replay");
+    replay_seek(90);require(!replay_desync && checksum()==mctf_end,"Replay Ministry CTF end");
+
+    // 12. Reject malformed and wrong-protocol buffers.
     let bad=alloc(256);bytes_fill(bad,0,256);
     require(!replay_load_buffer(bad,256),"Accepted zeroed replay buffer");
     store64(bad,GAME_REPLAY_MAGIC);store64(bad+8,protocol+1);

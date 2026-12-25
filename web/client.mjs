@@ -7,13 +7,14 @@ const world = $('world');
 const inviteId = location.pathname.split('/')[2];
 const descriptions = ['First to three rounds wins.', 'Fight endless waves together.', 'Build, destroy and experiment.',
   'Last wizard standing wins.', 'Capture the runes and escape.', 'Survive three encounters together.',
-  'Two teams. One lane. Destroy the enemy core.', 'Hunt the Hollow King.', 'Explore the depths together.'];
+  'Two teams. One lane. Destroy the enemy core.', 'Hunt the Hollow King.', 'Explore the depths together.',
+  'Steal the enemy flag and bring it home. First to three captures wins.'];
 const spells = ['Frost, Gravity, Pulse and Katana', 'Flight, Veil, Arc and Katana', 'Lasso, Gravity, Replay and Methuselah'];
 let game, device, socket, room, phase = 'home', ready = false, announcement = '';
 let settings = {};
 try {settings = JSON.parse(localStorage.getItem('wizard') || '{}') || {};} catch {}
 const playing = () => phase === 'playing';
-const selectedArena = () => $('arena').hidden ? 0 : Number($('vault').checked);
+const selectedArena = () => $('arena').hidden ? 0 : ($('ministry').checked ? 2 : Number($('vault').checked));
 const resetInput = controls(world, playing, () => game?.wasm);
 audio(playing, () => game?.wasm);
 
@@ -46,17 +47,24 @@ function setup() {
   modes.forEach((mode, i) => $('mode').add(new Option(mode, i)));
   builds.forEach((build, i) => $('build').add(new Option(build, i)));
   const slots = $('slots');
-  $('vault').checked = new URLSearchParams(location.search).get('arena') === 'vault';
-  if (!$('vault').checked) $('courtyard').checked = true;
+  const params = new URLSearchParams(location.search);
+  if (params.get('mode') === 'ctf') $('mode').value = '9';
+  const arenaParam = params.get('arena');
+  $('vault').checked = arenaParam === 'vault';
+  $('ministry').checked = arenaParam === 'ministry';
+  if (!$('vault').checked && !$('ministry').checked) $('courtyard').checked = true;
   $('arena').onchange = () => {
-    $('description').textContent = selectedArena() ? 'Climb the stairs. Blast through walls and bridge supports.' : descriptions[Number($('mode').value)];
+    const a = selectedArena();
+    $('description').textContent = a === 2 ? '95×95 m emerald atrium, 18 Floo fireplaces, 8 stairs, 2 Sky-Overpasses & 16 breakable pillars.' :
+      a === 1 ? 'Climb the stairs. Blast through walls and bridge supports.' : descriptions[Number($('mode').value)];
     lastWasMenu = false;
   };
   slots.onchange = () => {
     const solo = slots.value === '1';
     $('createServer').querySelector('span').textContent = solo ? 'Play solo' : 'Create Server';
     $('createHint').textContent = !solo ? 'Start solo or share a link with friends.' :
-      $('mode').value === '0' ? 'You’ll duel a bot.' : 'Play on your own as soon as the arena loads.';
+      $('mode').value === '0' ? 'You’ll duel a bot.' :
+      $('mode').value === '9' ? 'You’ll play 3v3 with bots.' : 'Play on your own as soon as the arena loads.';
   };
   $('mode').onchange = () => {
     const id = Number($('mode').value);

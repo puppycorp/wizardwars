@@ -10,6 +10,9 @@ shader fragment {
     uniform frame: Frame binding(4)
     output pixel: vec4f location(0)
 
+    fn toLinear(c: vec3f) -> vec3f {
+        return pow(max(c, vec3f(0.00001)), vec3f(2.2))
+    }
     fn hash(p: vec2f) -> f32 {
         let a = fract(p.xyx * vec3f(0.1031, 0.1030, 0.0973))
         a += dot(a, a.yzx + 33.33)
@@ -50,7 +53,7 @@ shader fragment {
         let ornament = 1.0 - smoothstep(0.04, 0.17, abs(needle - 5.2))
         c += brass * (0.36 * (1.0 - smoothstep(0.03, 0.19, dial)) + 0.39 * steps + 0.74 * ornament)
         c += 0.49 * starlight(p * 0.31, 0.0)
-        return c
+        return toLinear(c)
     }
 
     // The alpha channel contains a periodic field of multi-scale noise.
@@ -66,28 +69,30 @@ shader fragment {
         let elevation = max(0.0, ray.y)
         let r = length(ray - sun)
         let scatter = exp(-2.2 * r)
-        let haze = mix(vec3f(0.85, 0.827, 0.794), vec3f(1.0, 0.811, 0.53), scatter)
-        let zenith = vec3f(0.15, 0.348, 0.595)
+        let mie = pow(max(0.0, dot(ray, sun)), 8.0)
+        let haze = mix(vec3f(0.68, 0.64, 0.58), vec3f(1.38, 0.82, 0.34), scatter)
+        let zenith = vec3f(0.035, 0.135, 0.36)
         let sky = mix(haze, zenith, 1.0 - exp(-2.6 * elevation))
-        sky += vec3f(0.53, 0.31, 0.12) * scatter
+        sky += vec3f(0.55, 0.24, 0.05) * scatter
         let wind = vec2f(0.007, -0.003) * frame.eye.w
         let uv = ray.xz / (0.115 + elevation)
         let thin = weather(uv * vec2f(0.69, 3.46) + 2.4 * wind)
-        sky += (vec3f(0.944, 0.91, 0.79) - sky) * 0.47 * smoothstep(0.52, 0.87, thin)
+        sky += (vec3f(0.88, 0.82, 0.64) - sky) * 0.44 * smoothstep(0.52, 0.87, thin)
         let q = uv * 0.68 + wind
         let depth = weather(q)
         let summit = weather(q + sun.xz * 0.15)
         let shelf = weather(q + sun.xz * 0.38)
         let shadow = smoothstep(0.44, 0.72, 0.51 * depth + 0.32 * summit + 0.17 * shelf)
-        let overcast = mix(vec3f(0.567, 0.616, 0.689), vec3f(0.412, 0.49, 0.609), elevation)
-        let warm = vec3f(1.0, 0.887, 0.718) + vec3f(0.13, 0.13, 0.14) * elevation
+        let overcast = mix(vec3f(0.24, 0.30, 0.40), vec3f(0.11, 0.18, 0.30), elevation)
+        let warm = vec3f(1.08, 0.84, 0.56) + vec3f(0.14, 0.14, 0.16) * elevation
         let cloud = mix(warm, overcast, shadow)
-        cloud += vec3f(0.44, 0.269, 0.083) * scatter
-        cloud += (depth - summit) * 0.28
+        cloud += vec3f(0.75, 0.38, 0.09) * (scatter * 0.65 + mie * 0.95)
+        cloud += (depth - summit) * 0.24
         let opacity = smoothstep(0.48, 0.655, depth + 0.037 * thin)
         sky = mix(sky, cloud, opacity * smoothstep(0.019, 0.15, elevation))
-        let aureole = vec3f(1.0, 0.721, 0.342) * (0.39 * exp(-6.0 * r) + 0.55 * exp(-24.6 * r))
-        return sky + aureole * (1.0 - 0.31 * opacity) + (1.0 - smoothstep(0.012, 0.017, r))
+        let aureole = vec3f(2.4, 1.15, 0.28) * (0.28 * exp(-6.0 * r) + 0.62 * exp(-24.6 * r))
+        let disk = vec3f(4.8, 3.4, 1.8) * (1.0 - smoothstep(0.012, 0.017, r)) * (1.0 - 0.5 * opacity)
+        return sky + aureole * (1.0 - 0.31 * opacity) + disk
     }
 
     fn cavern(ray: vec3f, depth: f32, biome: f32, time: f32) -> vec3f {
@@ -108,7 +113,7 @@ shader fragment {
         }
         let vault = rock * (0.62 + 0.56 * rough) * (1.0 - clamp((depth - 1.0) * 0.16, 0.0, 0.45))
         vault += seam * vein * (0.65 + 0.25 * sin(time * 2.1 + rough * 5.0))
-        return mix(mist, vault, smoothstep(-0.04, 0.32, ray.y))
+        return toLinear(mix(mist, vault, smoothstep(-0.04, 0.32, ray.y)))
     }
 
     fn main() -> void {
@@ -121,8 +126,11 @@ shader fragment {
         if frame.arena.z < -0.5 {
             let p = normalize(direction).xz
             let haze = noise(p * 4.2) + 0.36 * noise(p * 12.0)
-            let backdrop = vec3f(0.034, 0.028, 0.075) + vec3f(0.051, 0.046, 0.103) * haze
-            pixel = vec4f(backdrop + starlight(p * 89.0, frame.eye.w) * 0.41, 0.0)
+            let backdrop = select(
+                vec3f(0.034, 0.028, 0.075) + vec3f(0.051, 0.046, 0.103) * haze,
+                vec3f(0.020, 0.060, 0.055) + vec3f(0.028, 0.085, 0.072) * haze,
+                frame.arena.w > 0.5)
+            pixel = vec4f(toLinear(backdrop + starlight(p * 89.0, frame.eye.w) * 0.41), 0.0)
             return
         }
         if frame.arena.z > 0.5 {
@@ -138,8 +146,8 @@ shader fragment {
         if slope < 0.462 {
             let uv = vec2f(atan2(ray.x, -ray.z) * 0.15915494, clamp((slope + 0.06) * 1.9098593, 0.004, 0.996))
             let ridge = sample_level(horizon, uv, 0.45)
-            let mist = vec3f(1.0, 0.73, 0.39) * exp(-6.2 * length(ray - sun))
-            sky = sky * (1.0 - ridge.a) + ridge.rgb + mist * 0.58 * ridge.a
+            let mist = vec3f(1.45, 0.72, 0.22) * exp(-6.2 * length(ray - sun))
+            sky = sky * (1.0 - ridge.a) + toLinear(ridge.rgb) * ridge.a + mist * 0.48 * ridge.a
         }
         pixel = vec4f(sky, 0.0)
     }

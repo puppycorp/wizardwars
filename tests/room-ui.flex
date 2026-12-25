@@ -47,6 +47,7 @@ fn run_game() {
     graphics_init();hud_init();hud_scale();ui_event=gui_event();
     restart(183+role);change_mode(MENU);
     press_key(16);require(arena_id==VAULT,"M selects The Vault");
+    press_key(16);require(arena_id==MINISTRY,"M selects The Ministry");
     click_at(menu_left()+110,menu_top()+447);
     require(arena_id==COURTYARD,"Map row returns to Courtyard");
     press_key(16);press_key(34);

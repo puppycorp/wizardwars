@@ -351,26 +351,37 @@ fn vault_radar(x,y) {
     let sn=render__sin(load64(observed+YAW));let cs=render__cos(load64(observed+YAW));
     let edge=vault_bound/1000+1;let depth=vault_depth/1000+1;
     let upper=vault_upstairs && game_y(observed)>=vault_deck_y-500;
-    let iz= -depth;
-    while iz<=depth {
-        let ix= -edge;
-        while ix<=edge {
+    let range=26000;if arena_id==MINISTRY {range=38000;}
+    let rc=range/1000+1;
+    let ox=(game_x(observed)+50500)/1000-50;
+    let oz=(game_z(observed)+50500)/1000-50;
+    let iz=as_max(-depth,oz-rc);
+    let z_end=as_min(depth,oz+rc);
+    let x_start=as_max(-edge,ox-rc);
+    let x_end=as_min(edge,ox+rc);
+    while iz<=z_end {
+        let ix=x_start;
+        while ix<=x_end {
             let i=cell(ix,iz);let c=0;
-            if upper {
+            if arena_id==MINISTRY && !ministry_inside(ix,iz) {
+                if ministry_border(ix,iz) {c=0xdd33ad86;}
+            }else if upper {
                 if !load8(occupied+10201+i) {
                     c=0xaa8098b7;
+                    if arena_id==MINISTRY {c=0xaa4ca88e;}
                     if load8(site(ix,3,iz))==BRIDGE {c=0xfff9c168;}
                 }else if load8(site(ix,4,iz)) {c=0xddf1e4c4;}
             }else if load8(occupied+i) {
                 c=0xbd8993b5;
+                if arena_id==MINISTRY {c=0xbd4c8f7d;}
                 if load8(site(ix,0,iz))==BRICK {c=0xd6e8b977;}
             }
             if vault_upstairs && load8(stair_levels+i) {c=0xff55ced6;}
             if c {
                 let dx=ix*1000-game_x(observed);let dz=iz*1000-game_z(observed);
-                if dist2(dx,dz)<27000*27000 {
-                    let u=x+(dx*cs+dz*sn)*51/26000/1000000;
-                    let v=y+(dz*cs-dx*sn)*51/26000/1000000;
+                if dist2(dx,dz)<(range+1000)*(range+1000) {
+                    let u=x+(dx*cs+dz*sn)*51/range/1000000;
+                    let v=y+(dz*cs-dx*sn)*51/range/1000000;
                     rect(u-1,v-1,2,2,c);
                 }
             }
@@ -380,8 +391,19 @@ fn vault_radar(x,y) {
     }
     if vault_upstairs {
         let floor="HALL";if upper {floor="GALLERY";}
+        if arena_id==MINISTRY {
+            let z_id=ministry_zone((game_x(observed)+50500)/1000-50,(game_z(observed)+50500)/1000-50);
+            floor="ROTUNDA";
+            if z_id==1 {floor="COURTROOM";}
+            else if z_id==2 {floor="MYSTERIES";}
+            else if z_id==3 {floor="OFFICES";}
+            else if z_id==4 {floor="VAULTS";}
+            else if z_id==5 {floor="LIBRARY";}
+            else if z_id==6 {floor="GARDEN";}
+            else if z_id>=7 {floor="SANCTUM";}
+        }
         if load8(stair_levels+world_cell(game_x(observed),game_z(observed))) {floor="STAIRS";}
-        plate(x-37,y+47,74,20,0xed181329,2);
+        plate(x-42,y+47,84,20,0xed181329,2);
         center(x,y+61,floor,10,0,1,gold);
     }
 }
@@ -396,7 +418,7 @@ fn radar(x,y) {
         i=i+1;
     }
     triangle(x,y,x-30,y-47,x+30,y-47,0x3046cdfc);
-    if arena_id==VAULT {vault_radar(x,y);}
+    if indoor_arena() {vault_radar(x,y);}
     i=0;
     while i<max_fighters {
         let q=actor(i);
@@ -416,6 +438,16 @@ fn radar(x,y) {
     if rules==DUNGEON {
         let c=gold;if dungeon_cleared {c=cyan;}
         compass_dot(x,y,-game_x(observed),dungeon_gate_z-game_z(observed),c);
+    }
+    if rules==CTF {
+        let my_side=team(observed);
+        let ofl=flag_at(my_side-1);let efl=flag_at(2-my_side);
+        let fc=cyan;
+        if load64(ofl+FLAG_STATE)!=FLAG_HOME {fc=0xff88e8ff;}
+        compass_marker(x,y,load64(ofl+FLAG_X)-game_x(observed),load64(ofl+FLAG_Z)-game_z(observed),fc,load64(ofl+FLAG_Y)-game_y(observed));
+        let ec=gold;
+        if load64(efl+FLAG_STATE)==FLAG_DROPPED {ec=0xffffdf6d;}
+        compass_marker(x,y,load64(efl+FLAG_X)-game_x(observed),load64(efl+FLAG_Z)-game_z(observed),ec,load64(efl+FLAG_Y)-game_y(observed));
     }
     triangle(x,y-7,x-5,y+5,x+5,y+5,ivory);
 }
@@ -482,7 +514,7 @@ fn scoreboard(x) {
         return 1;
     }
     panel(x-148,14,296,62,ink);rect(x-139,14,278,2,gold);
-    if rules==MOBA {center(x,41,mode_name(rules),16,1,1,ivory);}
+    if rules==MOBA || rules==CTF {center(x,41,mode_name(rules),15,1,1,ivory);}
     else {center(x,41,mode_name(rules),19,1,2,ivory);}
     if rules==DUEL {
         let a=score_a;let b=score_b;
@@ -515,6 +547,7 @@ fn scoreboard(x) {
         end=label(x+21,63,digits(ring/1000,1),14,0,0,gold);
         label(end+3,63,"m",12,0,0,muted);
     }else if rules==MOBA {lane_status();}
+    else if rules==CTF {ctf_status(x);}
     else if rules==CAMPAIGN {
         let name="I    THE SOUTH GATE";
         if chapter==2 {name="II    ICE LOCKS";}
@@ -612,6 +645,11 @@ fn actor_bars(p,priority) {
                 rect(x-width/2,y-21,width,17,ink);
                 let at=seat_label(x-width/2+5,y-8,i,11,col);
                 if load8(name) {label(at+5,y-8,name,11,0,0,col);}
+            }
+            if rules==CTF && ctf_carrying(q)>=0 {
+                let fy=y-23;if !effect_label(q,x,y,w) && humans>1 && player_present(i) && !far {fy=y-41;}
+                rect(x-22,fy,44,15,ink);
+                center(x,fy+12,"FLAG",10,0,1,gold);
             }
         }
         i=i+1;
@@ -750,6 +788,33 @@ fn status() {
         else if dungeon_cleared && dungeon_gate_ticks {toast(117,"DESCENDING...",cyan);}
         else if dungeon_cleared {toast(117,"FLOOR CLEARED   /   ENTER THE DESCENT GATE",cyan);}
     }
+    else if rules==CTF {
+        if ctf_banner_ticks>0 {
+            let btext="OVERTIME!";let bcol=gold;
+            if ctf_banner_kind==1 {
+                btext="BLUE FLAG TAKEN";bcol=red;
+                if ctf_banner_team==2 {btext="RED FLAG TAKEN";bcol=cyan;}
+            }else if ctf_banner_kind==2 {
+                btext="BLUE FLAG DROPPED";if ctf_banner_team==2 {btext="RED FLAG DROPPED";}
+            }else if ctf_banner_kind==3 {
+                btext="BLUE FLAG RETURNED";bcol=cyan;
+                if ctf_banner_team==2 {btext="RED FLAG RETURNED";bcol=red;}
+            }else if ctf_banner_kind==4 {
+                btext="BLUE TEAM SCORES!";bcol=cyan;
+                if ctf_banner_team==2 {btext="RED TEAM SCORES!";bcol=red;}
+            }
+            if team(p)==2 && ctf_banner_kind==1 {
+                if ctf_banner_team==2 {bcol=red;}else {bcol=cyan;}
+            }
+            toast(117,btext,bcol);
+        }else if ctf_carrying(p)>=0 {
+            if load64(flag_at(team(p)-1)+FLAG_STATE)==FLAG_HOME {
+                toast(117,"CARRYING FLAG   /   RETURN TO BASE   (G TO TOSS)",gold);
+            }else {
+                toast(117,"HOLD FLAG   /   RETURN YOUR FLAG   (G TO TOSS)",gold);
+            }
+        }
+    }
     if !living(self()) && !round_wait {toast(154,"SPECTATING",muted);}
     if intermission {toast(154,"WAVE CLEARED",gold);}
     if round_wait {
@@ -770,6 +835,7 @@ fn description(id) {
     if id==MOBA {return "One lane, two teams";}
     if id==RAID {return "The Hollow King";}
     if id==DUNGEON {return "Descend with friends";}
+    if id==CTF {return "Two teams, capture three";}
     return "Capture and escape";
 }
 fn build_description(id) {
@@ -788,26 +854,9 @@ fn main_menu() {
     flourish(x+207,y+127,200);
     let first=0;let count=5;
     if rules>=CAMPAIGN {
-        first=CAMPAIGN;count=4;
+        first=CAMPAIGN;count=5;
         label(x,y+173,"EXPERIMENTAL",13,0,2,gold);
         right_label(x+411,y+173,"V   Main modes",13,pale);
-        if rules==CAMPAIGN {
-            label(x+12,y+406,"The Ember Regent",19,1,0,ivory);
-            label(x+12,y+430,"Defend the gate, break through the ice and",14,0,0,muted);
-            label(x+12,y+451,"face the Regent solo or with allies.",14,0,0,muted);
-        }else if rules==RAID {
-            label(x+12,y+406,"The Hollow King",19,1,0,ivory);
-            label(x+12,y+430,"Leap over the shockwave, dodge the spires",14,0,0,muted);
-            label(x+12,y+451,"and reflect his fire back into his heart.",14,0,0,muted);
-        }else if rules==DUNGEON {
-            label(x+12,y+406,"Endless Descent",19,1,0,ivory);
-            label(x+12,y+430,"Clear each floor to unseal the descent gate.",14,0,0,muted);
-            label(x+12,y+451,"Go deeper for tougher foes, bosses and loot.",14,0,0,muted);
-        }else {
-            label(x+12,y+406,"Destroy the rival core",19,1,0,ivory);
-            label(x+12,y+430,"Take down the tower first. Earn gold near",14,0,0,muted);
-            label(x+12,y+451,"fallen creeps and press B for the shop.",14,0,0,muted);
-        }
     }else {
         label(x,y+173,"GAME MODE",13,0,3,gold);
         right_label(x+411,y+173,"V   More modes",13,pale);
@@ -831,7 +880,15 @@ fn main_menu() {
         label(x+35,y+452,arena_name(arena_id),15,1,1,ivory);
         let detail="Open grounds";
         if arena_id==VAULT {detail="Two floors, breakable bridge";}
+        if arena_id==MINISTRY {detail="9-wing palace, 16 pillars, 8 stairs";}
         right_label(x+405,y+452,detail,13,muted);
+    }else if rules>=CAMPAIGN {
+        panel(x-7,y+431,434,32,0xe630253f);
+        let summary="Destroy the rival core. Press B for the shop.";
+        if rules==CAMPAIGN {summary="Defend the gate, break the ice, defeat the Regent.";}
+        if rules==RAID {summary="Leap the shockwave, dodge spires, reflect fire.";}
+        if rules==DUNGEON {summary="Clear each floor and enter the northern gate.";}
+        center(x+210,y+452,summary,13,0,0,muted);
     }
     label(x,y+483,"SPELL BUILD",13,0,3,gold);
     i=0;
@@ -895,6 +952,7 @@ fn outcome_title() {
     if result==team(self()) {title="VICTORY";}
     if rules==ESCAPE && result==1 {title="ESCAPED";}
     if rules==MOBA && result== -1 {title="DRAW";}
+    if rules==CTF && result== -1 {title="DRAW";}
     if rules==CAMPAIGN && result==1 {title="REGENT FALLEN";}
     if rules==RAID && result==1 {title="KING FALLEN";}
     if rules==DUNGEON {title="FALLEN";}
@@ -913,6 +971,13 @@ fn outcome() {
         if local_id {a=score_b;b=score_a;}
         center(x-43,y+30,digits(a,1),29,1,0,cyan);center(x,y+28,"/",24,0,0,muted);
         center(x+43,y+30,digits(b,1),29,1,0,red);
+    }else if rules==CTF {
+        let a=score_a;let b=score_b;
+        if team(self())==2 {a=score_b;b=score_a;}
+        center(x-43,y+24,digits(a,1),29,1,0,cyan);center(x,y+22,"/",24,0,0,muted);
+        center(x+43,y+24,digits(b,1),29,1,0,red);
+        let n=label(x-67,y+50,"DEFEATED",13,0,2,muted);
+        label(n+12,y+51,digits(load64(self()+KILLS),1),16,1,0,gold);
     }else if rules==RAID {
         center(x,y+21,"THE HOLLOW KING",18,1,2,muted);
         timer(x+2,y+49,tick);
@@ -936,7 +1001,7 @@ fn replay_spectator_bars() {
     let i=0;
     while i<max_fighters {
         let q=actor(i);
-        if living(q) && species(q)==WIZARD && (i<humans || rules==DUEL || rules==ROYALE || rules==MOBA) &&
+        if living(q) && species(q)==WIZARD && (i<humans || rules==DUEL || rules==ROYALE || rules==MOBA || rules==CTF) &&
             project(game_x(q),eye(q)+940,game_z(q),sw,sh) &&
             projected_depth>1100 && projected_y>72 && projected_y<sh-76 &&
             projected_x>=0 && projected_x<=sw {
@@ -1040,6 +1105,48 @@ fn hud_submit() {
         render_texture(hud_material,1,"sw_r4000",0,0x0de1,hud_texture) &&
         render_block(hud_material,1,"sw_block5",5,hud_size,16) &&
         render_mesh_draw(hud_mesh,hud_material,1,0,hud_count),"HUD");
+}
+fn ctf_flag_state_text(f,enemy) {
+    let st=load64(flag_at(f)+FLAG_STATE);
+    if st==FLAG_HOME {return "HOME";}
+    if st==FLAG_DROPPED {return "DROPPED";}
+    if enemy {return "CARRIED";}
+    return "TAKEN";
+}
+fn ctf_status(x) {
+    let p=self();let mine=team(observed);
+    let a=score_a;let b=score_b;
+    let of=mine-1;let ef=2-mine;
+    if mine==2 {a=score_b;b=score_a;}
+    center(x-105,50,digits(a,1),26,1,0,cyan);
+    center(x+105,50,digits(b,1),26,1,0,red);
+    let i=0;
+    while i<ctf_goal {
+        let ca=0xff4a4866;let cb=ca;
+        if a>i {ca=cyan;}
+        if b>i {cb=red;}
+        gem(x-42-i*12,61,4,5,ca);gem(x+42+i*12,61,4,5,cb);
+        i=i+1;
+    }
+    if tick>=ctf_limit {
+        let rem=as_max(0,ctf_ot_limit-tick);
+        center(x,52,"OT",10,0,1,gold);
+        timer(x+2,67,rem);
+    }else {timer(x+2,63,ctf_limit-tick);}
+    panel(x-148,76,296,19,ink);
+    let ost=ctf_flag_state_text(of,0);
+    let est=ctf_flag_state_text(ef,1);
+    let oc=cyan;if load64(flag_at(of)+FLAG_STATE)!=FLAG_HOME {oc=red;}
+    let ec=muted;if load64(flag_at(ef)+FLAG_STATE)!=FLAG_HOME {ec=gold;}
+    label(x-136,90,"YOURS",10,0,1,muted);
+    label(x-92,90,ost,10,0,1,oc);
+    right_label(x+92,90,"ENEMY",10,muted);
+    right_label(x+136,90,est,10,ec);
+    if !living(p) {
+        panel(sw/2-105,171,210,40,ink);
+        label(sw/2-76,198,"RESPAWN",16,1,1,ivory);
+        label(sw/2+50,198,digits((actor_respawn(seat(p))+59)/60,1),20,0,0,gold);
+    }
 }
 fn lane_status() {
     let p=self();
@@ -1152,7 +1259,7 @@ fn party_board() {
         if hostile(p,self()) {c=red;}
         if !living(p) {state_text="DOWN";}
         if !player_present(i) {
-            state_text="LEFT";if rules==ROYALE || rules==MOBA {state_text="BOT";}
+            state_text="LEFT";if rules==ROYALE || rules==MOBA || rules==CTF {state_text="BOT";}
         }
         if i==local_id {
             rect(x-365,line-19,426,26,0xff342a46);rect(x-365,line-19,3,26,gold);

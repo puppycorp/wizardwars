@@ -2,6 +2,7 @@ import "campaign.flex";
 import "lane.flex";
 import "king.flex";
 import "dungeon.flex";
+import "ctf.flex";
 
 global commands=0;
 fn command(i) {return commands+i*40;}
@@ -29,29 +30,61 @@ fn survival_init() {
     shots=alloc(shot_max*shot_bytes);explosions=alloc(explosion_max*explosion_bytes);
     ward_sample=alloc(48);
     extra_routes=alloc(7*2*10201*8);route_goals=alloc(7*16);
+    ctf_init();
 }
 fn enter_arena(i,class) {
     let side=1;let x=0;let z=9000;let yaw=0;
     if rules==DUEL || rules==ROYALE {side=i+1;}
     if rules==DUEL {
-        if vault_upstairs {z=15000;}
+        if arena_id==MINISTRY {z=37000;}
+        else if vault_upstairs {z=15000;}
         if i==1 {z= -z;yaw=180000;}
     }
-    if vault_upstairs && rules==SANDBOX {z=14500;}
+    if arena_id==MINISTRY && rules==SANDBOX {z=36000;}
+    else if vault_upstairs && rules==SANDBOX {z=14500;}
     if rules==ESCAPE {z=37500;}
-    if rules==SURVIVAL {z=0;}
+    if rules==SURVIVAL {z=0;if arena_id==MINISTRY {z=11000;}}
+    let y=0;
     if rules==ROYALE {
         yaw=i*45000;
-        let radius=32000;if arena_id==VAULT {radius=14000;}
+        let radius=32000;
+        if arena_id==VAULT {radius=14000;}
+        if arena_id==MINISTRY {radius=34000;}
         x= -render__sin(yaw)*radius/1000000;z=render__cos(yaw)*radius/1000000;
-        while load8(occupied+world_cell(x,z)) && game_abs(z)<45000 {z=z+1000;}
+        if arena_id==MINISTRY {
+            let try_y=0;
+            if i%2 {try_y=vault_deck_y;}
+            if try_y && piece_floor(site((x+50500)/1000-50,3,(z+50500)/1000-50)) && clearance(x,try_y,z,320,1800) {
+                y=try_y;
+            }else {
+                let d=0;let found=0;
+                while d<16000 && !found {
+                    let s= -1;
+                    while s<=1 && !found {
+                        let tx=x+d*s;let tz=z;
+                        if game_abs(tx)<vault_bound-1200 && game_abs(tz)<vault_depth-1200 &&
+                            !load8(occupied+world_cell(tx,tz)) && clearance(tx,0,tz,320,1800) {
+                            x=tx;z=tz;found=1;
+                        }
+                        let tx2=x;let tz2=z+d*s;
+                        if !found && game_abs(tx2)<vault_bound-1200 && game_abs(tz2)<vault_depth-1200 &&
+                            !load8(occupied+world_cell(tx2,tz2)) && clearance(tx2,0,tz2,320,1800) {
+                            x=tx2;z=tz2;found=1;
+                        }
+                        s=s+2;
+                    }
+                    d=d+1000;
+                }
+            }
+        }else {
+            while load8(occupied+world_cell(x,z)) && game_abs(z)<45000 {z=z+1000;}
+            if vault_upstairs && i%2 {y=vault_deck_y;}
+        }
     }else if humans>1 && rules!=DUEL {
         // Two centred ranks within the clear spawn lane.
         let columns=as_min(4,humans-i/4*4);
         x=(2*(i%4)-columns+1)*1200;z=z+i/4*2400;
     }
-    let y=0;
-    if vault_upstairs && rules==ROYALE && i%2 {y=vault_deck_y;}
     let p=init_fighter(i,WIZARD,side,class,x,y,z,yaw);
     if i<humans {
         if rules==SANDBOX {
@@ -66,7 +99,7 @@ fn enter_arena(i,class) {
 }
 fn reset_round() {
     round_wait=0;round_tick=0;winner=0;
-    actors_reset(rules==SANDBOX,rules==ROYALE,rules==MOBA,rules==DUNGEON);
+    actors_reset(rules==SANDBOX,rules==ROYALE,rules==MOBA,rules==DUNGEON,rules==CTF);
     bytes_fill(fighters,0,max_fighters*fighter_bytes);
     bytes_fill(tethers,0,max_fighters*cord_bytes);
     bytes_fill(shots,0,shot_max*shot_bytes);
@@ -83,6 +116,7 @@ fn reset_round() {
     if dirty {rebuild();}
     if rules==MOBA {lane_start();return 1;}
     if rules==RAID {king_start();return 1;}
+    if rules==CTF {ctf_start();return 1;}
     let player=0;
     while player<humans {enter_arena(player,player_build(player));player=player+1;}
     if rules==DUEL && humans==1 {enter_arena(1,(build+round_no)%3);}
@@ -95,13 +129,20 @@ fn reset_round() {
 }
 fn restart(value) {
     require(humans>=1 && humans<=player_limit(rules) && local_id>=0 && local_id<humans,"Invalid player seats");
-    let current=!replay_playing || game_replay_protocol(replay_player)==protocol;
+    let current=!replay_playing || game_replay_protocol(replay_player)==protocol ||
+        game_replay_protocol(replay_player)==protocol_pillars;
     detail_enabled=current || game_replay_protocol(replay_player)==protocol_first_cuts;
-    vault_supports=arena_id==VAULT && current;
+    vault_supports=indoor_arena() && current;
     // The first Vault recording used the same arena ID on a single level.
-    vault_upstairs=arena_id==VAULT && (!replay_playing || game_replay_protocol(replay_player)!=protocol_flat_vault);
-    vault_height=6000;vault_depth=vault_bound;route_cells=10201;
-    if vault_upstairs {vault_height=9000;vault_depth=19500;route_cells=2*10201;}
+    vault_upstairs=(arena_id==MINISTRY) || (arena_id==VAULT && (!replay_playing || game_replay_protocol(replay_player)!=protocol_flat_vault));
+    vault_bound=17500;vault_depth=17500;vault_height=6000;vault_stair_x=6000;vault_stair_top=6500;stair_flights=4;route_cells=10201;
+    if arena_id==VAULT && vault_upstairs {vault_height=9000;vault_depth=19500;route_cells=2*10201;}
+    if arena_id==MINISTRY {
+        vault_bound=47500;vault_depth=47500;vault_height=16000;
+        vault_stair_x=13000;vault_stair_top=24500;
+        vault_stair_x2=27000;vault_stair_top2=8500;
+        stair_flights=8;route_cells=2*10201;
+    }
     seed=value;clear_input();bytes_fill(commands,0,max_players*40);departed=0;
     bytes_fill(hand_commands,0,max_players*hand_bytes);
     bytes_fill(tracking,0,max_players*tracking_bytes);
@@ -110,6 +151,7 @@ fn restart(value) {
     chapter=0;regent=0;lane_waves=0;market_open=0;
     mission=0;banished=0;capture_ticks=0;ring=49000;reflected=0;
     if rules==ROYALE && arena_id==VAULT {ring=24500;}
+    if rules==ROYALE && arena_id==MINISTRY {ring=66000;}
     wave=1;quota=wave_size(wave);spawned=0;spawn_in=120;
     if rules==ESCAPE {spawn_in=15;}
     intermission=0;sounds=0;reset_round();
@@ -251,7 +293,7 @@ fn host_visible(id,target) {return see(actor(id),actor(target));}
 // With no sightline, use the same flood as the survival enemies. A new
 // opening invalidates the path as soon as the fracture grid is rebuilt.
 fn host_vault_path(id,target) {
-    if arena_id!=VAULT {return -1;}
+    if !indoor_arena() {return -1;}
     let p=actor(id);let q=actor(target);
     // Keep moving through the doorway until a firebolt clears the jamb.
     if scenery_radius(game_x(p),eye(p),game_z(p),game_x(q)-game_x(p),
@@ -314,6 +356,7 @@ fn duel_rules() {
 fn royale_rules() {
     ring=as_max(0,49000-as_max(0,tick-120)*12);
     if arena_id==VAULT {ring=as_max(0,24500-as_max(0,tick-120)*6);}
+    if arena_id==MINISTRY {ring=as_max(0,66000-as_max(0,tick-120)*11);}
     let left=0;let last= -1;let i=0;
     while i<8 {
         let p=actor(i);
@@ -337,7 +380,7 @@ fn leave_turn(id) {
     let p=actor(id);
     release_grab(p);store64(p+ROPE,0);bytes_fill(cord(p),0,cord_bytes);
     actor_firebolt(id,0,0,1);
-    if rules==MOBA || rules==ROYALE {actor_prepare_bot(id,12,4);}
+    if rules==MOBA || rules==ROYALE || rules==CTF {actor_prepare_bot(id,12,4);}
     else {set_health(p,0);}
     return 1;
 }
@@ -388,6 +431,7 @@ fn step_pair() {
         else if rules==MOBA {lane_rules();}
         else if rules==RAID {king_rules();}
         else if rules==DUNGEON {dungeon_rules();}
+        else if rules==CTF {ctf_rules();}
         else if !living_ally() {result= -1;}
         else if rules==SURVIVAL {wave_rules();}
         else if rules==ESCAPE {escape_rules();}

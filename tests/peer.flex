@@ -86,7 +86,7 @@ fn run_game() {
     let role=number(load64(argv+8));let port=load64(argv+16);
     let expected=number(load64(argv+24));let count=number(load64(argv+32));let limit=number(load64(argv+40));
     build=role%3;rules=expected;
-    if role {rules=(expected+1)%(DUNGEON+1);}
+    if role {rules=(expected+1)%(CTF+1);}
     survival_init();
     // Joining after a different match leaves the guest with newer actor
     // generations. Those local addresses must never desync the wire state.
@@ -98,7 +98,7 @@ fn run_game() {
     if !room_open(role,"127.0.0.1",port,count,183+role) || !wait_for_room() {require(0,net_error);}
     require(!actor_accepts(old),"Guest kept a stale address");
     require(rules==expected && seed==183 && humans==count && load64(self()+CLASS)==build,"Bad lobby settings");
-    require(hostile(actor(0),actor(1))==(rules==DUEL || rules==ROYALE || rules==MOBA),"Wrong teams");
+    require(hostile(actor(0),actor(1))==(rules==DUEL || rules==ROYALE || rules==MOBA || rules==CTF),"Wrong teams");
     if argc>=7 {return tracked_match(number(load64(argv+48)),argc==8 && same(load64(argv+56),"mouse"));}
     let flight=0;let landed=0;let at=0;let clock=game_clock(60,8);
     let predicted=0;let seen=0;let recoiled=0;

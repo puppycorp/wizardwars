@@ -222,4 +222,12 @@ assert np.abs(r_god - r_play).mean() > 15, "God-view replay camera matches playe
 assert np.abs(r_over - r_play).mean() > 15, "Overhead replay camera matches player view"
 assert np.abs(r_god[652:708, 160:1120] - r_src[652:708, 160:1120]).mean() > 12, "Missing replay HUD bar in God view"
 assert np.abs(r_over[652:708, 160:1120] - r_src[652:708, 160:1120]).mean() > 12, "Missing replay HUD bar in overhead view"
-print("Native OpenGL frame checks passed, including Boss Hunt, Dungeon, FPS, VR hands, pull, holsters, crossbow, sword, dismemberment and replays.")
+for name in ("ctf-vault", "ctf-courtyard", "ministry-ctf"):
+    ctf = frame(name)
+    assert ctf[14:76, 492:788].std() > 12, f"Missing CTF scoreboard in {name}"
+    assert ctf[76:95, 492:788].std() > 10, f"Missing CTF flag status bar in {name}"
+min_duel = frame("ministry-duel")
+min_map = frame("ministry-map")
+assert min_map[100:600, 320:960].std() > 19, "Missing Ministry map overview"
+assert (min_duel[:, :, 1] > min_duel[:, :, 0] + 10).mean() > 0.04, "Ministry scene missing emerald lighting"
+print("Native OpenGL frame checks passed, including Boss Hunt, Dungeon, CTF, The Ministry, FPS, VR hands, pull, holsters, crossbow, sword, dismemberment and replays.")

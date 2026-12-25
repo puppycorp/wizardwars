@@ -1,4 +1,5 @@
 import "vault-art.flex";
+import "ministry-art.flex";
 import "pillar-art.flex";
 global cut_mesh=0;
 
@@ -71,9 +72,16 @@ fn draw_timber(c,x,y,z,color) {
 fn draw_cut(c,m,x,z,kind,skin) {
     if !cut_mesh {cut_mesh=fracture_mesher();}
     let core=0x31695445;let lip=0x31a38466;
-    if kind==BRICK {skin=0x02dac09d;core=0x318e7053;lip=0x31c69d74;}
+    if kind==BRICK {
+        skin=0x02dac09d;core=0x318e7053;lip=0x31c69d74;
+        if arena_id==MINISTRY {skin=0x02376b5c;core=0x311e4239;lip=0x31629984;}
+    }
     if kind==ROCK && arena_id==VAULT {skin=0x02414b65;core=0x31343b50;lip=0x31616a7d;}
-    if kind==DECK {skin=0x02878a94;core=0x314b4150;lip=0x319c8a78;}
+    if kind==ROCK && arena_id==MINISTRY {skin=0x021d4a41;core=0x31122e2a;lip=0x313a7866;}
+    if kind==DECK {
+        skin=0x02878a94;core=0x314b4150;lip=0x319c8a78;
+        if arena_id==MINISTRY {skin=0x02295248;core=0x3116322b;lip=0x31528b79;}
+    }
     if kind==WOOD || kind==BRIDGE || kind==PIER {
         skin=0x0aa26637;core=0x31573120;lip=0x31cd8e4c;
         if load8(c+4) {skin=0x0a493122;}
@@ -93,6 +101,9 @@ fn draw_piece(c) {
     if kind==PIER {return vault_pier(c,x,y,z);}
     if kind==BRIDGE || kind==DECK {return vault_deck(c,x,z);}
     if arena_id==VAULT && (kind==BRICK || kind==ROCK) {return vault_piece(c,x,y,z);}
+    if arena_id==MINISTRY && c==site(0,1,0) && !mask {ministry_fountain();}
+    if arena_id==MINISTRY && c==site(33,1,0) && !mask {ministry_astrolabe();}
+    if arena_id==MINISTRY && (kind==BRICK || kind==ROCK || kind==WOOD) {return ministry_piece(c,x,y,z);}
     if !y && crater_cells && !(rules==DUNGEON && kind==WATER) {
         let base=ground_y(x,z);
         if base<0 {column(x,z,base,-base,500,color);}

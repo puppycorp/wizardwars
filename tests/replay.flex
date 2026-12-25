@@ -57,7 +57,8 @@ fn reference_run(id) {
     if id==CAMPAIGN {return 109111518;}
     if id==MOBA {return 2785545656;}
     if id==RAID {return 1285005181;}
-    return 4273054108;
+    if id==DUNGEON {return 4273054108;}
+    return 3907251616;
 }
 fn play_stream(id,n,viewer) {
     let digest=2166136261;
@@ -92,12 +93,12 @@ fn play_stream(id,n,viewer) {
 fn run_game() {
     survival_init();let n=2100;history=alloc(n*8);
     scene=game_scene(world_triangles);local_points=alloc(96);grips=alloc(max_fighters*24);
-    frame=alloc(224);view=game_view();require(build_arena(),"Replay environment");
+    frame=alloc(frame_bytes);view=game_view();require(build_arena(),"Replay environment");
     let i=0;
-    while i<=DUNGEON {
+    while i<=CTF {
         require(play_stream(i,n,0) && play_stream(i,n,1),"Replay mismatch");
         i=i+1;
     }
-    say("Both viewpoints matched all nine reference runs over 18,900 mixed-input frames.\n");
+    say("Both viewpoints matched all ten reference runs over 21,000 mixed-input frames.\n");
     return 0;
 }

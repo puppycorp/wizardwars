@@ -36,6 +36,11 @@ capture boss-183 --mode boss --ticks 183
 capture boss-717 --mode boss --ticks 717
 capture dungeon --mode dungeon --ticks 120
 capture dungeon-map --mode dungeon --map
+capture ctf-vault --mode ctf --arena vault --ticks 90
+capture ctf-courtyard --mode ctf --ticks 90
+capture ministry-duel --mode duel --arena ministry --ticks 120
+capture ministry-ctf --mode ctf --arena ministry --ticks 90
+capture ministry-map --mode duel --arena ministry --map
 capture fps --mode dungeon --fps --ticks 120
 capture fps-blade --mode dungeon --fps --blade --ticks 120
 capture vr-sbs --mode dungeon --vr-sbs --ticks 120

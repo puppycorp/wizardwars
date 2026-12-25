@@ -8,7 +8,7 @@ Use **Up / Down** to choose a mode and **Tab** or **Left / Right** to choose a b
 
 ## The Vault
 
-Choose **The Vault** in the browser or press **M** in the desktop menu. Duel, Survival, Sandbox and Battle Royale support both maps. The host chooses the map for everyone. Replays remember the map and every hole you make.
+Choose **The Vault** or **The Ministry** in the browser or press **M** in the desktop menu. Duel, Survival, Sandbox, Battle Royale and Capture the Flag support all three maps. The host chooses the map for everyone. Replays remember the map and every hole you make.
 
 In Duel, move left or right from your starting point and walk up either carpeted staircase. Four stairs lead to galleries four metres above the hall. The wooden bridge is the quickest way across the central opening. Take the balconies around the outside to stay in cover. The minimap shows stairs in cyan and the bridge in gold. Triangles point up or down toward players on the other floor.
 
@@ -102,6 +102,7 @@ The game keeps moving under the controls overlay and shop. In multiplayer, losin
 | Nexus 5v5, experimental | Advance behind your creeps. Destroy the opposing tower to expose the core, then destroy the core. After three minutes the side with more combined structure health wins. | 2–10 humans, alternating sides. Bots fill both teams to five. |
 | Boss Hunt, experimental | Bring down the Hollow King before the last wizard falls. | 2–8 allies |
 | Dungeon, experimental | Fight through procedural underground chambers, upgrade at the Shrine and descend through the northern gate for harder foes and deeper bosses. | 2–8 allies, revived on floor clear |
+| Capture the Flag, experimental | Steal the enemy flag and return it to your base while your own flag is home. First to three captures wins (5 min + 1 min sudden-death OT). | 2–10 humans, alternating teams. Bots fill to 3v3, 4v4 or 5v5. |
 
 In Nexus, nearby enemy defeats give gold and experience. A finishing blow earns a bonus. Each level gives 12 more maximum health and one spell point, up to level eight. Press **B** and use **1–5** to improve a spell, or **6–0** to buy an item. Fire gains damage, Shield pays less per impact, and the other spells cost less mana. Each spell has three upgrades. You keep your upgrades and gear through a six-second respawn.
 
@@ -124,6 +125,21 @@ From the main menu, press **V**, then **4**. Press **Enter** to delve solo or **
 - Every third floor leads to a boss chamber: **The Crypt Regent** on floors 3, 9, ... and **The Hollow Throne** (the Hollow King) on floors 6, 12, ...
 - Defeating enemies shares experience and gold across living allies with a finishing-blow bonus. Press **B** to open the **Dungeon Shrine**: spend skill points (`1–5`) to upgrade spells, or spend gold (`6–0`) on flasks, armour, **Mend (+40 HP)** or Methuselah.
 - Clearing all enemies on a floor revives fallen connected allies and unseals the glowing northern **Descent Gate**. Stand inside the circle to descend to the next floor with your gear, gold and upgrades intact.
+
+### Capture the Flag
+
+From the main menu, press **V**, then **5** (and **M** to switch between **Courtyard**, **The Vault** and **The Ministry**). Or open `?mode=ctf&arena=ministry` (or `vault`) in the browser, or launch with `--mode ctf --arena ministry`.
+
+- Teams alternate seats across Blue and Red. Bots fill smaller rooms to at least **3v3** (4v4 for 7–8 humans, 5v5 for 9–10). Fallen wizards respawn at their base after 4.5 seconds while arena destruction persists for the entire match.
+- Touch the opposing flag with clear line of sight to pick it up, and bring it back to your own pedestal while your flag is **HOME** to score. First to **3 captures** wins. Ties after 5 minutes enter 1 minute of sudden-death overtime.
+- Press **G** while carrying to toss the flag forward (for example, to a teammate). **Blink** and **Flight** drop the flag, **Veil** cannot conceal a carrier, and **Frost**, **Wand Stun**, **Wand Disarm** or elimination knock it loose. Teammates return a dropped flag on touch; untouched flags auto-return after 15 seconds. If a flag drops on a Vault or Ministry bridge or gallery that collapses, it falls into the hall below.
+
+### The Ministry
+
+A **95 m × 95 m × 16 m** sculpted, non-rectangular **9-wing** two-storey wizard palace. Choose **Ministry** in the browser (`?arena=ministry`), press **M** in the desktop menu, or launch with `--arena ministry`.
+
+- **Ground floor:** Central **Octagonal Rotunda** with a 9 m golden Fountain and diagonal archways, **West Wizengamot Courtroom** (accused's duel pit, tiered benches, judge's rostrum), **East Department of Mysteries** (circular Time-Room with spinning celestial astrolabe and prophecy rack corridors), **NW Ministerial Office Labyrinth** (enclosed Audit Chamber and filing maze), **SW Auror Detention Vaults** (fortified holding cellblock), **NE Grand Arcane Library** (herringbone wooden bookshelf maze), **SE Crystal Conservatory** (winding turquoise canal, ice crystal sculptures and open cloisters), and **Twin Sanctum Gatehouses** flanked by guard rooms and **16 towering emerald Floo fireplaces**.
+- **Upper floor:** **Eight** staircases (4 inner, 4 outer) climb to an octagonal ring, **two windowed Sky-Viaducts**, curved Courtroom & Mysteries galleries with Judge's and Observatory balconies, an enclosed NW Executive Suite, crenellated SW Warden's Bastion, NE Restricted Library Loft, and SE Hanging Garden Terrace — carried by **16 independently collapsible load-bearing pillars**.
 
 ## Builds and spells
 

@@ -59,15 +59,15 @@ h1 span {display:block; font-size:.86em; letter-spacing:.17em; margin:.05em -.17
 .rule:after {transform:rotate(180deg)}
 .fields {display:flex;gap:12px;container-type:inline-size}
 .fields .mode {flex:1;min-width:0}
-#arena {display:flex; gap:8px; margin-top:14px}
-#arena label {position:relative; flex:1; cursor:pointer}
+#arena {display:flex; gap:6px; margin-top:14px}
+#arena label {position:relative; flex:1; min-width:0; cursor:pointer}
 #arena input {position:absolute; inset:0; height:100%; margin:0; opacity:0; cursor:pointer}
 #arena span {
-  display:flex; align-items:center; justify-content:center; gap:9px; height:44px;
-  background:#17162bc9; border:1px solid var(--edge); border-radius:5px;
-  color:var(--pale); font-size:15px; font-weight:520; letter-spacing:0; text-transform:none;
+  display:flex; align-items:center; justify-content:center; gap:6px; height:44px; padding:0 6px;
+  background:#17162bc9; border:1px solid var(--edge); border-radius:5px; white-space:nowrap;
+  color:var(--pale); font-size:13.5px; font-weight:520; letter-spacing:0; text-transform:none;
 }
-#arena svg {height:21px; width:21px; stroke-width:1.55}
+#arena svg {height:18px; width:18px; stroke-width:1.55}
 #arena input:hover + span {border-color:var(--gold)}
 #arena input:checked + span {border-color:var(--gold); background:linear-gradient(#524052e6,#372940f2); color:#ffdf9e}
 #arena input:focus-visible + span {outline:2px solid #fff3a7; outline-offset:3px}
