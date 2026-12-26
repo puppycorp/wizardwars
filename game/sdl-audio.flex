@@ -11,8 +11,7 @@ fn open_audio() {
         gui__call("SDL_QuitSubSystem",16,0,0,0,0,0);
         audio_device=0;return 0;
     }
-    as_audio_init(24000);
-    pcm=alloc(2048);voices=alloc(voice_count*voice_size);
+    sound_init();
     gui__call("SDL_PauseAudioDevice",audio_device,0,0,0,0,0);
     return 1;
 }
@@ -20,11 +19,12 @@ fn close_audio() {
     if audio_device {
         gui__call("SDL_CloseAudioDevice",audio_device,0,0,0,0,0);
         gui__call("SDL_QuitSubSystem",16,0,0,0,0,0);
-        audio_device=0;
+        audio_device=0;sfx_enabled=0;sfx_clear();
     }
 }
 fn pump_audio() {
     if !audio_device {sounds=0;return 0;}
+    if sound_epoch!=sfx_epoch {gui__call("SDL_ClearQueuedAudio",audio_device,0,0,0,0,0);}
     let bytes=gui__int("SDL_GetQueuedAudioSize",audio_device,0,0,0,0,0);
     while bytes<4096 {
         mix_samples(pcm,512,sounds);

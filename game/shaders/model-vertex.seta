@@ -3,7 +3,7 @@ plugin wizardwars.model_vertex v1 {}
 shader vertex {
     struct Pose {
         origin: vec4f, action: vec4f, camera: vec4f, axis: vec4f, edge: vec4f,
-        bones: array<vec4f, 96>, wound: vec4f, plane: vec4f
+        bones: array<vec4f, 96>, wound: vec4f, plane: vec4f, cold: vec4f
     }
     uniform view: mat4f binding(0)
     uniform pose: Pose binding(4)

@@ -10,11 +10,13 @@ shader vertex {
     output corner: vec4f location(0)
     output ray: vec4f location(1)
     output source: vec4f location(2)
+    output anchor: vec4f location(3)
 
     fn main() -> void {
         let world = position * 0.002
         let offset = normal * 65.534
         let extent = abs(offset)
+        anchor = vec4f(world - offset, extent.x)
         clip = view * vec4f(world, 1.0)
         // The exit face can be behind a wall: test the actual path against
         // scene depth in the fragment stage instead of rejecting the box.

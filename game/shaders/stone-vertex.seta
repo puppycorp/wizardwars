@@ -15,6 +15,7 @@ shader vertex {
     output shadow: vec3f location(3)
     output kind: i32 location(4)
     output cloth: vec2f location(5)
+    output iceSeat: i32 location(6)
 
     fn main() -> void {
         // The scene stream stores pairs of millimetres and a material byte.
@@ -28,6 +29,13 @@ shader vertex {
         albedo = color.rgb
         let tag = i32(round(255.0 * color.a))
         kind = tag
+        // The last element of an affine placement is unused for XYZ.
+        // Dynamic limbs have no placement, so use reserved material tags.
+        iceSeat = i32(round(placement[3].w)) - 2
+        if tag >= 52 and tag < 124 {
+            iceSeat = tag - 52
+            kind = 8
+        }
         cloth = vec2f(0.0)
         if tag >= 128 {
             kind = 40 + (tag - 128) / 32

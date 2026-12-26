@@ -268,6 +268,7 @@ fn handheld(p,k,x,y,z,cast_amt) {
     }
     let glow=magic;
     if k==CAST_FLAME {glow=0x03ff952c;}
+    if k==FROST && ice_physics {glow=0x0396edff;}
     if k==LASSO {glow=0x03ffe990;}
     if k==GRAVITY || k==VEIL {glow=0x03f183ff;}
     staff(x,y,z,cast_amt,glow);
@@ -410,6 +411,7 @@ fn arms(p,walk,cast_amt) {
     let raised=0;if k==BOW {raised=bow_raise(p);}
     while s<=1 {
         let grasping=0;
+        if ice_physics {rime_needles(p,s*252,shoulder_y+6,0,s,0);}
         let elbow=shoulder_y-273;let reach= -148-s*walk/3;
         let hand_y=elbow-107;let hand_z=reach-179;let hand_x=405*s;
         if s<0 {hand_y=elbow-243;hand_z=reach-68;hand_x= -343;}
@@ -476,8 +478,8 @@ fn arms(p,walk,cast_amt) {
             }else {
                 hand_x=120;hand_y=shoulder_y-145;hand_z= -590;
             }
-        }else if actor_fire_ticks(seat(p)) {
-            let t=actor_fire_ticks(seat(p));
+        }else if pose_charge(p) {
+            let t=pose_charge(p);
             let a=t*5400;
             hand_x= -271+render__sin(a)/12000;
             hand_y=shoulder_y-109+t*3+render__cos(a)/16000;
@@ -506,7 +508,8 @@ fn arms(p,walk,cast_amt) {
         if grasping {grasp(s,hand_x,hand_y,hand_z,drawn_blade(p));}
         else {glove(s,hand_x,hand_y,hand_z);}
         if s>0 {handheld(p,k,hand_x,hand_y,hand_z,cast_amt);}
-        else if cast_amt && k==CAST_FLAME {fire_in_hand(hand_x,hand_y+70,hand_z-158,114);}
+        else if k==FROST && ice_physics && cast_amt {frost_palm(p,hand_x,hand_y,hand_z-65);}
+        else if cast_amt && k==CAST_FLAME && !(ice_physics && frozen(p)) {fire_in_hand(hand_x,hand_y+70,hand_z-158,114);}
         s=s+2;
     }
 }
@@ -541,11 +544,12 @@ fn legs(p,walk,bend) {
         rod(91*s+hip_shift,hip,-hip_drive,joint,knee,mid,71,61,8,lining);
         rod(joint,knee,mid,foot,lift+94,stride,67,57,9,leather);
         boot(foot,lift,stride);
+        if ice_physics {rime_needles(p,foot,lift+31,stride-45,s,1);}
         s=s+2;
     }
 }
 fn wizard(p) {
-    if tumbling(p) {return fallen_wizard(p);}
+    if tumbling(p) || fallen(p) {return fallen_wizard(p);}
     let stance=load64(p+STANCE);let bend=0;let tilt=0;
     let x=game_x(p);let y=game_y(p);let z=game_z(p);let yaw=load64(p+YAW);
     if stance==1 {bend=466;}
@@ -590,7 +594,7 @@ fn wizard(p) {
     }
     cloak();
     let cast_amt=as_min(12,load64(p+CAST))*75;
-    if actor_fire_ticks(seat(p)) {cast_amt=124+actor_fire_ticks(seat(p))*6;}
+    if pose_charge(p) {cast_amt=124+pose_charge(p)*6;}
     arms(p,walk,cast_amt);
     if load64(p+BOSS) {
         let j=0;
@@ -885,7 +889,9 @@ fn wizard_viewmodel(p) {
     if (load64(p+HELD)&15) && game_grounded(p) {walk=render__sin(load64(p+WALK))/6000;}
     let bob_x=walk/4;let bob_y=game_abs(walk)/3;
     let cast_amt=as_min(12,load64(p+CAST))*55;
-    if actor_fire_ticks(seat(p)) {cast_amt=95+actor_fire_ticks(seat(p))*4;}
+    if ice_physics && frozen(p) {cast_amt=as_min(12,load64(p+ICE_CAST))*55;}
+    let charge_pose=pose_charge(p);
+    if charge_pose {cast_amt=95+charge_pose*4;}
     let rx=game_x(p);let ry=view_eye(p);let rz=game_z(p);
     basis(rx,ry,rz,load64(p+YAW),-load64(p+PITCH));
     palette(p);ghost=load64(p+HIDDEN);
@@ -968,12 +974,11 @@ fn wizard_viewmodel(p) {
         handheld(p,k,hx+30,hy-595,hz-45,cast_amt);
         bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
     }
-    if k==CROSSBOW || guarding(p) || parrying(p) || actor_fire_ticks(seat(p)) || cast_amt {
+    if k==CROSSBOW || guarding(p) || parrying(p) || charge_pose || cast_amt {
         let lx= -275;let ly= -220+bob_y;let lz= -490;
-        if actor_fire_ticks(seat(p)) {
-            let t=actor_fire_ticks(seat(p));
-            lx= -250;ly= -205+t*2;lz= -510-t;
-            fire_in_hand(lx,ly+65,lz-85,73);
+        if charge_pose {
+            lx= -250;ly= -205+charge_pose*2;lz= -510-charge_pose;
+            if !frozen(p) {fire_in_hand(lx,ly+65,lz-85,73);}
         }else if guarding(p) || parrying(p) {
             lx= -245;ly= -155;lz= -520;
         }else if k==CROSSBOW {
@@ -987,6 +992,7 @@ fn wizard_viewmodel(p) {
         }
         gauntlet(-1,-285,-380,-180,lx,ly,lz);
         glove(-1,lx,ly,lz);
+        if k==FROST && ice_physics && cast_amt {frost_palm(p,lx,ly,lz-55);}
     }
 }
 
@@ -1000,7 +1006,8 @@ fn outfit(i) {
     return outfits+i*184;
 }
 fn showing(p) {
-    return living(p) && !(load64(p+HIDDEN) && p!=self()) && !(p==observed && hide_body);
+    return (living(p) || (fallen(p) && fall_fade(p)<1000)) &&
+        !(load64(p+HIDDEN) && p!=self()) && !(p==observed && hide_body);
 }
 fn shoulder_matrix(m,pivot) {
     let ux=yaw_sin*tilt_sin/1000000;let uz= -yaw_cos*tilt_sin/1000000;
@@ -1026,6 +1033,9 @@ fn dress(p) {
         roll_sin=render__sin(chest_roll/3);roll_cos=render__cos(chest_roll/3);
     }
     shoulder_matrix(record+112,pivot);
+    if ice_physics && chill(p) {
+        render_float(record+92,seat(p)+2,1);render_float(record+172,seat(p)+2,1);
+    }
     return outfit_mesh(p,record);
 }
 fn outfit_mesh(p,record) {

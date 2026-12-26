@@ -20,12 +20,12 @@ fn run_game() {
     if dedicated {return run_server();}
     if replay_path {
         replay_load(replay_path);
-        if advance_ticks && !capture {replay_seek(advance_ticks);}
     }else {restart(selected_seed);}
     if capture {device=render_open_headless(width,height,4);}
     else {device=render_open("Wizard Wars",width,height,GUI_RESIZABLE|GUI_HIGH_DPI);}
     require(device,"Opening OpenGL 4.5");
     graphics_init();hud_init();vr_init();
+    if replay_path && advance_ticks && !capture {replay_seek(advance_ticks);}
     if address {
         if !room_open(joining,address,service,requested_players,selected_seed) {require(0,net_error);}
         if capture {

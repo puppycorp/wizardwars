@@ -65,10 +65,12 @@ fn run_game() {
     replay_load("target/test-duel-rec.wwr");
     require(replay_playing && game_replay_ticks(replay_player)==240,"Loaded 240 ticks");
     require(checksum()==c0,"Initial tick 0 checksum mismatch");
+    sound_init();
     t=0;
     while t<240 {
         require(replay_apply_tick(t),"Replay tick failed");
         game_replay_commit(replay_player);
+        mix_samples(pcm,400,sounds);sounds=0;
         let cur=game_replay_cursor(replay_player);
         if cur==60 {require(checksum()==c60,"Tick 60 checksum mismatch");}
         if cur==120 {require(checksum()==c120,"Tick 120 checksum mismatch");}
@@ -84,6 +86,10 @@ fn run_game() {
     replay_seek(0);require(tick==0 && checksum()==c0 && !replay_desync,"Seek 180->0");
     replay_seek(120);require(tick==120 && checksum()==c120 && !replay_desync,"Seek 0->120");
     replay_seek(240);require(tick==240 && checksum()==c240 && !replay_desync,"Seek 120->240");
+
+    require(!sfx_pending && !sounds,"Seeking discarded skipped effects");
+    mix_samples(pcm,400,sounds);
+    require(!sa_active(sound_stage),"Seeking flushed the previous listener mix");
 
     // 4. Playback transport: pause, step forward/back, speeds, smooth slow-mo pose_phase.
     replay_seek(100);
@@ -111,12 +117,18 @@ fn run_game() {
     require(tick==frozen_tick,"Frozen tick moved during God-view flight");
     require(game_x(replay_freecam)!=gx0 || game_y(replay_freecam)!=gy0 || game_z(replay_freecam)!=gz0,
         "God-view camera did not move while paused");
+    sound_listen();
+    require(game_x(sound_stage)==game_x(replay_freecam) && game_y(sound_stage)==game_y(replay_freecam) &&
+        game_z(sound_stage)==game_z(replay_freecam),"Free camera carries the listener");
     replay_enter_overhead();
     require(replay_cam==REPLAY_CAM_OVERHEAD,"Overhead mode");
     replay_seat=1;replay_cam=REPLAY_CAM_PLAYER;
-    require(observer()==actor(1),"Player perspective seat switch");
+    sound_listen();
+    require(observer()==actor(1) && sound_listener==actor(1) && game_z(sound_stage)==game_z(actor(1)),
+        "Player perspective seat switch carries sound");
     replay_seat=0;
     require(observer()==actor(0),"Player perspective return to seat 0");
+    sfx_enabled=0;sfx_clear();
 
     // 6. Mid-match disconnect in 2-player Survival.
     replay_playing=0;replay_rec=0;replay_saved=0;
@@ -146,20 +158,47 @@ fn run_game() {
     require(replay_start_recording(),"Start Frost recording");
     while tick<120 {
         let edge=0;let slot=0;
-        if tick==0 {edge=FIRE;slot=4;}
-        if tick==50 {edge=FIRE;slot=1;}
+        if tick==0 || tick==22 || tick==44 {edge=FIRE;slot=4;}
+        if tick==76 {edge=FIRE;slot=1;}
         write_command(command(0),0,edge,0,0,slot);write_command(command(1),0,0,0,0,0);
         step_pair();
     }
     let data=game_replay_bytes(replay_rec);let size=game_replay_size(replay_rec);
     require(replay_load_buffer(data,size),"Load Frost duel");
     replay_seek(120);require(!frozen(actor(1)) && actor_hp(1)==65 && !replay_desync,"Replay thaw");
-    replay_seek(60);require(actor_frozen(1)==90 && !replay_desync,"Seek into ice");
+    replay_seek(90);require(actor_frozen(1)==104 && !replay_desync,"Seek into ice");
+    replay_seek(60);require(chill(actor(1))==720 && !frozen(actor(1)) && !replay_desync,"Seek into heavy frost");
     replay_seek(12);require(load64(bolt(0)) && !actor_frozen(1),"Seek to Frost flight");
-    // Same opening controls under the previous protocol placed terrain instantly.
+    // Same opening controls under the original protocol placed terrain instantly.
     store64(data+8,protocol_instant_frost);
     require(replay_load_buffer(data,size),"Load pre-bolt rules");
     replay_seek(1);require(!load64(bolt(0)) && load8(site(0,0,-7))==ICE,"Legacy instant Frost");
+
+    // The ridge uses sparse thermal state, a fracture mask and variable
+    // collision height. All three must rewind along with the player.
+    replay_playing=0;replay_rec=0;restart(235);
+    require(replay_start_recording(),"Start ice terrain recording");
+    let ridge=site(0,0,3);let early=0;let grown=0;
+    while tick<110 {
+        let held=0;let edge=0;let pitch=0;let slot=0;
+        if tick<74 {held=FIRE;}
+        if !tick {edge=FIRE; pitch= -15000;slot=4;}
+        if tick==90 {edge=ALT;}
+        write_command(command(0),held,edge,0,pitch,slot);write_command(command(1),0,0,0,0,0);
+        step_pair();
+        if tick==35 {early=checksum();}
+        if tick==70 {grown=checksum();}
+    }
+    let melted=checksum();
+    data=game_replay_bytes(replay_rec);size=game_replay_size(replay_rec);
+    require(replay_load_buffer(data,size),"Load ice terrain recording");
+    replay_seek(110);require(!replay_desync && !piece_blocks(ridge) && checksum()==melted,"Replay Melt");
+    replay_seek(70);require(!replay_desync && fracture_shape(shapes,ridge) && piece_top(ridge)==990 &&
+        checksum()==grown,"Seek into fully grown cover");
+    replay_seek(35);require(!replay_desync && ice_form(ridge)==grown_ice && piece_top(ridge)<500 &&
+        checksum()==early,"Seek into rising cover");
+    replay_seek(110);require(!replay_desync && !fracture_shape(shapes,ridge) &&
+        !piece_blocks(ridge) && checksum()==melted,"Rewind and regrow the same ridge");
 
     // 8. The arena travels in the recording. Seeking regenerates the
     // original screen, then cuts the same profile on the same ticks.
@@ -174,6 +213,8 @@ fn run_game() {
         step_pair();
     }
     let end=checksum();
+    require(air_live && air_count(room_air)>0,"Vault blast leaves suspended smoke");
+    let smoke_end=room_checksum(2166136261);
     require(!load8(site(0,0,5)) && game_z(self())<5000,"Recorded a walk through the wall");
     data=game_replay_bytes(replay_rec);size=game_replay_size(replay_rec);
     arena_id=COURTYARD;
@@ -183,10 +224,11 @@ fn run_game() {
     let opening=fracture_shape(shapes,site(0,1,5));
     require(opening && load8(site(0,0,5)) && scenery_hit(0,1500,6500,0,0,-3000)>1000000,"Seek to firing port");
     let profile=mix_record(0,opening,64);
-    replay_seek(0);require(load8(site(0,1,5))==BRICK && !fracture_shape(shapes,site(0,1,5)),"Seek to intact screen");
+    replay_seek(0);require(!air_live && load8(site(0,1,5))==BRICK && !fracture_shape(shapes,site(0,1,5)),"Seek to intact screen");
     replay_seek(30);opening=fracture_shape(shapes,site(0,1,5));
     require(opening && mix_record(0,opening,64)==profile,"Seek reproduces every chip");
     replay_seek(250);require(!replay_desync && checksum()==end,"Second breach is identical");
+    require(air_live && room_checksum(2166136261)==smoke_end,"Seek reproduces every gas cell and velocity");
     let header=game_replay_header(replay_player);
     store64(header,match_code(DUNGEON,VAULT));
     require(!replay_load_buffer(data,size),"Accepted invalid Vault mode");
@@ -248,7 +290,7 @@ fn run_game() {
     replay_seek(0);replay_seek(480);
     require(!replay_desync && checksum()==end && !game_y(self()) && !slab_count,"Recreate collapse from the beginning");
 
-    // 10. Record and rewind a Vault CTF match under protocol 23 using real inputs.
+    // 10. Record and rewind a Vault CTF match using real inputs.
     replay_playing=0;replay_rec=0;rules=CTF;arena_id=VAULT;humans=6;party_builds=0;local_id=0;
     restart(235);
     let i=0;
@@ -269,7 +311,7 @@ fn run_game() {
     replay_seek(0);require(load64(flag_at(1)+FLAG_STATE)==FLAG_HOME,"Rewind CTF to flag home");
     replay_seek(120);require(!replay_desync && checksum()==ctf_end,"Replay Vault CTF second pass");
 
-    // 11. Record and rewind a Ministry Duel and Ministry CTF match under protocol 23.
+    // 11. Record and rewind a Ministry Duel and Ministry CTF match.
     replay_playing=0;replay_rec=0;rules=DUEL;arena_id=MINISTRY;humans=1;party_builds=0;local_id=0;
     restart(235);
     require(replay_start_recording(),"Start Ministry Duel recording");
@@ -296,6 +338,9 @@ fn run_game() {
     data=game_replay_bytes(replay_rec);size=game_replay_size(replay_rec);
     require(replay_load_buffer(data,size) && rules==CTF && arena_id==MINISTRY,"Load Ministry CTF replay");
     replay_seek(90);require(!replay_desync && checksum()==mctf_end,"Replay Ministry CTF end");
+    store64(data+8,protocol_ctf);
+    require(replay_load_buffer(data,size) && !fire_physics && vault_supports,"Protocol 23 retains legacy fire");
+    replay_seek(90);require(!replay_desync && !air_live && checksum()==mctf_end,"Protocol 23 Ministry CTF");
 
     // 12. Reject malformed and wrong-protocol buffers.
     let bad=alloc(256);bytes_fill(bad,0,256);

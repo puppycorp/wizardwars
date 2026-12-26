@@ -15,6 +15,21 @@ fn emit_word(value) {
     store64(word_out,value);
     emit_data(word_out,8);
 }
+// Supply the coarse CPU inputs and compare *both* GPU results with Dawn.
+// The volume itself is rebuilt by the WGSL shader, never copied into it.
+fn emit_plume() {
+    emit_word(smoke_visible);
+    if !smoke_visible {return 0;}
+    let a=smoke_atlas;let w=air_fine_width(a);let h=air_fine_height(a);
+    emit_data(plume_gpu+40,48);
+    emit_data(a+64,air_atlas_width(a)*air_atlas_height(a)*4);
+    let out=alloc(w*h*3);let i=24;
+    while i<=32 {
+        require(render_field_begin(load64(plume_gpu+i),w,h) &&
+            render_read_rgb8(device,0,0,w,h,out,w*h*3),"Reading refined atmosphere");
+        emit_data(out,w*h*3);i=i+8;
+    }
+}
 fn send_pointer(kind,dx,dy) {
     store64(guide_event,kind);store64(guide_event+16,25);
     store64(guide_event+40,dx);store64(guide_event+48,dy);
@@ -83,7 +98,8 @@ fn emit_actors() {
         let vm_actor=(first_person || vr_mode) && p==observed && hide_body && !tumbling(p);
         if living(p) && !load64(p+HIDDEN) && (!(p==observed && hide_body) || vm_actor) {
             let kind=species(p);
-            let sn=render__sin(load64(p+YAW));let cs=render__cos(load64(p+YAW));
+            bytes_copy(pose+1648,frame+560+i*16,16);
+            let sn=render__sin(frost_yaw(p));let cs=render__cos(frost_yaw(p));
             if kind==TROLL || kind==ZOMBIE {
                 let dance=orc_pose_frame(p,pose_phase);
                 let age=actor_windup(i);let action=age*1000/24;
@@ -158,6 +174,7 @@ fn emit_actors() {
         }
         i=i+1;
     }
+    bytes_fill(pose+1648,0,16);
     if corpses {
         i=0;
         while i<corpse_max {
@@ -213,11 +230,16 @@ fn run_game() {
     let cut=same(name,"cut");let nick=same(name,"nick");let frost=same(name,"frost");
     let gallery=same(name,"gallery");let collapse=same(name,"collapse");
     let inferno=same(name,"inferno");
+    let burning=same(name,"burning");let fracture=same(name,"fracture");
     let vault=same(name,"vault") || gallery || collapse;
     start_slot=8;mode=PLAY;capture="target/blade-gl.png";
     if hunt {rules=RAID;capture="target/hunt-gl.png";}
     if ward {rules=SANDBOX;capture="target/ward-gl.png";}
     if frost {rules=DUEL;humans=2;start_slot=4;capture="target/frost-gl.png";}
+    if burning || fracture {
+        rules=DUEL;humans=2;start_slot=7;capture="target/burning-gl.png";
+        if fracture {capture="target/fracture-gl.png";}
+    }
     if dungeon {rules=DUNGEON;start_slot=1;capture="target/dungeon-gl.png";}
     if vault {rules=DUEL;arena_id=VAULT;capture="target/vault-gl.png";}
     if gallery {capture="target/gallery-gl.png";}
@@ -254,11 +276,23 @@ fn run_game() {
     }else if hunt {
         while tick<183 {step_world();}
         require(crater_cells && rubble_next,"Missing excavation");
+    }else if burning || fracture {
+        init_impacts();
+        let q=actor(1);game_place(q,0,0,5300);bounds(q);
+        let spell=CAST_FLAME;
+        if fracture {freeze_fighter(q,self());spell=PULSE;}
+        hurt_from(q,self(),200,spell,370,0,-580);
+        while tick<45 && !load64(reaction(q)+KO_LAND) {step_world();}
+        step_world();step_world();step_world();
+        require(fallen(q) && load64(reaction(q)+KO_LAND),"Missing impact pose");
+        if fracture {require(fall_fade(q)>0 && fall_fade(q)<1000,"Missing ice fracture");}
     }else if frost {
         game_place(actor(1),0,0,5300);bounds(actor(1));equip(actor(1),8);
-        game_input_sample(input,FIRE);step_world();game_input_sample(input,0);
-        while tick<27 {step_world();}
-        require(frozen(actor(1)),"Missing ice around the opponent");
+        game_input_sample(input,FIRE);
+        while tick<62 {step_world();}
+        game_input_sample(input,0);
+        chill_surface(0,690,0,5800,0);
+        require(frozen(actor(1)) && chill(actor(1))==1000,"Missing frost on the opponent");
     }else if ward {
         set_angles(self(),0,-6000);game_input_sample(input,BLOCK);step_world();
         require(parrying(self()),"Missing parry window");
@@ -322,9 +356,12 @@ fn run_game() {
     }
     device=require(render_open_headless(width,height,4),"Opening OpenGL 4.5");
     graphics_init();hud_init();
-    if nick || collapse {
+    if nick || collapse || burning || fracture {
         camera_update();
-        if collapse {perspective(16120,7040,16230,12300,3880,9710,1220000);}
+        if burning || fracture {
+            let at=fall_rig(actor(1));let x=game_x(at);let z=game_z(at);
+            perspective(x+2250,1510,z+2850,x,690,z,1910000);
+        }else if collapse {perspective(16120,7040,16230,12300,3880,9710,1220000);}
         else {
             orc_joints(nick_orc,orc_dance_frame(nick_orc));
             let at=hit_point(10);game_ragdoll_mix(at,hit_point(11),440);
@@ -337,8 +374,10 @@ fn run_game() {
         screenshot();
     }
     let casters=effects();
-    require((trail_start<fire_start)==(slash || hunt || frost || collapse || inferno),"Unexpected translucent geometry");
-    require((fire_start<game_count(scene))==(skinned || hunt || collapse || inferno),"Unexpected fire volumes");
+    if inferno {require(smoke_visible && plume_gpu,"Missing simulated plume");}
+    require((trail_start<fire_start)==(slash || hunt || frost || collapse || inferno || burning || fracture),"Unexpected translucent geometry");
+    // Frost also leaves a cold vapour field at the impact point.
+    require((fire_start<game_count(scene))==(skinned || hunt || collapse || inferno || frost || burning),"Unexpected gas volumes");
     let rigids=!dungeon && !vault;
     let i=0;
     while i<max_fighters {
@@ -353,6 +392,9 @@ fn run_game() {
     store64(header+48,fire_start);
     emit_data(header,56);emit_data(view,64);emit_data(light,64);
     emit_data(frame,frame_bytes);emit_data(hud_size,16);
+    emit_word(rime_ready);
+    if rime_ready {emit_data(rime_bytes,rime_size);}
+    emit_plume();
     emit_data(game_vertices(scene),game_count(scene)*16);
     emit_data(hud_buffer,hud_count*36);
     if !dungeon && !vault {

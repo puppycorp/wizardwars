@@ -253,6 +253,36 @@ fn ctf_net_checks() {
     require(checksum()==h0,"CTF state diverged across identical peer turns");
     require(load64(flag_at(0)+FLAG_Z)==bz1,"Blue flag remains home");
 }
+// A busy guest can have more than a frame's read budget already queued
+// when the host publishes its last knockout and closes the socket.
+fn closing_guest(complete) {
+    let pair=alloc(8);
+    require(!syscall(53,1,2049,0,pair,0,0),"Nonblocking local socket pair");
+    stream_open(0,load64(pair)&4294967295,0);stream_open(1,load64(pair)>>32,0);
+    baseline(DUEL,2,1);
+    score_a=duel_score()-1;set_health(actor(1),1);
+    while !result && tick<64 {
+        game_server_step(authority);
+        let edge=0;if !tick {edge=FIRE;}
+        write_command(command(0),0,edge,0,0,1);write_command(command(1),0,0,0,0,0);
+        step_pair();
+        let n=snapshot_for(1,publish_turn());
+        if !result || complete {require(stream_send(1,frame_buffer,n),"Buffer the closing snapshots");}
+    }
+    require(tick>8 && result && fallen(actor(1)),"Host published a finishing shot");
+    stream_close(1);
+    let digest=checksum();let final=tick;
+    // Keep the original SDK seats and read the queued snapshots as guest.
+    restart(183);score_a=duel_score()-1;set_health(actor(1),1);
+    let ok=guest_frame(50,1,0);
+    if complete {
+        require(ok && !net_error && result && tick==final && checksum()==digest && fallen(self()),
+            "A closed write side cannot hide the final knockout");
+    }else {
+        require(!ok && net_error && !result,"A missing final turn is a real disconnect");
+    }
+    stream_close(0);
+}
 fn run_game() {
     survival_init();replication_init();
     require(!valid_name(65<<8) && !valid_name(127) && !valid_name(-1) && valid_name(0),
@@ -262,7 +292,9 @@ fn run_game() {
     input_checks();prediction_checks();tracked_room_checks();party_checks();
     let deflected=deflection_turn(0);
     require(deflected==deflection_turn(1),"The two seats disagree on the wing return");
-    raid_checks();dungeon_net_checks();ctf_net_checks();replication_clear();
+    raid_checks();dungeon_net_checks();ctf_net_checks();
+    init_impacts();streams=alloc(max_players*stream_bytes);
+    closing_guest(0);closing_guest(1);replication_clear();
     say("Multiplayer controls, prediction, authority, departures and party rules passed.\n");
     return 0;
 }

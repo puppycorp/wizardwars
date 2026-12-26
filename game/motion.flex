@@ -135,10 +135,16 @@ fn move_body(p,held,pressed,preview) {
     let c=site((game_x(p)+50500)/1000-50,0,(game_z(p)+50500)/1000-50);
     let wy=0;
     if rules==DUNGEON {wy=ground_y(game_x(p),game_z(p));}
-    if c && load8(c)==WATER && game_y(p)<wy+330 {speed=speed/2;}
+    if c && load8(c)==WATER && game_y(p)<wy+330 && frost_level(c)<150 {speed=speed/2;}
+    if ice_physics {speed=speed*chill_pace(p)/1000;}
     if forward && right {speed=speed*707/1000;}
     let dx=(sn*forward+cs*right)*speed/1000000;
     let dz=(sn*right-cs*forward)*speed/1000000;
+    if ice_physics {
+        let slick=underfoot_ice(p);
+        dx=thermal_glide(load64(p+SKATE_X),dx,slick);
+        dz=thermal_glide(load64(p+SKATE_Z),dz,slick);
+    }
     if pressed&DASH && !load64(p+DASH_CD) && ((preview && mana(self())>=1200) || (!preview && spend(p,1200))) {
         if !forward && !right {dx=sn/9000;dz=-cs/9000;}
         let d=as_max(1,render_root(dist2(dx,dz)));
@@ -205,6 +211,13 @@ fn move_body(p,held,pressed,preview) {
     }
     let ox=game_x(p);let oz=game_z(p);
     walk_world(p,dx+vx,dz+vz,jump,6);
+    if ice_physics {
+        // A wall stops a slide. A knockback impulse retains its separate
+        // controller velocity and must never be counted a second time.
+        let mx=game_x(p)-ox;let mz=game_z(p)-oz;
+        store64(p+SKATE_X,as_clamp(mx-vx,as_min(0,dx),as_max(0,dx)));
+        store64(p+SKATE_Z,as_clamp(mz-vz,as_min(0,dz),as_max(0,dz)));
+    }
     if lev_held {
         let sax=game_x(p)-ox-dx;if game_abs(sax)<game_abs(vx)/2 {vx=sax;}
         let saz=game_z(p)-oz-dz;if game_abs(saz)<game_abs(vz)/2 {vz=saz;}
@@ -225,8 +238,15 @@ fn move_body(p,held,pressed,preview) {
     }
     if rules==CTF && ctf_carrying(p)>=0 {hidden=0;}
     store64(p+HIDDEN,hidden);
-    if vault_upstairs && phase/180000!=load64(p+WALK)/180000 && (game_x(p)!=ox || game_z(p)!=oz) {
-        sounds=sounds|vault_footstep(p);
+    if phase/180000!=load64(p+WALK)/180000 && (game_x(p)!=ox || game_z(p)!=oz) {
+        if sfx_enabled {
+            if !stance && !hidden {
+                let volume=195;if held&SPRINT {volume=330;}
+                let pace=1040;
+                if vault_upstairs && game_y(p)>0 {pace=820;volume=volume+90;}
+                sfx_emit(SFX_FOOT,game_x(p),game_y(p)+90,game_z(p),volume,pace,2,seat(p));
+            }
+        }else if vault_upstairs {sounds=sounds|vault_footstep(p);}
     }
     bounds(p);
 }

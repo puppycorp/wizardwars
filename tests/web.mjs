@@ -234,35 +234,113 @@ function checkFrost(module) {
   const config = {mode: 0, seed: 235, players: [{name: 'ICE', build: 0}, {name: 'FIRE', build: 1}]};
   let digest = host.start(config);
   for (const [seat, game] of peers.entries()) assert.equal(game.start(config, seat), digest);
-  for (let t = 0; t <= 100; t++) {
+  for (let t = 0; t <= 246; t++) {
     for (const [seat, game] of peers.entries()) {
       const w = game.wasm;
       assert.equal(game.receive(host.snapshot(seat, digest), t * 17), 0);
       assert.equal(Number(w.checksum()), digest);
-      if (!seat && (t === 0 || t === 50)) {
-        const key = t === 0 ? 33n : 30n;
+      if (!seat && [0, 22, 44, 90].includes(t)) {
+        const key = t === 90 ? 30n : 33n;
         w.play_key(key, 1n);
         w.play_key(key, 0n);
         w.play_mouse(1n, 1n);
         w.play_mouse(1n, 0n);
       }
-      if (seat && t === 40) w.play_key(26n, 1n);
+      if (seat && t === 80) w.play_key(26n, 1n);
+      if (seat && t === 140) w.play_key(26n, 0n);
+      if (!seat && t === 145) {
+        w.play_look(0n, 143n);
+        w.play_key(33n, 1n);
+        w.play_key(33n, 0n);
+        w.play_mouse(1n, 1n);
+      }
+      if (!seat && t === 218) w.play_mouse(1n, 0n);
+      if (!seat && t === 236) {
+        w.play_mouse(3n, 1n);
+        w.play_mouse(3n, 0n);
+      }
       if (t === 29) assert.equal(w.actor_frozen(1n), 0n);
-      if (t === 30) assert.equal(w.actor_frozen(1n), 120n);
-      if (t === 90) {
-        assert.equal(w.actor_frozen(1n), 60n);
+      if (t === 30 || t === 100) {
+        const air = host.wasm.room_checksum(2166136261n);
+        assert.notEqual(air, 2166136261n);
+        assert.equal(w.room_checksum(2166136261n), air);
+      }
+      if (t === 30 || t === 52) {
+        assert.equal(w.chill(w.actor(1n)), t === 30 ? 360n : 720n);
+        assert.equal(w.actor_frozen(1n), 0n);
+      }
+      if (t === 74) assert.equal(w.actor_frozen(1n), 120n);
+      if (t === 100) {
+        assert.equal(w.actor_frozen(1n), 94n);
         assert.equal(w.game_z(w.actor(1n)), -9000n);
       }
-      if (t === 100) {
+      if (t === 140) {
+        assert.equal(w.chill(w.actor(1n)), 0n);
         assert.equal(w.actor_frozen(1n), 0n);
         assert.equal(w.actor_hp(1n), 65n);
         assert(w.game_z(w.actor(1n)) > -9000n);
+      }
+      if (t === 180 || t === 218 || t === 246) {
+        const c = w.site(0n, 0n, 3n);
+        assert.equal(w.ice_form(c), t === 246 ? 0n : 2n);
+        if (t === 180) assert(w.piece_top(c) > 0n && w.piece_top(c) < 500n);
+        if (t === 218) assert.equal(w.piece_top(c), 990n);
+        if (t === 246) assert.equal(w.piece_blocks(c), 0n);
       }
       assert(host.accept(seat, game.input(t * 17)));
     }
     digest = host.step(3);
   }
-  console.log('Both browser seats matched the host through Frost, fire and movement recovery.');
+  console.log('Both browser seats matched the host through Frost, fire, movement recovery, a growing ridge and Melt.');
+}
+
+// Replay a whole duel through the same command/snapshot interface as a
+// browser. Only the two viewers allocate and step the presentation rigs.
+function checkImpacts(module) {
+  const host = new Game(module);
+  const peers = [new Game(module), new Game(module)];
+  const config = {mode: 0, seed: 235, players: [{name: 'RED', build: 0}, {name: 'BLUE', build: 1}]};
+  let digest = host.start(config);
+  for (const [seat, game] of peers.entries()) {
+    game.wasm.init_impacts();
+    assert.equal(game.start(config, seat), digest);
+  }
+  let falls = 0;
+  for (let t = 0; t < 1400; t++) {
+    for (const [seat, game] of peers.entries()) {
+      const w = game.wasm;
+      const end = game.receive(host.snapshot(seat, digest), t * 17);
+      assert.equal(Number(w.checksum()), digest);
+      const victim = w.actor(1n);
+      if (!seat && w.fall_age(victim) === 0n) falls++;
+      if (end) {
+        const now = BigInt(t * 17000);
+        const rig = w.fall_rig(victim);
+        const start = w.game_z(rig);
+        assert.equal(end, 1);
+        assert.equal(w.web_finish(now), 1n);
+        assert.equal(w.web_finish(now + 480000n), 1n);
+        assert.notEqual(w.game_z(rig), start);
+        assert.equal(w.web_finish(now + 1220000n), 0n);
+        assert.equal(Number(w.checksum()), digest);
+        assert.equal(Number(w.web_tick()), t);
+        assert.equal(game.input(t * 17), undefined);
+        w.web_reset();
+        assert.equal(w.fall_age(victim), -1n);
+        continue;
+      }
+      if (!seat && t % 42 === 0) {
+        w.play_mouse(1n, 1n);
+        w.play_mouse(1n, 0n);
+      }
+      assert(host.accept(seat, game.input(t * 17)));
+    }
+    if (host.wasm.web_result()) break;
+    digest = host.step(3);
+  }
+  assert.equal(falls, 3);
+  assert.equal(host.wasm.web_result(), 1n);
+  console.log('Both clients presented the last knockout without extending or changing the match.');
 }
 
 function checkCtf(module) {
@@ -378,6 +456,7 @@ try {
   checkCtf(module);
   checkMinistry(module);
   checkFrost(module);
+  checkImpacts(module);
 
   const host = new Client(), guest = new Client();
   const first = await host.enter({type: 'create', mode: 0, slots: 2, name: 'Birch', build: 1});

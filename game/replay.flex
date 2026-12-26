@@ -12,6 +12,8 @@ global protocol_flat_vault=0x575A575300000013;
 global protocol_two_storey=0x575A575300000014;
 global protocol_first_cuts=0x575A575300000015;
 global protocol_pillars=0x575A575300000016;
+global protocol_ctf=0x575A575300000017;
+global protocol_fire=0x575A575300000018;
 
 global replay_record_path=0;
 global replay_rec=0;
@@ -116,6 +118,8 @@ fn replay_record_tick() {
 }
 fn replay_load_buffer(buf,size) {
     let p=game_replay_open(buf,size,protocol);
+    if !p {p=game_replay_open(buf,size,protocol_fire);}
+    if !p {p=game_replay_open(buf,size,protocol_ctf);}
     if !p {p=game_replay_open(buf,size,protocol_pillars);}
     if !p {p=game_replay_open(buf,size,protocol_first_cuts);}
     if !p {p=game_replay_open(buf,size,protocol_two_storey);}
@@ -132,7 +136,8 @@ fn replay_load_buffer(buf,size) {
     let me=load64(h+40);
     let cls=load64(h+48);
     if !valid_arena(m,arena) || (arena && game_replay_protocol(p)==protocol_instant_frost) ||
-        ((m==CTF || arena==MINISTRY) && game_replay_protocol(p)!=protocol) ||
+        ((m==CTF || arena==MINISTRY) && game_replay_protocol(p)!=protocol && game_replay_protocol(p)!=protocol_fire &&
+            game_replay_protocol(p)!=protocol_ctf) ||
         s<0 || s>4294967295 || count<1 || count>player_limit(m) ||
         me<0 || me>=count || cls<0 || cls>2 || slot<1 || slot>max_slots {return 0;}
     let i=0;
@@ -223,7 +228,9 @@ fn replay_seek(target) {
     if !replay_player {return 0;}
     target=as_clamp(target,0,game_replay_ticks(replay_player));
     let plan=game_replay_seek_plan(replay_player,target);
-    if plan==1 {
+    // A seek addresses the recorded tick, even if a final fall has since
+    // played out on the presentation clock.
+    if plan==1 || impact_extra {
         restart(replay_seed);
         game_replay_set_cursor(replay_player,0);
     }
@@ -231,8 +238,9 @@ fn replay_seek(target) {
         let cur=game_replay_cursor(replay_player);
         replay_apply_tick(cur);
         game_replay_commit(replay_player);
-        sounds=0;
+        sfx_pending=0;
     }
+    sfx_clear();impact_finish_last=0;impact_fraction=0;
     game_replay_set_cursor(replay_player,target);
     replay_phase=0;
     return target;
@@ -346,10 +354,16 @@ fn replay_advance(now) {
         let cur=game_replay_cursor(replay_player);
         replay_apply_tick(cur);
         game_replay_commit(replay_player);
-        if fast && due>1 {sounds=0;}
+        if fast && due>1 {sounds=0;sfx_pending=0;}
         due=due-1;
     }
     replay_phase=game_replay_alpha(replay_player)/1000;
+    if result && game_replay_cursor(replay_player)==game_replay_ticks(replay_player) {
+        let speed=game_replay_speed_milli(replay_player);
+        if game_replay_paused(replay_player) {speed=0;}
+        finish_impacts(now,speed);
+        if impact_finish_last {replay_phase=1000;}
+    }
     return 1;
 }
 fn replay_bar_click(hx,hy) {

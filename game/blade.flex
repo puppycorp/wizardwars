@@ -199,7 +199,10 @@ fn advance_blade(p,start) {
         bytes_copy(blade_at(id,0),tracked_blade(p),blade_stride);
         if f {
             let vr_live= !actor_recoil(id) && f<=12 && (tracked_speed(p)>=26 || actor_hits_a(id) || actor_hits_b(id));
-            if f==1 && range2(p,self())<324000000 {sounds=sounds|2;}
+            if f==1 {
+                sfx_actor(p,SFX_AIR,420,1080,2);
+                if range2(p,self())<324000000 {sfx_fallback(2);}
+            }
             if vr_live {require(actor_send_strike(actor_address(id),1),"Duplicate swing");}
         }
         return 0;
@@ -212,7 +215,10 @@ fn advance_blade(p,start) {
         }
         blade_pose(p,blade_at(id,0));
         if live {
-            if (f==4 || f==17) && range2(p,self())<324000000 {sounds=sounds|2;}
+            if f==4 || f==17 {
+                sfx_actor(p,SFX_AIR,460,990,2);
+                if range2(p,self())<324000000 {sfx_fallback(2);}
+            }
             require(actor_send_strike(actor_address(id),1),"Duplicate swing");
         }
     }
@@ -436,7 +442,8 @@ fn blade_sample(p,b,walls,targets,amount,n,steps) {
             if mat==ICE {scol=0x9ef4ff;}
             else if mat==WOOD {scol=0xe5a858;}
             blade_sparks(b,limit,scol);
-            if range2(p,self())<324000000 {
+            if sfx_enabled {sfx_material(mat,hx,hy,hz,550,1000,2);}
+            else if range2(p,self())<324000000 {
                 if mat==ROCK {sounds=sounds|1024;}
                 else {sounds=sounds|1048576;}
             }

@@ -91,6 +91,42 @@ fn draw_cut(c,m,x,z,kind,skin) {
     draw_cut_splits(c,m,x,z);
     return fracture_mesh(scene,cut_mesh,m,x-500,piece_base(c),z-500,x+500,piece_top(c),z+500,2,skin,core,lip);
 }
+fn pool_height(c) {
+    if load8(c)==ICE {return piece_top(c);}
+    let y=cy(c);
+    if !y && rules==DUNGEON {y=ground_y(cx(c),cz(c));}
+    return y+145;
+}
+// Share the corner heights between adjacent sheets. At each centre the
+// surface meets the collision plane. At the edges it slopes into the
+// surrounding water instead of exposing the sides of a grid cell.
+fn pool_corner(c,dx,dz) {
+    let a=cx(c)/1000;let b=cz(c)/1000;let h=cy(c)/1000;
+    let x=site(a+dx,h,b);let z=site(a,h,b+dz);let d=site(a+dx,h,b+dz);
+    let sum=pool_height(c);let count=1;
+    if pool_cell(x) {sum=sum+pool_height(x);count=count+1;}
+    if pool_cell(z) {sum=sum+pool_height(z);count=count+1;}
+    if pool_cell(d) {sum=sum+pool_height(d);count=count+1;}
+    return sum/(2*count);
+}
+fn pool_surface(c) {
+    let col=matter_color(WATER);
+    let x=cx(c)/2;let z=cz(c)/2;let y=pool_height(c)/2;
+    let floor=piece_base(c)/2;
+    let ax=x-250;let az=z-250;let ay=pool_corner(c,-1,-1);
+    let i=0;
+    while i<4 {
+        let dx= -1;if i==1 || i==2 {dx=1;}
+        let dz= -1;if i<2 {dz=1;}
+        let bx=x+dx*250;let bz=z+dz*250;let by=pool_corner(c,dx,dz);
+        game_triangle(scene,ax,ay,az,bx,by,bz,x,y,z,col);
+        let other=site(x/500+(ax+bx-2*x)/500,cy(c)/1000,z/500+(az+bz-2*z)/500);
+        if !pool_cell(other) {
+            game_quad(scene,ax,floor,az,bx,floor,bz,bx,by,bz,ax,ay,az,col);
+        }
+        ax=bx;az=bz;ay=by;i=i+1;
+    }
+}
 fn draw_piece(c) {
     let x=cx(c);let z=cz(c);let y=cy(c);
     let kind=load8(c);let color=matter_color(kind);
@@ -100,6 +136,7 @@ fn draw_piece(c) {
     if mask {return draw_cut(c,mask,x,z,kind,color);}
     if kind==PIER {return vault_pier(c,x,y,z);}
     if kind==BRIDGE || kind==DECK {return vault_deck(c,x,z);}
+    if ice_physics && pool_cell(c) {return pool_surface(c);}
     if arena_id==VAULT && (kind==BRICK || kind==ROCK) {return vault_piece(c,x,y,z);}
     if arena_id==MINISTRY && c==site(0,1,0) && !mask {ministry_fountain();}
     if arena_id==MINISTRY && c==site(33,1,0) && !mask {ministry_astrolabe();}
@@ -114,7 +151,7 @@ fn draw_piece(c) {
         column(x,z,wy,145,500,color);return 1;
     }
     if kind==ICE {
-        column(x,z,y,997,499,color);
+        column(x,z,y,ice_cap(c)-3,499,color);
         if load8(c+1)<91 {draw_splits(c,505);}
         return 1;
     }

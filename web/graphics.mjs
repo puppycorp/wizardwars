@@ -20,6 +20,7 @@ class Graphics {
     this.assets = assets;
     this.meshes = [null];
     this.textures = [null, null];
+    this.fields = [];
     this.blocks = [];
     this.programs = new Map();
     const debug = gl.getExtension('WEBGL_debug_renderer_info');
@@ -39,6 +40,7 @@ class Graphics {
     this.compile(6, 'fullscreen', 'bloom');
     this.compile(7, 'fullscreen', 'finish');
     this.compile(8, 'fire');
+    this.compile(9, 'fullscreen', 'plume');
     this.compile(11, 'depth');
     this.compile(12, 'model', 'depth');
     this.link();
@@ -91,7 +93,7 @@ class Graphics {
           gl.bindBufferBase(gl.UNIFORM_BUFFER, binding, this.blocks[binding]);
         }
       }
-      for (const unit of [0, 2, 6, 8, 12]) {
+      for (const unit of [0, 2, 6, 8, 12, 14]) {
         const sampler = gl.getUniformLocation(program, 'sw_r' + (4000 + unit));
         if (sampler !== null) gl.uniform1i(sampler, unit);
       }
@@ -153,11 +155,11 @@ class Graphics {
     return this.textures.push(texture) - 1;
   }
 
-  target(width, height, depthOnly = false) {
+  target(width, height, depthOnly = false, format = this.format) {
     const gl = this.gl, t = gl.TEXTURE_2D;
     const texture = gl.createTexture();
     this.texture(0, texture);
-    gl.texStorage2D(t, 1, depthOnly ? gl.DEPTH_COMPONENT24 : this.format, width, height);
+    gl.texStorage2D(t, 1, depthOnly ? gl.DEPTH_COMPONENT24 : format, width, height);
     gl.texParameteri(t, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(t, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(t, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -311,6 +313,25 @@ class Graphics {
       case 1014: this.resize(a, b); break;
       case 1015: this.finish(); break;
       case 1016: this.fireDepth(); break;
+      case 1017: {
+        const field = this.target(a, b, false, gl.RGBA8);
+        const id = this.textures.push(field.texture) - 1;
+        this.fields[id] = field;
+        return id;
+      }
+      case 1018:
+        this.texture(0, this.textures[a]);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, b, c, gl.RGBA, gl.UNSIGNED_BYTE, this.game.bytes(d, e));
+        break;
+      case 1019:
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.fields[a].fb);
+        gl.viewport(0, 0, b, c);
+        break;
+      case 1020:
+        gl.deleteFramebuffer(this.fields[a].fb);
+        gl.deleteTexture(this.textures[a]);
+        this.fields[a] = this.textures[a] = null;
+        break;
       default: throw Error('Unknown game device call ' + code);
     }
   }

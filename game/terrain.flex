@@ -24,6 +24,8 @@ fn terrain_init() {
     excavated=alloc(17*17*32);
 }
 fn terrain_reset() {
+    room_reset();
+    thermal_clear(surfaces);surface_revision=surface_revision+1;
     fracture_reset(paving);paver_count=0;detail_used=0;stair_reset();
     bytes_fill(terrain,0,10208);crater_cells=0;
 }
@@ -218,6 +220,19 @@ fn travel_region(p,dx,dz) {
 // Step up the crater rim without letting the controller climb walls.
 // The normal swept controller still checks headroom and the landing.
 fn walk_world(p,dx,dz,jump,gravity) {
+    if ice_physics && surfaces && game_grounded(p) && (dx || dz) && !jump && game_y(p)<230 {
+        let r=load64(p+24);let x=game_x(p)+dx;let z=game_z(p)+dz;
+        if dx {x=x+r*((dx>0)-(dx<0));}
+        if dz {z=z+r*((dz>0)-(dz<0));}
+        let c=site((x+50500)/1000-50,0,(z+50500)/1000-50);
+        if c && load8(c)==ICE && ice_form(c)==pool_ice {
+            let rise=piece_top(c)-game_y(p);
+            if rise>0 && rise<=230 {
+                let prev=game_y(p);
+                if game_sweep(p,solids,8,rise)<rise {store64(p+8,prev);store64(p+48,1);}
+            }
+        }
+    }
     if vault_upstairs && game_y(p)>=0 && game_grounded(p) && (dx || dz) && !jump && !load64(p+40) {
         return vault_walk(p,dx,dz,gravity);
     }

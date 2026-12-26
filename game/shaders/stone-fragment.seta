@@ -2,13 +2,14 @@ plugin wizardwars.stone_fragment v1 {}
 
 shader fragment {
     struct Glow { center: vec4f, tint: vec4f }
-    struct Frame { eye: vec4f, arena: vec4f, lights: array<Glow, 16> }
+    struct Frame { eye: vec4f, arena: vec4f, lights: array<Glow, 16>, weather: vec4f, chill: array<vec4f, 72> }
     input world: vec3f location(0)
     input surface: vec3f location(1)
     input albedo: vec3f location(2)
     input shadow: vec3f location(3)
     input kind: i32 location(4)
     input cloth: vec2f location(5)
+    input iceSeat: i32 location(6)
     input front: bool builtin(front_facing)
     input coord: vec4f builtin(position)
     uniform light: mat4f binding(1)
@@ -17,6 +18,7 @@ shader fragment {
     texture slate binding(6)
     texture oakMap binding(8)
     texture horizonMap binding(12)
+    texture frostMap binding(14)
     output pixel: vec4f location(0)
 
     fn hash(p: vec2f) -> f32 {
@@ -263,6 +265,32 @@ shader fragment {
             haze += toLinear(lamp.tint.rgb) * scatter * 0.036
         }
         return haze
+    }
+
+    // Two texels per struck site. Project inward from the face to find
+    // its owner, including after a cut exposes a previously hidden face.
+    fn deposit(p: vec3f, n: vec3f) -> vec3f {
+        let location = p - n * 0.079 + vec3f(50.5, 0.0, 50.5)
+        let site = floor(location)
+        if min(site.x, site.z) < 0.0 or max(site.x, site.z) > 100.0 { return vec3f(0.0) }
+        let scale = vec2f(202.0, 808.0)
+        let layer = clamp(site.y, 0.0, 6.0)
+        let uv = (site.xz + 0.5 + vec2f(0.0, layer * 101.0)) / scale
+        let amount = sample_level(frostMap, uv, 0.0)
+        if n.y > 0.45 and p.y < 4.2 {
+            let tile = (site.xz + 0.5 + vec2f(0.0, 707.0)) / scale
+            let floorCoat = sample_level(frostMap, tile, 0.0)
+            let level = sample_level(frostMap, tile + vec2f(0.5, 0.0), 0.0).g * 8.16 - 2.032
+            if floorCoat.a > 0.001 and abs(p.y - level) < 0.245 {
+                layer = 0.0
+                uv = tile
+                amount = floorCoat
+            }
+        }
+        if amount.a < 0.001 { return vec3f(0.0) }
+        let shift = sample_level(frostMap, uv + vec2f(0.5, 0.0), 0.0).rgb
+        let anchor = vec3f(site.x - 50.0, layer, site.z - 50.0) + shift * vec3f(3.06, 8.16, 3.06) - vec3f(1.53, 2.032, 1.53)
+        return vec3f(amount.rg, length(p - anchor))
     }
 
     fn main() -> void {
@@ -690,13 +718,14 @@ shader fragment {
             let ndl = max(0.0, dot(normal, key))
             let ndv = max(0.001, dot(normal, look))
             let grazing = pow(clamp(1.0 - ndv, 0.00001, 1.0), 3.2)
-            if kind == 12 {
+            if kind == 12 or kind == 51 {
                 // Crystal clear dielectric ice with facet veins and sky/vault reflections.
                 let fracture = facets(uv * 1.73 + 0.067 * v)
                 let split = 1.0 - smoothstep(0.002, 0.021 + 0.09 * aa, fracture)
                 let frost = smoothstep(0.78, 1.27, v + 0.19 * broad.a)
                 let chips = 1.0 - smoothstep(0.006, 0.076, fracture)
                 let iceCol = mix(vec3f(0.042, 0.449, 0.711), vec3f(0.567, 0.867, 0.975), frost)
+                if kind == 51 { iceCol = vec3f(0.55, 0.82, 0.93) }
                 pbrAlbedo = toLinear(iceCol) * (0.69 + 0.29 * grain.b)
                 pbrRough = 0.14
                 pbrF0 = vec3f(0.045)
@@ -706,6 +735,7 @@ shader fragment {
                 c += vec3f(0.14, 0.48, 0.68) * (0.38 * chips + 0.68 * split)
                 c += spec + env * fresnelRough(ndv, pbrF0, pbrRough) * 0.85
                 c += vec3f(0.06, 0.26, 0.52) * grazing
+                if kind == 51 { c += vec3f(0.17, 0.26, 0.32) }
             } else {
                 let stitching = 0.0
                 let fiber = 0.5
@@ -774,6 +804,31 @@ shader fragment {
             pbrAlbedo = bed
             pbrRough = 0.045
             pbrF0 = vec3f(0.02)
+            if frame.weather.x > 0.5 {
+                // Interpolate the cold field between water samples. A
+                // thin clear lip gives way to white, fissured ice.
+                let level = clamp(floor(world.y - 0.07 * n.y), 0.0, 6.0)
+                let lake = (world.xz + vec2f(50.5, 50.5 + level * 101.0)) / vec2f(202.0, 808.0)
+                let cold = sample_level(frostMap, lake, 0.0).b
+                if cold > 0.006 {
+                    let dendrite = fbm(uv * 6.24 + grain.rg * 0.62)
+                    let phase = cold + (dendrite - 0.5) * 0.19
+                    let sheet = smoothstep(0.03, 0.119, phase)
+                    let hoar = smoothstep(0.12, 0.68, phase)
+                    let gap = facets(uv * 2.79 + dendrite * 0.25)
+                    let veins = 1.0 - smoothstep(0.004, 0.048 + aa * 0.22, gap)
+                    let rim = 1.0 - smoothstep(0.0, 0.087, abs(phase - 0.112))
+                    let scatter = clamp(hoar * 0.54 + dendrite * 0.69 + veins * 0.55 + rim * 0.60, 0.0, 1.0)
+                    let frozen = mix(vec3f(0.022, 0.31, 0.57), vec3f(0.74, 0.96, 1.0), scatter)
+                    pbrN = normalize(mix(ripple, n + tangent * (grain.r - 0.5) * 0.13, sheet))
+                    pbrRough = mix(0.045, 0.095 + 0.32 * scatter, sheet)
+                    let sparkle = ggxSpec(pbrN, look, key, pbrRough, vec3f(0.034)) * daylight
+                    let poolLight = frozen * (0.29 + 0.54 * shadowing + 0.24 * dendrite) + skyTint * fWater * 0.56
+                    poolLight += vec3f(0.10, 0.35, 0.41) * (0.39 + 0.61 * veins)
+                    c = mix(c, poolLight + shadowing * max(0.0, dot(pbrN, key)) * sparkle, sheet)
+                    pbrAlbedo = mix(bed, frozen, sheet)
+                }
+            }
         } else if kind == 16 or kind == 29 or kind == 30 {
             let local = (albedo * 255.0 - 128.0) / 127.0
             let p = uv * 3.6
@@ -844,6 +899,52 @@ shader fragment {
             } else {
                 c += select(lightSum, lightSum * 1.32, dungeon or vault)
             }
+        }
+
+        // The coverage front starts at the contact, with small veins
+        // ahead of denser, snow-white crystals. Keep original shadows
+        // and pigment visible through the smoothest parts of the film.
+        let layer = vec3f(0.0)
+        let personal = iceSeat >= 0 and iceSeat < 72
+        let rimeUV = uv
+        if personal {
+            let spot = frame.chill[clamp(iceSeat, 0, 71)]
+            // The dead actor lends its coating slot to the visual rig.
+            // A frozen fall keeps the centre and full glaze while cracking.
+            // A normal dissolve carries the wizard's magic colour instead.
+            let icy = spot.w <= -2.0
+            let fade = select(spot.w, spot.w + 2.0, icy)
+            if fade < 0.0 {
+                let noise = fbm((world.xz + world.y * vec2f(0.52, -0.81)) * 11.0)
+                let remnant = noise + (grain.a - 0.5) * 0.14 + fade * 1.24 + 0.1
+                if remnant <= 0.0 { discard }
+                let edge = select(spot.xyz, vec3f(0.43, 0.9, 1.0), icy)
+                c += edge * (1.0 - smoothstep(0.0, 0.134, remnant)) * 2.8
+            }
+            let offset = world - spot.xyz
+            layer = vec3f(select(spot.w, 1.0, icy), 0.0, length(offset) * 0.53)
+            rimeUV = offset.xy + offset.z * vec2f(0.71, -0.82)
+        } else if frame.weather.x > 0.5 and (masonry or timber or kind == 12 or kind == 49 or kind == 33 or kind == 9) {
+            layer = deposit(world, n)
+        }
+        if layer.x + layer.y > 0.002 {
+            let grainUV = rimeUV * 8.9 + (grain.rg - 0.5) * 0.57
+            let seed = fbm(grainUV * 0.64)
+            let crystal = facets(grainUV + seed * 0.53)
+            let branch = (1.0 - smoothstep(0.005, 0.072 + aa * 0.42, crystal)) * smoothstep(0.27, 0.72, seed)
+            let tip = layer.x * select(0.81, 1.1, personal) - layer.z + (seed - 0.5) * 0.64 + 0.074 * branch
+            let dust = smoothstep(-0.115, 0.1, tip) * smoothstep(0.012, 0.34, layer.x)
+            let glaze = layer.y * (1.0 - smoothstep(0.42, 0.94, layer.z))
+            let powder = clamp(seed * 1.35 + 0.31 * branch - 0.23 + n.y * 0.21, 0.0, 1.0)
+            let grazing = pow(1.0 - clamp(dot(n, look), 0.0, 1.0), 3.2)
+            let flake = normalize(n + vec3f(grain.rg - 0.5, seed - 0.5) * 0.36)
+            let shine = pow(max(dot(flake, normalize(look + key + 0.0001)), 0.0), 74.0)
+            let shade = 0.11 + 0.28 * max(0.0, n.y) + 0.44 * max(0.0, dot(n, key)) + 0.26 * length(c)
+            let ice = mix(vec3f(0.054, 0.36, 0.58), vec3f(0.89, 0.96, 1.0), powder) * shade
+            ice += vec3f(0.43, 0.73, 0.92) * (0.53 * grazing + branch * 0.15 + 0.17 * seed)
+            c = mix(c, c * (0.48 - 0.28 * layer.x) + ice, dust * (0.56 + 0.44 * layer.x))
+            c *= 1.0 - glaze * 0.19
+            c += vec3f(0.73, 0.89, 1.0) * (shine * (dust + glaze * 0.9) + 0.12 * grazing * glaze)
         }
 
         let sunward = max(0.0, dot(-look, key))

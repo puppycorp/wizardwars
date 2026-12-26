@@ -13,6 +13,8 @@ target/webgpu-fixture >target/blade.bin
 target/webgpu-fixture orc >target/orc.bin
 target/webgpu-fixture slash >target/slash.bin
 target/webgpu-fixture tumble >target/tumble.bin
+target/webgpu-fixture burning >target/burning.bin
+target/webgpu-fixture fracture >target/fracture.bin
 target/webgpu-fixture hunt >target/hunt.bin
 target/webgpu-fixture ward >target/ward.bin
 target/webgpu-fixture frost >target/frost.bin
@@ -28,6 +30,8 @@ node "$dir/webgpu.mjs" blade
 node "$dir/webgpu.mjs" orc
 node "$dir/webgpu.mjs" slash
 node "$dir/webgpu.mjs" tumble
+node "$dir/webgpu.mjs" burning
+node "$dir/webgpu.mjs" fracture
 node "$dir/webgpu.mjs" hunt
 node "$dir/webgpu.mjs" ward
 node "$dir/webgpu.mjs" frost
@@ -42,7 +46,7 @@ python3 - <<'PY'
 from PIL import Image
 import numpy as np
 
-for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward", "frost", "dungeon", "vault", "gallery", "collapse", "cut", "nick", "inferno"):
+for sample in ("orc", "blade", "slash", "tumble", "burning", "fracture", "hunt", "ward", "frost", "dungeon", "vault", "gallery", "collapse", "cut", "nick", "inferno"):
     gl = np.asarray(Image.open(f"target/{sample}-gl.png").convert("RGB"), dtype=np.int16)
     wgpu = np.fromfile(f"target/{sample}-wgpu.rgba", dtype=np.uint8).reshape((720, 1280, 4))
     Image.fromarray(wgpu).convert("RGB").save(f"target/{sample}-wgpu.png")
@@ -69,9 +73,13 @@ for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward", "frost", "dung
         r, g, b = wgpu[410:578, 180:1130, :3].astype(np.int16).transpose(2, 0, 1)
         assert ((r > 235) & (g > 151) & (b < 155)).sum() > 6100, "Missing shockwave"
     elif sample == "frost":
-        assert error[270:520, 545:750].mean() < 4, "Ice shell mismatch"
-        r, g, b = wgpu[300:490, 565:730, :3].astype(np.int16).transpose(2, 0, 1)
-        assert ((b - r > 75) & (g > 135)).sum() > 3200, "Missing ice shell"
+        assert error[270:530, 545:750].mean() < 4, "Frost mismatch"
+        # Sample the lower coat below the spray and the patch of paving
+        # to its right. These come from separate uniform and texture paths.
+        r, g, b = wgpu[448:493, 566:605, :3].astype(np.int16).transpose(2, 0, 1)
+        assert ((b - r > 21) & (g > 126) & (g - r > 7)).sum() > 860, "Missing frost on the robe"
+        r, g, b = wgpu[493:526, 608:657, :3].astype(np.int16).transpose(2, 0, 1)
+        assert ((b - r > 21) & (g > 126) & (g - r > 7)).sum() > 115, "Missing frost on the floor"
     elif sample == "vault":
         assert error[40:510, 210:1070].mean() < 4, "Vault masonry mismatch"
         # Check each sconce separately from the brass on the four stairs.
@@ -100,6 +108,13 @@ for sample in ("orc", "blade", "slash", "tumble", "hunt", "ward", "frost", "dung
         r, g, b = wgpu[255:496, 566:742, :3].astype(np.int16).transpose(2, 0, 1)
         assert ((r > 190) & (g > 165) & (b > 110) & (r > b + 40)).sum() > 500, "Missing bright metal nick"
         assert ((r < 32) & (g < 28) & (b < 28)).sum() > 1500, "Missing nick groove"
+    elif sample in ("burning", "fracture"):
+        assert error[210:560, 440:850].mean() < 4, "Impact pose or coating mismatch"
+        r, g, b = wgpu[215:518, 439:823, :3].astype(np.int16).transpose(2, 0, 1)
+        if sample == "burning":
+            assert ((r > 228) & (g > 88) & (b < 115) & (r > g + 18)).sum() > 2700, "Missing fire on robes"
+        else:
+            assert ((b > 189) & (b > r + 55) & (g > 130)).sum() > 3100, "Missing ice fracture"
     elif sample == "tumble":
         assert error[180:520, 445:855].mean() < 4, "Ragdoll skinning mismatch"
     else:

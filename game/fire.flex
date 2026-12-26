@@ -1,4 +1,5 @@
 import "geometry.flex";
+import "smoke.flex";
 
 // Queue world-space emitters while building the opaque scene. One depth
 // bucket per 25 cm gives back-to-front blending without a per-frame sort.
@@ -14,14 +15,14 @@ fn fire_flicker(salt) {
         render__sin((t*38200+salt*47)%360000)/22000+render__sin((t*68000+salt*19)%360000)/42000;
 }
 // Half extents are (r,h,r) in mm. The three low bits of the material
-// byte identify plume, timber, charge, bolt, blast, ring or jet (1..7).
+// byte identify room air, plume, timber, charge, bolt, blast, ring or jet (0..7).
 // Red/green carry seed and strength or age, except on moving projectiles.
 fn fire_volume(x,y,z,r,h,params) {
     if r<8 || h<8 || game_abs(x)+r>65532 || game_abs(y)+h>65532 || game_abs(z)+r>65532 {return 0;}
     if !fire_bins {
         // One per timber, spell, blast and shock crest, plus each wizard's
         // sea of fire, staff and free hand.
-        fire_capacity=2048+shot_max+explosion_max+64+max_fighters*3;
+        fire_capacity=2048+shot_max+explosion_max+64+max_fighters*3+625;
         fire_nodes=alloc(fire_capacity*56);
         fire_bins=gui__zero(alloc(512*8),512*8);
     }
@@ -66,6 +67,8 @@ fn burning_fx(c) {
     let seed_fx=fracture_hash(index_of(c));
     let age=load8(c+4);let height=2200+as_min(age,20)*31+seed_fx%370;
     let x=cx(c);let y=cy(c);let z=cz(c);
+    let wind=0;
+    if air_live {wind=air_flow(room_piece(c)+air_dy(room_air));}
     fire_volume(x,y+height/2,z,1130,height/2,0x02000000|((seed_fx&255)<<16)|(as_min(age*21,255)<<8));
     let i=0;
     while i<4 {
@@ -75,6 +78,8 @@ fn burning_fx(c) {
         let d=410+n%290+t*4;
         let px=x+d*render__sin(a)/1000000;let pz=z+d*render__cos(a)/1000000;
         let py=y+550+t*(23+n%23);
+        px=px+gas_u(wind)*t*t/8200;pz=pz+gas_w(wind)*t*t/8200;
+        py=py+gas_v(wind)*t/124;
         let s=as_min(8,as_min(t,life-t));
         if s && t<=age {
             rod(px,py,pz,px-render__cos(a)/90000,py-5*s,pz+render__sin(a)/90000,s,1,3,0x03ff8b29);

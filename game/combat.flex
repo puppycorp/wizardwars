@@ -1,4 +1,5 @@
 import "ragdoll.flex";
+import "impacts.flex";
 import "ward.flex";
 
 global shots=0;
@@ -43,7 +44,7 @@ fn bolt_owner(b) {return source_actor(load64(b+SOURCE));}
 fn hot_shot(k) {return k==CAST_FLAME || k==FLAME_JET || k==BOMB;}
 fn bolt_color(k) {
     if k==CAST_FLAME || k==FLAME_JET {return 0xff7629;}
-    if k==FROST {return 0x7dedff;}
+    if k==FROST || k==FROST_JET {return 0x7dedff;}
     if k==ARC {return 0x4efffa;}
     if k==PULSE {return 0xff2e3b;}
     if k==DISARM {return 0xf96cff;}
@@ -55,23 +56,33 @@ fn bolt_color(k) {
     return 0xffdc77;
 }
 fn hurt_player(p,source,amount) {
+    return hurt_from(p,source,amount,0,0,0,0);
+}
+fn hurt_from(p,source,amount,spell,dx,dy,dz) {
     if rules==DUNGEON && source && team(source)==2 && dungeon_floor>1 {
         amount=amount*(100+as_min(160,(dungeon_floor-1)*10))/100;
     }
     let sender=0;
     if source {sender=actor_address(seat(source));}
-    return actor_on_damage(actor_address(seat(p)),sender,amount,tick);
+    return actor_damage_from(actor_address(seat(p)),sender,amount,tick,spell,dx,dy,dz);
 }
 fn host_helmet(id) {return load64(actor(id)+HELMET)!=0;}
 fn host_plate(id) {return load64(actor(id)+ROBE)==PLATE;}
 fn host_tower_alive(side) {return living(tower(side));}
 // Health and death have already been committed by the receiving actor.
+fn host_damage(id,attacker,killed,lost,falling,iced,spell,dx,dy,dz) {
+    let p=actor(id);
+    if impacts {record_impact(p,attacker,killed,lost,falling,iced,spell,dx,dy,dz);}
+    if killed {sfx_actor(p,SFX_KO,1240,970,6);}
+    else {sfx_actor(p,SFX_HIT,as_min(895,340+lost*13),as_max(810,1090-lost*6),4);}
+    return host_hit(id,attacker,killed);
+}
 fn host_hit(id,attacker,killed) {
     let p=actor(id);let source=0;
     if attacker>=0 {source=actor(attacker);}
     store64(p+HIDDEN,0);
     store64(p+HURT,16);
-    if p==self() {sounds=sounds|8;}
+    if p==self() {sfx_fallback(8);}
     if source && hostile(p,source) {
         store64(source+HIT,9);
         if killed {
@@ -80,16 +91,18 @@ fn host_hit(id,attacker,killed) {
                 dist2(game_x(p)-rune_x(2),game_z(p)-rune_z(2))<64000000 {
                 banished=as_min(5,banished+1);
             }
-            if source==self() {sounds=sounds|4;}
+            if source==self() {sfx_fallback(4);}
         }
     }
     if killed {
+        if ice_physics {bytes_fill(p+CHILL,0,fighter_bytes-CHILL);}
         store64(p+LEVITATING,0);store64(p+LEV_OWNER,0);store64(p+LEV_TARGET,0);store64(p+LEV_DIST,0);store64(p+FLUNG,0);
         if rules==MOBA {lane_death(p,source);}
         if rules==DUNGEON {dungeon_death(p,source);}
         if rules==CTF {ctf_drop_flag(p,0);}
         if !(source && sword(ability(source)) && (rag_brute(p) || species(p)==SPIDER)) {
-            burst(game_x(p),eye(p),game_z(p),0xffcf70);
+            let flash=burst(game_x(p),eye(p),game_z(p),0xffcf70);
+            if impacts && species(p)==WIZARD {store64(contact_mark(flash),-1);}
         }
         release_grab(p);
         store64(p+ROPE,0);
@@ -117,11 +130,13 @@ fn guard_hit(p,dx,dz,force,reflectable,redirect) {
     let outcome=actor_on_impact(seat(p),facing(p,dx,dz),force,reflectable,redirect,percent);
     if outcome==2 {
         reflected=reflected+1;
-        if p==self() || range2(p,self())<324000000 {sounds=sounds|32;}
+        sfx_actor(p,SFX_PARRY,840,1000,5);
+        if p==self() || range2(p,self())<324000000 {sfx_fallback(32);}
         notice(p,"Reflected");
     }else if outcome==1 {
-        if p==self() || range2(p,self())<225000000 {sounds=sounds|128;}
-    }else if outcome<0 {notice(p,"Shield broken");return 0;}
+        sfx_actor(p,SFX_GUARD,610,1000,4);
+        if p==self() || range2(p,self())<225000000 {sfx_fallback(128);}
+    }else if outcome<0 {sfx_actor(p,SFX_SHARD,930,710,5);notice(p,"Shield broken");return 0;}
     return outcome;
 }
 // Melee and area attacks have no projectile contact point.
@@ -146,7 +161,7 @@ fn shield_recoil(p,mass,dx,dy,dz,paid) {
     store64(p+40,load64(p+40)+y);
     store64(p+VZ,load64(p+VZ)+z);
     // Layer the landing thump under the guard chime on heavy impacts.
-    if dist2(x,z)+y*y>=60*60 && range2(p,self())<400000000 {sounds=sounds|65536;}
+    if dist2(x,z)+y*y>=60*60 && range2(p,self())<400000000 {sfx_fallback(65536);}
     let push=p+SHIELD_PUSH;
     if load64(p+SHIELD_FLASH)==shield_ticks {
         x=x+game_x(push);y=y+game_y(push);z=z+game_z(push);
@@ -165,8 +180,19 @@ fn launch(p,k,speed,amount,mass,life,dx,dy,dz) {
     store64(b+SOURCE,actor_address(seat(p)));store64(b+KIND,k);store64(b+DAMAGE,amount);
     store64(b+MASS,mass);store64(b+BOUNCES,0);store64(b+FIRE_POWER,0);
     store64(p+CAST,12);
-    if p==self() || range2(p,self())<625000000 {
-        if k==STAFF || k==WAND_BOLT || k==FROST {sounds=sounds|16384;}
+    if sfx_enabled {
+        if k==FLAME_JET {sfx_actor(p,SFX_TORCH,470,955,4);}
+        else if k==FROST_JET {sfx_actor(p,SFX_SPRAY,285,970,4);}
+        else if k==ARC {sfx_actor(p,SFX_ARC,420,1000,3);}
+        else if k==FROST {sfx_actor(p,SFX_ICE,840,1120,4);}
+        else if k==CAST_FLAME {sfx_actor(p,SFX_IGNITE,820,910,4);}
+        else if k==STAFF || k==DISARM {sfx_actor(p,SFX_WAND,785,670,3);}
+        else if k==WAND_BOLT {sfx_actor(p,SFX_WAND,380,1100,3);}
+        else if k==LEVITATE {sfx_actor(p,SFX_AIR,770,795,3);}
+        else {sfx_actor(p,SFX_PULSE,650,1000,3);}
+    }else if p==self() || range2(p,self())<625000000 {
+        if k==FROST_JET {sounds=sounds|(1<<34);}
+        else if k==STAFF || k==WAND_BOLT || k==FROST {sounds=sounds|16384;}
         else if k==LEVITATE {sounds=sounds|16384|512;}
         else if k==CAST_FLAME || k==DISARM {sounds=sounds|256;}
         else {sounds=sounds|1;}
@@ -177,7 +203,15 @@ fn cast(p,k,speed,amount,mass,life) {
     return launch(p,k,speed,amount,mass,life,load64(p+AIM_X),load64(p+AIM_Y),load64(p+AIM_Z));
 }
 fn freeze_fighter(p,owner) {
+    // The actor cancels its attack on freeze. Capture the sample before
+    // that happens so the visible hand or wind-up can stop mid-motion.
+    let pose=0;
+    if ice_physics {
+        pose=actor_fire_ticks(seat(p));
+        if species(p)==TROLL || species(p)==ZOMBIE {pose=orc_pose_frame(p,1000);}
+    }
     if !actor_ice(actor_address(seat(p)),1) {return 0;}
+    if ice_physics {freeze_pose(p,pose);}
     if rules==CTF {ctf_drop_flag(p,0);}
     release_grab(p);stop_tracking(p);clear_cuts(seat(p));
     store64(p+ROPE,0);store64(p+CHARGE,0);store64(p+HIDDEN,0);
@@ -185,28 +219,45 @@ fn freeze_fighter(p,owner) {
     store64(p+WAND_FLICK,0);store64(p+WAND_FLICK_POWER,0);
     store64(p+VX,0);store64(p+VZ,0);
     store64(owner+HIT,9);
-    if range2(p,self())<625000000 {sounds=sounds|(1<<25);}
+    sfx_actor(p,SFX_ICE,1050,760,5);
+    if range2(p,self())<625000000 {sfx_fallback(1<<25);}
     return 1;
 }
-fn shatter_ice(p) {
+fn shatter_ice(p) {return release_ice(p,1);}
+fn release_ice(p,hot) {
     if !actor_ice(actor_address(seat(p)),0) {return 0;}
-    burst(game_x(p),game_y(p)+load64(p+32)/2,game_z(p),frost_shatter);
-    if range2(p,self())<625000000 {sounds=sounds|(1<<26);}
+    let event=frost_shatter;
+    if ice_physics {
+        store64(p+CHILL,0);store64(p+THAW_GUARD,60);store64(p+SPELL_PHASE,0);
+        if hot {burst(game_x(p),eye(p),game_z(p),frost_steam);}
+        else {event=frost_shed;}
+    }
+    burst(game_x(p),game_y(p)+load64(p+32)/2,game_z(p),event);
+    sfx_actor(p,SFX_SHARD,885,850,5);
+    if hot {sfx_actor(p,SFX_THAW,640,950,4);}
+    if range2(p,self())<625000000 {sfx_fallback(1<<26);}
     return 1;
 }
 fn area(p,x,y,z,r,amount,hot,exclude) {
-    return area_impact(p,x,y,z,r,amount,hot,exclude,0,0,0,-1);
+    return area_impact(p,x,y,z,r,amount,hot,exclude,0,0,0,-1,0);
 }
-fn area_impact(p,x,y,z,r,amount,hot,exclude,vx,vy,vz,power) {
+fn area_impact(p,x,y,z,r,amount,hot,exclude,vx,vy,vz,power,orb) {
     let i=0;
     while i<max_fighters {
         let q=actor(i);
-        if q!=exclude && living(q) && (hostile(p,q) || (hot && frozen(q))) {
+        if q!=exclude && living(q) && (hostile(p,q) || (hot && iced(q))) {
             let dx=game_x(q)-x;let dz=game_z(q)-z;let dy=eye(q)-y;
             let d=render_root(dist2(dx,dz)+dy*dy);
             if d<r && scenery_hit(x,y,z,dx,dy,dz)>1000000 && !defend(q,-dx,-dz,amount*28,0) {
-                if hot && frozen(q) {shatter_ice(q);}
-                if hostile(p,q) {hurt_player(q,p,as_max(1,amount*(r-d)/r));}
+                if hot && iced(q) {warm_fighter(q);}
+                if hostile(p,q) {
+                    let spell=ARC;
+                    if hot {spell=CAST_FLAME;}
+                    // The overload is centred inside its target. Keep the
+                    // incoming trajectory there, radial force elsewhere.
+                    if !d && orb {dx=load64(orb+32);dy=load64(orb+40);dz=load64(orb+48);}
+                    hurt_from(q,p,as_max(1,amount*(r-d)/r),spell,dx,dy,dz);
+                }
             }
         }
         i=i+1;
@@ -232,6 +283,10 @@ fn area_impact(p,x,y,z,r,amount,hot,exclude,vx,vy,vz,power) {
     burst(x,y,z,0xff963a);
 }
 fn spawn_explosion(x,y,z,radius,style) {
+    if fire_physics {room_blast(x,y,z,radius,style);}
+    sfx_emit(SFX_BLAST,x,y,z,1040+radius/10,as_clamp(1210-radius/14,750,1110),6,-1);
+    if style==1 {sfx_emit(SFX_SURGE,x,y,z,770,865,5,-1);}
+    else {sfx_emit(SFX_EMBERS,x,y,z,600,810,3,-1);}
     let flash=explosion(explosion_next);
     explosion_next=(explosion_next+1)%explosion_max;
     game_vector(flash,x,y,z);store64(flash+24,tick);store64(flash+32,radius);store64(flash+40,style);
@@ -239,17 +294,18 @@ fn spawn_explosion(x,y,z,radius,style) {
 }
 fn fire_explosion(owner,x,y,z,power,target,dx,dy,dz) {
     let radius=blast_radius(power);
-    area_impact(owner,x,y,z,radius,22+power*3/5,1,target,dx,dy,dz,power);
+    area_impact(owner,x,y,z,radius,22+power*3/5,1,target,dx,dy,dz,power,0);
     carve_ground(x,y-fire_size(power),z,power);
     let flash=spawn_explosion(x,y,z,radius,0);
     if range2(self(),flash)<900000000 {
-        sounds=sounds|8192;
-        if power>=45 {sounds=sounds|64;}
+        sfx_fallback(8192);
+        if power>=45 {sfx_fallback(64);}
     }
 }
 fn fire_weapon(p,s,held,pressed) {
     let alt=(held|pressed)&ALT;
     let id=seat(p);let before=actor_fire_ticks(id);
+    if spell_delayed(p) && (held&FIRE) && !alt && !guarding(p) && !stunned(p) && !(pressed&BLOCK) {return 0;}
     let power=actor_firebolt(id,held&FIRE,pressed&FIRE,alt || (pressed&BLOCK) || load64(s+WAIT));
     if guarding(p) || stunned(p) || load64(s+WAIT) {return 0;}
     if alt {
@@ -262,7 +318,10 @@ fn fire_weapon(p,s,held,pressed) {
         store64(b+FIRE_POWER,power);
         store64(b+16,as_max(eye(p),game_y(p)+fire_size(power)+20));
         store64(s+WAIT,27);store64(p+HIDDEN,0);
-        if power>=45 && range2(p,self())<625000000 {sounds=sounds|64;}
+        if power>=45 {
+            sfx_actor(p,SFX_AIR,620,740,3);
+            if range2(p,self())<625000000 {sfx_fallback(64);}
+        }
     }else if power== -2 && pressed&FIRE {notice(p,"Need 14 mana");}
     else if p==self() && actor_fire_ticks(id)==fire_limit() && before<fire_limit() {sounds=sounds|512;}
 }
@@ -380,7 +439,8 @@ fn catch_wand(b,p,t,radius) {
             store64(p+WAND_FLICK,0);store64(p+WAND_FLICK_POWER,0);store64(p+CAST,10);
             store64(p+WAND_FLICK_CD,as_min(load64(p+WAND_FLICK_CD),5));
             burst(x,y,z,0x01fff29d);
-            if p==self() || range2(p,self())<324000000 {sounds=sounds|32|16384;}
+            sfx_actor(p,SFX_PARRY,855,1240,5);
+            if p==self() || range2(p,self())<324000000 {sfx_fallback(32|16384);}
             notice(p,"Wand reflected");
             return 1;
         }
@@ -390,7 +450,8 @@ fn catch_wand(b,p,t,radius) {
         store64(b,0);
         store64(p+WAND_FLICK,0);store64(p+WAND_FLICK_POWER,0);store64(p+CAST,8);
         burst(x,y,z,0x0192eaff);
-        if p==self() || range2(p,self())<225000000 {sounds=sounds|128;}
+        sfx_actor(p,SFX_GUARD,610,1000,4);
+        if p==self() || range2(p,self())<225000000 {sfx_fallback(128);}
         notice(p,"Wand blocked");
         return 1;
     }
@@ -398,17 +459,24 @@ fn catch_wand(b,p,t,radius) {
     notice(p,"Out of mana");
     return 0;
 }
-fn apply_hit(b,q,owner) {
+fn apply_hit(b,q,owner) {return impact_on_actor(b,q,owner,game_x(b+8),game_y(b+8),game_z(b+8));}
+fn impact_on_actor(b,q,owner,x,y,z) {
     let k=load64(b+KIND);
     let dx=load64(b+32);let dy=load64(b+40);let dz=load64(b+48);
     // The full dome can still absorb an attack that missed the front.
     if guarding(q)==2 && guard_bolt(b,q,0,0,0) {return 1;}
-    if k==FROST {freeze_fighter(q,owner);return 0;}
-    if hot_shot(k) && frozen(q) {
-        shatter_ice(q);
+    if k==FROST || k==FROST_JET {
+        if ice_physics {
+            let dose=360;if k==FROST_JET {dose=56;}
+            coat_fighter(q,owner,x,y,z,dose);
+        }else {freeze_fighter(q,owner);}
+        return 0;
+    }
+    if hot_shot(k) && iced(q) {
+        warm_fighter(q);
         if !hostile(q,owner) {return 0;}
     }
-    let damaged=hurt_player(q,owner,load64(b+DAMAGE));
+    let damaged=hurt_from(q,owner,load64(b+DAMAGE),k,dx,dy,dz);
     if k==STAFF && damaged && living(q) {wand_impact(q,dx,dy,dz);}
     if k==LEVITATE && damaged && living(q) {
         let sp=species(q);
@@ -455,11 +523,15 @@ fn apply_hit(b,q,owner) {
     }
     if k==ARC {
         store64(q+ARC_HEAT,load64(q+ARC_HEAT)+26);
-        if load64(q+ARC_HEAT)>=100 {
+        let heat=load64(q+ARC_HEAT);
+        if heat<35 {sfx_actor(q,SFX_SPARK,470,1000,4);}
+        else if heat<70 {sfx_actor(q,SFX_CHARGE,575,1000,4);}
+        else if heat<100 {sfx_actor(q,SFX_SURGE,765,1000,5);}
+        if heat>=100 {
             store64(q+ARC_HEAT,0);
-            area(owner,game_x(q),eye(q),game_z(q),3400,74,0,0);
+            area_impact(owner,game_x(q),eye(q),game_z(q),3400,74,0,0,0,0,0,-1,b);
             let flash=spawn_explosion(game_x(q),eye(q),game_z(q),3400,1);
-            if range2(self(),flash)<900000000 {sounds=sounds|8192;}
+            if range2(self(),flash)<900000000 {sfx_fallback(8192);}
         }
     }
     return 0;
@@ -478,7 +550,7 @@ fn fly(b) {
         let i=0;let first=cover;let panel=0;let panel_kind=0;
         while i<max_fighters {
             let p=actor(i);
-            if living(p) && (hostile(p,owner) || (p!=owner && hot_shot(k) && frozen(p))) {
+            if living(p) && (hostile(p,owner) || (p!=owner && hot_shot(k) && iced(p))) {
                 if ability(p)==STAFF && load64(p+WAND_FLICK)>0 {
                     let at=wand_contact(p,x,y,z,dx,dy,dz,radius);
                     if at<first {first=at;panel=p;panel_kind=2;}
@@ -544,18 +616,46 @@ fn fly(b) {
         t=as_min(1000000,t);
         let back=as_max(0,t-8000);
         x=x+dx*back/1000000;y=y+dy*back/1000000;z=z+dz*back/1000000;
-        if target && apply_hit(b,target,owner) {burst(x,y,z,0x016ceeff);store64(b,0);return 0;}
-        if k==FROST {
+        let hp=0;
+        if target && impacts {hp=health(target);}
+        if target && impact_on_actor(b,target,owner,x,y,z) {burst(x,y,z,0x016ceeff);store64(b,0);return 0;}
+        // Expiring in midair has no impact. A jet's pressure is continuous.
+        if sfx_enabled && !target && contact_time<=1000000 && k!=FROST_JET && k!=FLAME_JET {
+            let surface=ROCK;if c {surface=load8(c);}
+            if k==FROST {sfx_emit(SFX_SHARD,x,y,z,610,1100,3,-1);}
+            else {sfx_material(surface,x,y,z,as_min(490,200+load64(b+DAMAGE)*5),1040,1);}
+        }
+        if fire_physics && k==FLAME_JET && contact_time<=1000000 {room_jet(x,y,z,dx,dy,dz);}
+        if k==FROST || k==FROST_JET {
             if contact_time<=1000000 {
-                if !target {ice_terrain(c,x,z,0,0);}
-                burst(x,y,z,bolt_color(k));
+                if ice_physics {
+                    if k==FROST {
+                        room_frost(x,y,z,c);
+                        if dist2(x-game_x(self()),z-game_z(self()))<625000000 {sfx_fallback(1<<35);}
+                    }
+                    else {room_pulse(x,y,z,1420,0,-4100,-3600,270);}
+                    if !target {chill_surface(c,x,y,z,k==FROST_JET);}
+                    // Retain a short-lived wake at contact. Its maximum
+                    // length is the distance travelled since spawning.
+                    let mist=burst(x,y,z,frost_impact);
+                    game_vector(mist+40,dx,dy,dz);
+                    let life=jet_life;if k==FROST {life=frost_life;}
+                    let tail=(life-load64(b))*1000+t/1000;
+                    if load64(b+BOUNCES) {tail=as_min(tail,980);}
+                    store64(mist+64,as_clamp(tail-500,0,4250));
+                }else {
+                    if fire_physics {room_frost(x,y,z,c);}
+                    if !target {ice_terrain(c,x,z,0,0);}
+                    burst(x,y,z,bolt_color(k));
+                }
             }
             store64(b,0);return 0;
         }
         // A levitation hit pries the support below. An ordinary strike
         // here would create a chip and immediately grab it instead.
         if c && (!detail_enabled || (k!=CAST_FLAME && k!=BOMB)) && !(k==LEVITATE && pillar_at(c)) {
-            strike_point(c,x,y,z,load64(b+DAMAGE)*2,k==CAST_FLAME || k==FLAME_JET,dx,dy,dz,0);
+            if ice_physics && k==FLAME_JET && load8(c)==ICE {heat_surface(c,315);}
+            else {strike_point(c,x,y,z,load64(b+DAMAGE)*2,k==CAST_FLAME || k==FLAME_JET,dx,dy,dz,0);}
         }
         if k==LEVITATE && !target {
             if !hit_obj {
@@ -620,9 +720,12 @@ fn fly(b) {
             // A direct hit up on an actor bursts above the paving.
             if !target && !c && y-ground_y(x,z)<100 {carve_ground(x,y,z,26);}
             let flash=spawn_explosion(x,y,z,4200,0);
-            if range2(self(),flash)<900000000 {sounds=sounds|8192;}
+            if range2(self(),flash)<900000000 {sfx_fallback(8192);}
         }
-        if t<1000000 {burst(x,y,z,bolt_color(k));}
+        if t<1000000 {
+            let hit=burst(x,y,z,bolt_color(k));
+            if target && impacts {mark_contact(hit,target,load64(b+32),load64(b+48),hp-health(target));}
+        }
         store64(b,0);
     }else if y+dy>60000 || game_abs(x+dx)>60000 || game_abs(z+dz)>60000 {
         store64(b,0);
@@ -639,6 +742,10 @@ fn host_strike(id,strike) {
 }
 fn weapon(p,held,pressed,spell_btn) {
     let s=hand(p);let k=load64(s);
+    if k==FROST && ice_physics {
+        let b=frost_weapon(p,s,held,pressed);
+        if !((held|pressed)&ALT) {return b;}
+    }
     if k==CAST_FLAME {return fire_weapon(p,s,held,pressed);}
     if sword(k) || k==SPEAR {
         let start=0;
@@ -848,7 +955,7 @@ fn impact(body,x,y,z,rx,ry,rz) {
         store64(target+WARD_U,game_x(ward_sample));store64(target+WARD_H,game_y(ward_sample));
         shield_recoil(target,mass,dx-rx,dy-ry,dz-rz,before-mana(target));
         burst(x+dx*best/1000000,y+load64(body+32)/2+dy*best/1000000,z+dz*best/1000000,0x016ceeff);
-    }else if hurt_player(target,source,damage) {
+    }else if hurt_from(target,source,damage,GRAVITY,dx,dy,dz) {
         if source {actor_protect(seat(target),15);}
         if species(target)==WIZARD && force>550 {
             store64(target+VX,load64(target+VX)+dx*damage/32);
@@ -865,7 +972,7 @@ fn fire_hazard(c) {
         let p=actor(i);
         if living(p) && game_abs(game_x(p)-cx(c))<1160 && game_abs(game_z(p)-cz(c))<1160 &&
             eye(p)>cy(c)-150 && game_y(p)<=cy(c)+1280 {
-            if frozen(p) {shatter_ice(p);}
+            if iced(p) {warm_fighter(p);}
             if !actor_immunity(i) {hurt_player(p,0,6);actor_protect(i,15);}
         }
         i=i+1;

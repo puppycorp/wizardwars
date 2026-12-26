@@ -6,6 +6,7 @@ import "king-fx.flex";
 import "breakage.flex";
 import "frost.flex";
 import "ctf-art.flex";
+import "impact-art.flex";
 
 global cached_scenery= -1;
 global floor_vertices=0;
@@ -433,6 +434,7 @@ fn projectiles() {
         let b=bolt(i);
         if load64(b) && (load64(b+KIND)==BOW || load64(b+KIND)==CROSSBOW) {flying_arrow(b);}
         else if load64(b) && load64(b+KIND)==FROST {frost_bolt(b);}
+        else if load64(b) && load64(b+KIND)==FROST_JET {freezing_spray(b,i);}
         else if load64(b) && (load64(b+KIND)==STAFF || load64(b+KIND)==WAND_BOLT || load64(b+KIND)==LEVITATE) {stun_bolt(b);}
         else if load64(b) {
             let x=load64(b+8);let y=load64(b+16);let z=load64(b+24);
@@ -471,12 +473,14 @@ fn projectiles() {
     while i<explosion_max {blast_fx(explosion(i));i=i+1;}
     i=0;
     while i<32 {
-        let p=spark(i);
-        if load64(p) && load64(p+32)==frost_shatter {frost_shards(p,17-load64(p));}
-        else if load64(p) && (load64(p+32)&0x01000000) {
-            impact_streaks(p,17-load64(p));
-        }else if load64(p) {
-            let age=17-load64(p);let j=0;
+        let p=spark(i);let life=spark_life(p);let age=17-life;
+        if life && load64(p+32)==frost_shatter {frost_shards(p,age);}
+        else if life && (load64(p+32)&0x04000000) {
+            if load64(p+32)!=frost_steam {frost_splinters(p,age,load64(p+32));}
+        }else if life && (load64(p+32)&0x01000000) {
+            impact_streaks(p,age);
+        }else if life && !contact_glints(p) {
+            let j=0;
             while j<15 {
                 let x=load64(p+8)+age*render__sin(j*137500)/18000;
                 let z=load64(p+24)+age*render__cos(j*137500)/18000;
@@ -821,6 +825,7 @@ fn build_arena() {
 }
 fn effects() {
     game_scene_reset(scene);
+    if frost_palms {bytes_fill(frost_palms,0,max_fighters*32);}
     if cached_scenery!=scenery_key() {require(build_arena(),"Arena geometry exceeded its limits");}
     collapse_art();
     draw_debris();
@@ -828,10 +833,12 @@ fn effects() {
     while i<max_fighters {
         let p=actor(i);
         if showing(p) {
-            if species(p)==WIZARD {wizard(p);}
+            let start=game_count(scene);
+            if species(p)==WIZARD {frost_wizard(p);}
             let kind=species(p);
             if kind==SPIDER || kind==CREEP {draw_spider(p);}
             if kind==CORE || kind==TOWER {draw_fort(p);}
+            if (ice_physics && chill(p)) || fall_coating(p) {frost_vertices(p,start);}
         }
         i=i+1;
     }
@@ -843,7 +850,9 @@ fn effects() {
     if arena_id==MINISTRY && camera_y<vault_height {ministry_roof();}
     if (first_person || vr_mode) && hide_body && observed && living(observed) &&
         !load64(observed+HIDDEN) && species(observed)==WIZARD && !tumbling(observed) {
+        let start=game_count(scene);
         wizard_viewmodel(observed);
+        if ice_physics && chill(observed) {frost_vertices(observed,start);}
     }
     basis(0,0,0,0,0);i=0;
     while i<piece_count {
@@ -901,20 +910,21 @@ fn effects() {
             }
         }
     }
-    projectiles();
+    projectiles();fall_effects();
     if has_king() {king_fx();}
     if rules==DUNGEON {draw_dungeon_gate();}
     if rules==CTF {draw_ctf();}
     draw_gashes();draw_blood();draw_wounds();draw_severed_spiders();
     // Draw the translucent strips last, over the complete opaque depth.
-    trail_start=game_count(scene);dust_clouds();blast_clouds();i=0;
+    trail_start=game_count(scene);dust_clouds();blast_clouds();fall_clouds();i=0;
     while i<max_fighters {
         let p=actor(i);
-        if living(p) && frozen(p) {frost_shell(p);}
+        if living(p) && frozen(p) && !ice_physics {frost_shell(p);}
         if living(p) && species(p)==WIZARD && !load64(p+HIDDEN) && !tumbling(p) {blade_trail(p);}
         i=i+1;
     }
-    fire_boxes();
+    if ice_physics {frost_clouds();}
+    smoke_boxes();fire_boxes();
     return casters;
 }
 fn magic_fx(p) {
@@ -945,7 +955,10 @@ fn magic_fx(p) {
             rod(x,-back/3,z+back,x*3/2,-232-back/3,z+back+400,24,1,4,0x0395faff);i=i+1;
         }
     }
-    if frozen(p) {return frost_crystals(p);}
+    if frozen(p) {
+        if !ice_physics {return frost_crystals(p);}
+        return 0;
+    }
     if tumbling(p) {return stun_sparks(p);}
     if load64(p+ARC_HEAT)>5 || (stunned(p) && !load64(p+IMPALE) && !load64(p+SEVERED)) {
         basis(game_x(p),eye(p)+238,game_z(p),0,0);

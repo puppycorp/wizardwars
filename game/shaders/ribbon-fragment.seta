@@ -75,6 +75,17 @@ shader fragment {
             let bound = 1.0 - smoothstep(0.92, 0.99, r)
             light = mix(vec3f(2.1, 0.72, 0.10), vec3f(3.8, 2.5, 1.1), front)
             alpha = bound * power * clamp(front * 0.64 + wakeBand * 0.18, 0.0, 0.68)
+        } else if stroke.z >= 17.5 {
+            let steam = stroke.z >= 19.5
+            let amount = stroke.z - select(18.0, 20.0, steam)
+            let p = stroke.xy * 2.0 - 1.0
+            let drift = world.xz * 1.55 + world.y * vec2f(1.7, -1.32)
+            let eddy = rfbm(drift + p * 1.73)
+            let thread = rfbm(p * 4.65 + drift * 2.19 + eddy * 1.23)
+            let cloud = 1.0 - smoothstep(0.06, 0.96, length(p) + 0.42 * (eddy - 0.5))
+            light = mix(vec3f(0.17, 0.49, 0.73), vec3f(0.59, 0.86, 0.98), thread)
+            if steam { light = mix(vec3f(0.21, 0.24, 0.29), vec3f(0.87, 0.83, 0.75), eddy) }
+            alpha = amount * cloud * (0.25 + 0.76 * thread)
         } else if stroke.z >= 15.5 {
             let face = stroke.z - 16.0
             let seam = min(min(t, d), 1.0 - t - d)

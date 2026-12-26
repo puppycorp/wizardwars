@@ -21,5 +21,7 @@ shader vertex {
         if tag == 153.0 { stroke = vec3f(color.gb, 14.0 + color.r) }
         // Ice carries barycentric coordinates and a per-face brightness.
         if tag == 187.0 { stroke = vec3f(color.gb, 16.0 + color.r) }
+        if tag == 202.0 { stroke = vec3f(color.gb, 18.0 + color.r) }
+        if tag == 203.0 { stroke = vec3f(color.gb, 20.0 + color.r) }
     }
 }

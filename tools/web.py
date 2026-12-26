@@ -68,13 +68,15 @@ subprocess.run([target / "flex", "--platform", "web/client.flex", "--target", "w
                 "wizardwars.seta", "-o", out / "game.wasm"], check=True)
 public("game.wasm", resource=True)
 stages = {}
-for path in sorted(Path("game/shaders").glob("*.seta")):
+sources = sorted(Path("game/shaders").glob("*.seta"))
+sources.append(Path("flexscript/libs/physics/fluids/plume-fragment.seta"))
+for path in sources:
     dest = target / (path.stem + ".glsl-es")
     subprocess.run([target / "flex", "--target", "glsl-es", path, "-o", dest], check=True)
     stages[path.stem] = dest.read_text()
 (out / "shaders.json").write_text(json.dumps(stages, separators=(",", ":")))
 public("shaders.json", resource=True)
-for name in ("font.atlas", "katana.mesh", "orkki.mesh", "flow.rgba"):
+for name in ("font.atlas", "katana.mesh", "orkki.mesh", "flow.rgba", "sounds.pack"):
     asset(name)
 for name in ("horizon.rgba", "slate.rgba", "oak.rgba"):
     asset(name, landscape)

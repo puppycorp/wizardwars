@@ -4,7 +4,9 @@ cd "$(dirname "$0")/.."
 unset WAYLAND_DISPLAY DISPLAY
 export SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy
 target/flex --platform tests/survival.flex wizardwars.seta -o target/test-survival
+target/flex --platform tests/spatial-audio.flex wizardwars.seta -o target/test-spatial-audio
 target/flex --platform tests/combat.flex wizardwars.seta -o target/test-combat
+target/flex --platform tests/impacts.flex wizardwars.seta -o target/test-impacts
 target/flex --platform tests/peer.flex wizardwars.seta -o target/test-peer
 target/flex --platform tests/replay.flex wizardwars.seta -o target/test-replay
 target/flex --platform tests/recording.flex wizardwars.seta -o target/test-recording
@@ -12,7 +14,9 @@ target/flex --platform tests/combat-frames.flex wizardwars.seta -o target/test-c
 target/flex --platform tests/network.flex wizardwars.seta -o target/test-network
 target/flex --platform tests/room-ui.flex wizardwars.seta -o target/test-room-ui
 target/test-network
+target/test-spatial-audio
 target/test-combat
+target/test-impacts
 target/test-survival
 target/test-replay
 target/test-recording

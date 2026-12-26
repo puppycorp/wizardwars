@@ -21,6 +21,8 @@ When the last light goes out, the support creaks and glowing cracks trace the fl
 
 Tap **Fire** at a pale wall to punch a firing port. Aim at the edge to widen it on that side. A narrow opening can let a small shot through while still blocking a bigger one. Press **C** for a first-person view, or charge Fire for a second and release to open a doorway.
 
+Watch the smoke under a burning bridge. It collects below the deck until a hole opens, then rises through the gap. A hole all the way through a wall also lets hot air reach the far side. A shallow dent keeps the room sealed.
+
 You can chip away one side of a staircase and still climb the other. Aim down to break the paving and the gold floor inlay. The foundation limits craters to 45 cm in the Vault. The outer walls and ceiling keep the fight inside. Each new duel round restores the arena.
 
 ## Your first duel
@@ -34,6 +36,20 @@ Watch your footing near a ledge. A shield protects your health, but a heavy shot
 Opening a parry costs **4.5 mana**. You pay extra on contact based on how much momentum you redirect. A straight return costs another **11.6 mana** for a quick Firebolt or **29 mana** for a full charge. Angled returns cost less. The pale flash on your mana bar shows what the hit cost. Keep holding **Q** and the guard can still absorb an expensive shot if you have enough mana to stop it. Otherwise the shield breaks.
 
 Select **1** and tap the left mouse button for a quick Firebolt. Hold it to grow the orb on your staff, aim and release to cast. At **FULL** the spell waits for you to release. Use **F** while moving sideways to dodge, or **3** then left click to blink toward a visible position. Press **X** to drink a mana flask. To practice freely, choose Sandbox.
+
+## Listening for threats
+
+Stereo headphones make it easier to follow a caster behind you. Footsteps follow the wizard's stride. Crouch to move quietly. A dull shield impact means a block, while a ringing strike signals a parry. Each successive Arc hit sounds more urgent as the target approaches detonation.
+
+Inside the Vault or Ministry, a wall or intact floor muffles sound. Shooting a hole through it can give away someone on the other side. The sound follows your selected player or free camera during a replay. Use the speaker button to mute the browser game or pass `--mute` when launching on Linux.
+
+## Taking a hit
+
+The red edge and arrow point toward the incoming blow. The gold section of the health bar shows how much you just lost after armor. A turquoise reticle confirms a hit and a gold one confirms a knockout. Recoil affects the wizard’s pose. Your aim and controls stay yours.
+
+A fallen wizard carries their momentum into nearby walls and floors. Listen for the landing. Pulse makes them buckle, Arc sends sparks across their robes, and thrown masonry can knock them across the room. Fire leaves the robes burning. Frost still freezes without dealing damage. Defeat a frozen wizard with a non-fire hit and the ice breaks on contact with a surface. Fire thaws the ice first.
+
+In team modes the camera stays with the fall briefly before switching to a teammate. Flags drop immediately and the respawn timer keeps running. VR keeps the view under head tracking.
 
 ## Magic wand
 
@@ -132,7 +148,7 @@ From the main menu, press **V**, then **5** (and **M** to switch between **Court
 
 - Teams alternate seats across Blue and Red. Bots fill smaller rooms to at least **3v3** (4v4 for 7–8 humans, 5v5 for 9–10). Fallen wizards respawn at their base after 4.5 seconds while arena destruction persists for the entire match.
 - Touch the opposing flag with clear line of sight to pick it up, and bring it back to your own pedestal while your flag is **HOME** to score. First to **3 captures** wins. Ties after 5 minutes enter 1 minute of sudden-death overtime.
-- Press **G** while carrying to toss the flag forward (for example, to a teammate). **Blink** and **Flight** drop the flag, **Veil** cannot conceal a carrier, and **Frost**, **Wand Stun**, **Wand Disarm** or elimination knock it loose. Teammates return a dropped flag on touch; untouched flags auto-return after 15 seconds. If a flag drops on a Vault or Ministry bridge or gallery that collapses, it falls into the hall below.
+- Press **G** while carrying to toss the flag forward (for example, to a teammate). **Blink** and **Flight** drop the flag. **Veil** cannot conceal a carrier. You can keep carrying through partial frost. A full freeze, **Wand Stun**, **Wand Disarm** or elimination knocks it loose. Teammates return a dropped flag on touch. Untouched flags return after 15 seconds. If a flag drops on a Vault or Ministry bridge or gallery that collapses, it falls into the hall below.
 
 ### The Ministry
 
@@ -161,7 +177,7 @@ Slots 9 and 0 start empty except for the bound Sandbox tool in slot 0. Spells st
 | Fire | Tap or hold and release Firebolt, 14–32 mana | Hold for a short flame jet | |
 | Shield | Hold for a frontal shield | Hold for all-around protection at higher cost | |
 | Blink | Move up to 12.5 metres in sight | | |
-| Frost | Fire an ice bolt for 14 mana | Melt ice into water | |
+| Frost | Tap for a 14-mana ice bolt. Hold for a freezing jet. | Melt frost or ice on terrain for 5 mana | |
 | Flight | Fly toward your aim | Descend | |
 | Veil | Hold to become invisible. Faster motion costs more. | | |
 | Gravity | Hold to pull debris, pickups or a piece of cover | Throw what you hold | Reverse its gravity |
@@ -169,7 +185,13 @@ Slots 9 and 0 start empty except for the bound Sandbox tool in slot 0. Spells st
 
 Firebolt reaches full charge in 1.5 seconds. Direct damage rises from 35 to 85 before armour and upgrades. The blast radius grows from 2 to almost 6 metres. Charge is limited by available mana, which you spend on release. Guarding, changing slots or switching to the flame jet cancels the charge. A reflected bolt keeps its power.
 
-Ember's Frost bolt freezes an enemy for 2 seconds on a direct hit. You can still look around while frozen, but you can't move, cast or guard. Fire breaks the ice early. Shoot a frozen teammate with Firebolt or the flame jet to free them safely. Enemy fire still deals damage. You can dodge, block or reflect the bolt. It recharges in 3 seconds. Aim at water to freeze it or at the ground to raise ice cover.
+**Ember’s Frost** builds up with each hit. Tap **left mouse** for a bolt, or keep holding to follow it with a jet out to 12 metres. Bolts recharge in about 0.37 seconds. Each bolt adds 36% frost. Three quick hits freeze a target. You can dodge, block or reflect the shots.
+
+Watch the blue bar under a target’s health or the frost meter below your mana. Movement slows at 25%, and at 50% spells take longer to charge and recover. At 100% you freeze in place for up to two seconds. You can look around, but you can’t move, cast or guard. Frost fades between attacks. After thawing you have about one second of protection from refreezing.
+
+Fire clears frost and breaks a full freeze immediately. Shoot an iced teammate with Firebolt or the flame jet to rescue them safely. Enemy fire still deals damage.
+
+Keep spraying a pool to spread and thicken a walkable sheet of ice. On paving, a slippery patch grows into a breakable ridge. Repeated hits make timber brittle and crack stone. Use **right mouse** with Frost to melt an icy surface, or let it thaw over time.
 
 Aim at exposed paving to blast out an uneven crater. A full charge can dig 90 cm deep. You can walk down the scorched steps, fight in the hollow and climb back out. Grenades also chip the ground. Only newly broken paving throws up fresh stones. The ground resets with the arena.
 
@@ -195,7 +217,9 @@ Most modes have two mirrored supply rows behind the starting duel positions. A n
 
 Helmets reduce damage by 10% and armour by 22%. The Stillcloak conceals you while stationary. Mana tonics improve recovery for ten seconds. Ordinary flasks are stored until you press X.
 
-Wood catches fire and can spread it to touching wood. Stone resists heat and needs more mana to move. Liquid pools slow movement and frozen pools become solid. Remove enough supports to collapse a bridge or watch house. Fast chunks of stone can smash through another support. The outer wall and underlying floor bound the arena.
+Fire spreads along touching wood. A flame jet or a blast can also drive hot air across a gap and set wood alight downwind. Aim Frost at the burning wood to cool nearby air and put out exposed flames. The chilled wood resists ignition for about two seconds. A solid wall shields the fire from Frost.
+
+Stone resists heat and needs more mana to move. Liquid pools slow movement and frozen pools become solid. Remove enough supports to collapse a bridge or watch house. Fast chunks of stone can smash through another support. The outer wall and underlying floor bound the arena.
 
 Flying rubble can hurt anyone, including the caster and nearby allies. Large, fast pieces hit harder and can knock you back. Face an incoming chunk and hold **Q**, or select **2** and hold **right mouse** for a dome if the building is falling around you. Hits cost mana. Once the dust settles, use Gravity to grab a loose piece and throw it back.
 

@@ -3,7 +3,7 @@ plugin wizardwars.model_fragment v1 {}
 shader fragment {
     struct Pose {
         origin: vec4f, action: vec4f, camera: vec4f, axis: vec4f, edge: vec4f,
-        bones: array<vec4f, 96>, wound: vec4f, plane: vec4f
+        bones: array<vec4f, 96>, wound: vec4f, plane: vec4f, cold: vec4f
     }
     uniform pose: Pose binding(4)
     input coord: vec4f builtin(position)
@@ -274,6 +274,13 @@ shader fragment {
             rgb += vec3f(1.35, 0.28, 0.03) * pose.action.z * smoothstep(0.32, 0.85, distance(point, pose.origin.xyz))
         }
 
+        if pose.cold.w > 0.001 {
+            let salt = sin(dot(rest, vec3f(91.4, 33.7, 57.8))) * sin(dot(rest, vec3f(29.6, 105.4, 38.3)))
+            let spread = 2.45 * pose.cold.w - length(point - pose.cold.xyz) + 0.105 * salt
+            let shell = smoothstep(-0.15, 0.16, spread) * smoothstep(0.0, 0.84, pose.cold.w)
+            let rime = vec3f(0.39, 0.65, 0.79) * (0.25 + 0.62 * max(n.y, 0.0) + 0.09 * salt)
+            rgb = mix(rgb, rgb * 0.37 + rime + vec3f(0.32, 0.58, 0.69) * pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 3.0), shell)
+        }
         let d = length(pose.camera.xyz - point)
         if pose.camera.y < 80.0 and not (vault and pose.camera.y >= select(9.0, 16.0, ministry)) {
             if ministry {

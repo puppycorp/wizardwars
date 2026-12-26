@@ -112,6 +112,7 @@ fn stock() {
 fn equip(p,n) {
     if n<1 || n>max_slots || !load64(bag(p,n)) {return 0;}
     if n!=load64(p+ACTIVE) {
+        store64(p+FROST_HELD,0);
         if actor_fire_ticks(seat(p)) {actor_firebolt(seat(p),0,0,1);}
         cancel_blade(p);stop_tracking(p);store64(p+ACTIVE,n);store64(p+CHARGE,0);
         store64(p+WAND_FLICK,0);store64(p+WAND_FLICK_POWER,0);
@@ -240,10 +241,11 @@ fn pull_tick(p,held) {
 }
 fn inventory_tick(p,held,pressed) {
     let n=1;
+    let advance=!spell_delayed(p);
     while n<=max_slots {
         let s=bag(p,n);
-        countdown(s+WAIT);countdown(s+POWER_CD);
-        if load64(s+LOADING) {
+        if advance {countdown(s+WAIT);countdown(s+POWER_CD);}
+        if advance && load64(s+LOADING) {
             countdown(s+LOADING);
             if !load64(s+LOADING) {store64(s+AMMO,capacity(load64(s)));}
         }
@@ -269,6 +271,7 @@ fn inventory_tick(p,held,pressed) {
     }
 }
 fn init_fighter(i,kind,side,class,x,y,z,yaw) {
+    forget_impact(actor(i));
     // A held object belongs to the old occupant until the grab is released.
     if actor_address(i) {release_grab(actor(i));}
     clear_cuts(i);
@@ -281,6 +284,7 @@ fn init_fighter(i,kind,side,class,x,y,z,yaw) {
     store64(p+ACTIVE,1);store64(p+BOTTLES,1);
     set_angles(p,yaw,0);
     if kind==WIZARD {
+        if tick>0 {sfx_actor(p,SFX_SPAWN,415,1000,3);}
         let n=1;
         while n<=max_slots {
             make_item(bag(p,n),starting_ability(class,n));n=n+1;
@@ -343,6 +347,10 @@ fn blink(p) {
 }
 fn frost_touch(p,melt) {
     let d=trace(p,16000);
+    if ice_physics && melt {
+        if d>=16000 {return 0;}
+        return melt_touch(p,last_cell,game_x(p)+load64(p+AIM_X)*d/1000000,game_z(p)+load64(p+AIM_Z)*d/1000000);
+    }
     return ice_terrain(last_cell,game_x(p)+load64(p+AIM_X)*d/1000000,
         game_z(p)+load64(p+AIM_Z)*d/1000000,p,melt);
 }

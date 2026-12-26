@@ -252,6 +252,7 @@ fn chase(p,index) {
     let remaining=dist;
     if vault_upstairs && game_abs(dy)>600 {remaining=as_max(3000,remaining);}
     let speed=actor_speed(index,wave,mission,remaining);
+    if ice_physics {speed=speed*chill_pace(p)/1000;}
     let length=as_max(1,render_root(dist2(dx,dz)));
     let vx=dx*speed/length;let vz=dz*speed/length;
     let j=humans;

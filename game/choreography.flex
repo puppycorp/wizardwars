@@ -133,6 +133,36 @@ fn brace(p) {
     weight_key(weight,front*123/speed,side*103/speed,183,front*14/speed,-side*17/speed,
         288,112,0,side*19/speed);
 }
+// A fast hit on the shoulders, a slower bend at the knees and a short
+// recovery. Sum recent blows in world space before rotating into the pose.
+// Opposite hits can cancel and a jet cannot bend a wizard beyond the limit.
+fn flinch(p) {
+    let c=reaction(p);let i=0;let x=0;let z=0;let sag=0;
+    while i<hit_samples {
+        let e=c+HIT_HISTORY+i*hit_stride;
+        let dt=(impact_stamp()-load64(e))*1000+pose_phase;
+        if load64(e) && dt>=0 && dt<19000 {
+            let a=pose_weight(dt,0,3)-pose_weight(dt,3,8);
+            let b=pose_weight(dt,6,6)-pose_weight(dt,12,7);
+            let force=as_clamp(90+load64(e+24)*35,185,1000);
+            let weight=(a-b*18/100)*force/1000;
+            x=x+weight*load64(e+8)/1000;z=z+weight*load64(e+16)/1000;
+            sag=sag+force*(pose_weight(dt,1,6)-pose_weight(dt,7,10))/1000;
+        }
+        i=i+1;
+    }
+    if !(x || z || sag) {return 0;}
+    let yaw=load64(p+YAW);let cs=render__cos(yaw);let sn=render__sin(yaw);
+    let side=(x*cs+z*sn)/1000000;let front=(x*sn-z*cs)/1000000;
+    let norm=as_max(1000,render_root(dist2(front,side)));
+    if actor_form(seat(p)) {norm=norm*3;}
+    side=side*1000/norm;front=front*1000/norm;
+    chest_lean=chest_lean+front*23;chest_roll=chest_roll-side*25;
+    body_turn=body_turn+side*13+front*8;
+    hip_shift=hip_shift+side*83/1000;hip_drive=hip_drive+front*92/1000;
+    knee_bend=knee_bend+as_min(sag,1040)*145/1000;
+    cape_turn=cape_turn-side*17;
+}
 fn transfer(p) {
     let id=seat(p);let form=actor_form(id);
     let time=strike_time(id);
@@ -214,12 +244,12 @@ fn transfer(p) {
         follow=follow*(1000-fall)/1000;
     }
     if load64(p+SHIELD_FLASH) && !form {brace(p);}
-    if stunned(p) || load64(p+HURT) {
+    if stunned(p) || (!impacts && load64(p+HURT)) {
         let hurt=as_max(stunned(p),load64(p+HURT));
         let reaction=ease_ticks(hurt,14);
         if form {reaction=reaction/3;}
         weight_key(reaction,-93,-41,101,-17,-12,116,77,0,-24);
-    }
+    }else if impacts {flinch(p);}
     if load64(p+STANCE)==1 || !game_grounded(p) {
         knee_bend=knee_bend/3;lead_step=lead_step/2;boot_lift=0;
         hip_drive=hip_drive/2;chest_lean=chest_lean/2;chest_roll=chest_roll/2;

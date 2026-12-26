@@ -36,12 +36,14 @@ fn piece_base(c) {
     return y;
 }
 fn piece_top(c) {
+    if load8(c)==ICE && ice_physics {return cy(c)+ice_cap(c);}
     if load8(c)==PIER && cy(c)==2000 {return vault_deck_y-vault_deck_thickness;}
     return cy(c)+1000;
 }
 // A route node represents the centre of a one-metre square. Check the
 // standing footprint and headroom there, including the lip of a breach.
 fn piece_blocks(c) {
+    if load8(c)==ICE && ice_form(c)==pool_ice {return 0;}
     if !load8(c) || load8(c)==WATER {return 0;}
     let m=fracture_shape(shapes,c);if !m {return 1;}
     let high=8;if (cy(c)%4000)==1000 {high=6;}
@@ -94,6 +96,8 @@ fn cut_piece(c,hot,salt,spray) {
     return n;
 }
 fn blast_pieces(x,y,z,r,hot,vx,vy,vz,power) {
+    let source=0;
+    if hot && fire_physics {room_begin();source=room_source(x,y,z);}
     let salt=fracture_hash(seed+tick*293+x*371+y*187+z*131);
     if vault_supports && pillar_blast(x,y,z,r,power) {
         power=0;vx=0;vy=0;vz=0;
@@ -107,8 +111,12 @@ fn blast_pieces(x,y,z,r,hot,vx,vy,vz,power) {
         let dy=(piece_base(c)+piece_top(c))/2-y;
         let d2=dist2(dx,dz)+dy*dy;
         if k!=WATER && load8(c+1) && d2<(r+1000)*(r+1000) && !pillar_at(c) {
-            if hot && (k==ICE || k==WOOD) && d2<r*r {affect_cell(c,0,1);}
-            if load8(c)!=WATER {
+            let heat=hot;
+            if hot && (k==ICE || k==WOOD) {
+                if fire_physics {heat=room_exposed(source,c);}
+                if heat && d2<r*r {affect_cell(c,0,1);}
+            }
+            if load8(c) && load8(c)!=WATER {
                 // Heat fans out from the projectile. A direct hit also
                 // drives a tapered channel along the incoming trajectory.
                 let front=r*53/100;let back=front;let length=0;
@@ -119,9 +127,12 @@ fn blast_pieces(x,y,z,r,hot,vx,vy,vz,power) {
                     if k==WOOD || k==PIER {front=655+power*22;back=525+power*22;}
                 }
                 if k==ROCK {front=front*7/10;back=back*5/10;length=length/3;}
+                if ice_physics && frost_level(c) {
+                    front=brittle_cut(c,front);back=brittle_cut(c,back);
+                }
                 let d=as_max(1,speed);
                 fracture_stroke(chisel,x,y,z,x+vx*length/d,y+vy*length/d,z+vz*length/d,front,back,40,salt);
-                cut_piece(c,hot,salt,1);
+                cut_piece(c,heat,salt,1);
             }
         }
         i=i+1;
@@ -142,6 +153,7 @@ fn strike_point(c,x,y,z,amount,hot,vx,vy,vz,blade) {
         // already emits the chips, with velocities from the weapon.
         if blade {r=as_clamp(72+amount/2,82,151);depth=r*3;}
         if load8(c)==ROCK {r=r*3/4;depth=depth*3/4;}
+        if ice_physics && frost_level(c) {r=brittle_cut(c,r);depth=brittle_cut(c,depth);}
         let salt=fracture_hash(tick*293+index_of(c)*487+seed);
         fracture_stroke(chisel,x,y,z,x+vx*depth/speed,y+vy*depth/speed,z+vz*depth/speed,r,r/2,36,salt);
         cut_piece(c,hot,salt,!blade);

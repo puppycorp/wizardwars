@@ -5,6 +5,7 @@ import "dungeon.flex";
 import "ctf.flex";
 
 global commands=0;
+global duel_pause=108;
 fn command(i) {return commands+i*40;}
 fn write_command(c,held,pressed,yaw,pitch,n) {
     store64(c,held);store64(c+8,pressed);store64(c+16,yaw);store64(c+24,pitch);store64(c+32,n);
@@ -98,7 +99,7 @@ fn enter_arena(i,class) {
     walk_world(p,0,0,0,6);bounds(p);return p;
 }
 fn reset_round() {
-    round_wait=0;round_tick=0;winner=0;
+    sfx_clear();clear_impacts();round_wait=0;round_tick=0;winner=0;
     actors_reset(rules==SANDBOX,rules==ROYALE,rules==MOBA,rules==DUNGEON,rules==CTF);
     bytes_fill(fighters,0,max_fighters*fighter_bytes);
     bytes_fill(tethers,0,max_fighters*cord_bytes);
@@ -129,7 +130,9 @@ fn reset_round() {
 }
 fn restart(value) {
     require(humans>=1 && humans<=player_limit(rules) && local_id>=0 && local_id<humans,"Invalid player seats");
-    let current=!replay_playing || game_replay_protocol(replay_player)==protocol ||
+    ice_physics=!replay_playing || game_replay_protocol(replay_player)==protocol;
+    fire_physics=ice_physics || game_replay_protocol(replay_player)==protocol_fire;
+    let current=fire_physics || game_replay_protocol(replay_player)==protocol_ctf ||
         game_replay_protocol(replay_player)==protocol_pillars;
     detail_enabled=current || game_replay_protocol(replay_player)==protocol_first_cuts;
     vault_supports=indoor_arena() && current;
@@ -154,11 +157,12 @@ fn restart(value) {
     if rules==ROYALE && arena_id==MINISTRY {ring=66000;}
     wave=1;quota=wave_size(wave);spawned=0;spawn_in=120;
     if rules==ESCAPE {spawn_in=15;}
-    intermission=0;sounds=0;reset_round();
+    intermission=0;reset_round();
 }
 fn host_begin(id) {
     let p=actor(id);
-    if frozen(p)==1 {shatter_ice(p);}
+    if frozen(p)==1 {release_ice(p,0);}
+    if ice_physics {chill_tick(p);}
     if load64(p+CUT_RECOVERY) && (actor_stun(id)<=1 || tumbling(p)) {store64(p+CUT_RECOVERY,0);}
     if tumbling(p) || frozen(p) {
         if load64(p+LEV_OWNER) {
@@ -224,6 +228,7 @@ fn construct(p,pressed) {
 }
 fn host_action(id,held,pressed,n) {
     let p=actor(id);
+    if ice_physics && (!(held&FIRE) || stunned(p)) {store64(p+FROST_HELD,0);}
     if tumbling(p) {inventory_tick(p,0,0);return 0;}
     if frozen(p) {
         inventory_tick(p,0,0);
@@ -350,7 +355,7 @@ fn duel_rules() {
     else if b>a {score_b=score_b+1;winner=2;}
     else {winner= -1;}
     if score_a>=duel_score() || score_b>=duel_score() {result=winner;}
-    else {round_wait=108;}
+    else {round_wait=duel_pause;}
     sounds=sounds|16;
 }
 fn royale_rules() {
@@ -437,6 +442,9 @@ fn step_pair() {
         else if rules==ESCAPE {escape_rules();}
         else if rules==CAMPAIGN {campaign_rules();}
     }
+    // Live bodies and loose objects have finished their step. Cosmetic
+    // falls continue during the duel break, once per accepted turn.
+    step_impacts();
     if replay_rec && !replay_playing {replay_record_tick();}
     return 1;
 }

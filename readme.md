@@ -42,6 +42,20 @@ See the [player guide](PLAY.md) for abilities, pickups, multiplayer instructions
 
 Press **V**, **3**, then **Enter** or run `./run.sh --mode boss` to face the Hollow King. His two-handed slam tears up the courtyard and sends a shockwave through the pillars. Jump the wave, dodge falling stone and turn his fireballs back on him.
 
+## Spatial audio
+
+[Flexscript's spatial mixer](flexscript/docs/game.md#spatial-audio) supplies the stereo PCM for desktop SDL and browser Web Audio. Both use a 24 kHz, 32-voice pool. The [game mixer](game/mixer.flex) follows the observed wizard or replay camera. It checks the current collision boxes for cover, including the remaining material in breached walls and floors. Indoor maps have stronger reflections.
+
+The simulation emits [sound events](game/sound-events.flex) at world positions. One-shots can overlap, jets refresh a moving loop per caster and nearby burning timber supplies a continuous fire bed. The mixer chooses variations independently of match RNG. Nearby hits and parries briefly lower background effects. UI and remaining procedural cues mix in dry. Dedicated servers open no sound assets. Replays regenerate audio from gameplay events, so the replay format and network protocol stay unchanged.
+
+The build packs [mono WAVs](assets/sounds/) into `target/sounds.pack` and generates the matching cue names in `target/sounds.flex`. Rebuild both together after editing a sample. Files with the same base name, such as `pulse-1.wav` and `pulse-2.wav`, are alternatives. Keep `torch.wav` and `spray.wav` seamless. Use the speaker button in a browser or launch with `--mute` on desktop.
+
+## Hit reactions and knockouts
+
+A confirmed health loss supplies the incoming direction, damage after armor, and the wizard’s pose before death. [Impact handling](game/impacts.flex) keeps a short hit history and a separate Flexscript ragdoll for each falling wizard. It shares the arena’s solid geometry, so a body can slide through a breach or fall from an upper floor. These rigs cannot move props, block shots, or delay flags and respawns.
+
+[Impact effects](game/impact-art.flex) sample the solved joints. The first wall and floor contacts trigger spatial audio once, even when a frame is drawn more than once. A frozen wizard shatters on the first contact. The client finishes a decisive fall on a local clock after the last turn. Seeking rebuilds the visual state from the recorded turns. No extra frames or fields are written to FXRP or sent over the network.
+
 ## Multiplayer
 
 For browser invites, see [Play in a browser](#play-in-a-browser). The following instructions cover native TCP rooms.
@@ -81,7 +95,7 @@ tar -xzf target/WizardWars-linux-x86_64.tar.gz
 ./WizardWars/play
 ```
 
-The archive includes the native executable with embedded shaders, baked models, the mountain skyline, stone and wood textures, the fire flow texture, a font atlas, a launcher and the player guide.
+The archive includes the native executable with embedded shaders, baked models, the mountain skyline, stone and wood textures, the fire flow texture, a font atlas, the sound bank, a launcher and the player guide.
 
 ## Options and checks
 
@@ -104,7 +118,7 @@ The archive includes the native executable with embedded shaders, baked models, 
 
 The mode names are `duel`, `survival`, `sandbox`, `royale`, `escape`, `campaign`, `moba`, `boss`, `dungeon` and `ctf`. The builds are `ember`, `tempest` and `weaver`. Use `--arena courtyard`, `--arena vault` or `--arena ministry` to pick a map, `--wand` to start with the 27 cm magic wand in slot 6 (fast arcane bolts, timed flick block/reflect, stun on MMB, disarm on R), `--crossbow` to start with the Windlass Crossbow in slot 9 (hold RMB / wind crank two-handed in VR before firing), `--fps` to start in first-person view (or press **C** in-game), `--record FILE` to save a deterministic `FXRP` v1 replay, `--replay FILE` (with optional `--replay-cam player|god|overhead` and `--ticks N`) to watch a saved match with variable speed (`0.1x`–`8x`), single-tick stepping, timeline scrubbing, and free-fly God view, and `--vr`, `--vr-sbs`, or `--vr-openxr` with optional `--ipd N` (45–85 mm) for stereo VR with 1:1 hand-tracked sword swings, wand aiming/flick reflection, two-handed Bow/Crossbow, and body holsters. Interactive games pick a new seed at startup unless supplied. A capture defaults to seed 42, advances the specified number of ticks without input, then writes a 1280 × 720 PNG. Use `--menu` or `--map` instead of `--ticks` to capture those views.
 
-The [tests](tests/) exercise charged spells, [wand knockdowns](tests/stun.flex), [walkable craters and debris hits](tests/firebolt.flex), blade contact, dodging, timed reflection, movement, inventories, collapse, bot navigation, sound and complete matches. They test actor lifetimes and message delivery, compare 18,900 ticks from both viewpoints against nine reference runs, run independent TCP rooms in all nine modes and inspect OpenGL frame readbacks. The [network suite](tests/lan.py) also stalls a client, verifies bot takeover, drives the graphical lobby and exercises the server from an empty directory. No desktop session is needed. Use `LIBGL_ALWAYS_SOFTWARE=1 ./build.sh test` on a machine with Mesa software rendering.
+The [tests](tests/) exercise charged spells, [wand knockdowns](tests/stun.flex), [walkable craters and debris hits](tests/firebolt.flex), blade contact, dodging, timed reflection, movement, inventories, collapse, bot navigation, sound and complete matches. They test actor lifetimes and message delivery, compare 21,000 ticks from both viewpoints against ten reference runs, check ten legacy runs, run independent TCP rooms in all ten modes and inspect OpenGL frame readbacks. The [network suite](tests/lan.py) also stalls a client, verifies bot takeover, drives the graphical lobby and exercises the server from an empty directory. No desktop session is needed. Use `LIBGL_ALWAYS_SOFTWARE=1 ./build.sh test` on a machine with Mesa software rendering.
 
 ### Browser checks
 
@@ -158,6 +172,22 @@ The Vault's [six pillars](game/pillars.flex) each share one damage reserve acros
 
 [Fragments](game/fragments.flex) from the ground and buildings share swept movement with loose items. A heavy piece can knock out another support. [Combat](game/combat.flex) tests each flight segment against fighters, including the radius of the chunk. A 19-tick grace period limits repeated wounds from one shower without stopping weapon hits. [Cracks, dust and tumbling shards](game/breakage.flex) show the damage.
 
+### Fire and smoke
+
+[Room air](game/air.flex) runs on the server and each client every six turns (10 Hz). The match allocates a 99 × 18 × 99 grid of metre cells on the first gas source. Flexscript advances only the active region. It projects face velocities to reduce divergence, transports heat, fuel and smoke, burns hot fuel and lets the gas cool. The top vents outdoors. Indoors, smoke collects below ceilings and finds its way around obstacles.
+
+Each damaged piece contributes up to 64 open channels per axis from its fracture mask. A blind cut leaves the partition sealed. A breach or fallen span allows a draft and redirects the plume. [Timber](game/arena.flex) conducts heat across surviving contacts and warms in hot currents. Frost removes heat and fuel locally, extinguishes exposed wood and delays reignition. These are game-scale approximations. The model uses relative heat and fuel levels and does not track chemical species.
+
+The [game tests](tests/fire.flex) exercise a through-cut, a protected fire, a collapsed bridge, downwind ignition, a blast and a Frost impact. Replays restore the gas by running the same turns. A headless host needs no graphics device or recorded volume snapshots.
+
+### Frost and thaw
+
+[Frost](game/thermal.flex) uses the SDK’s [thermal layer](flexscript/libs/physics/thermal.flex) for players, monsters and terrain. A bolt deposits 360 units of cold out of 1,000. Holding the same button follows the bolt with a 12 m spray that deposits 56 units per hit on a fighter. A fractional clock slows spell recovery and charging as cold builds. Full frost interrupts attacks and temporarily locks the pose. A fire hit releases the target, and hot air can shorten the freeze.
+
+A sparse set tracks the state, liquid film and contact point on each chilled surface. Water carries some of a hit into adjoining wet cells. Frozen sheets and irregular ridges use the same height for rendering and collision at their centres. Material, local air heat and exposure time determine how quickly each site thaws. Frost makes wood and stone easier to fracture. These are deterministic gameplay units and thresholds, with no absolute temperature scale.
+
+The [renderer](game/frost.flex) projects each hit onto the existing clothing, limbs and equipment. An RGBA8 texture carries the surface data, including a continuous water phase for the slushy edges. The renderer can skip uploads while the field is unchanged. [Combat tests](tests/frost.flex) cover accumulated cold, interrupted casts, friendly fire, slipping, headroom and the older one-hit rules.
+
 ### Shaders
 
 Edit the SetaScript stages under [game/shaders](game/shaders/) and rerun `./build.sh`. [The shader build](tools/shaders.py) compiles each stage with the SDK's `--target glsl` and `--target wgsl` and embeds both versions in the game. Generated files live under `target/shaders/`. The desktop client uses OpenGL 4.5.
@@ -166,9 +196,11 @@ The [renderer](game/render.flex) uses the same sunlight direction for the sky, m
 
 The world renders into a multisampled half-float buffer with reciprocal depth in alpha. Translucent sword trails blend over the depth-tested scene. [The finishing passes](game/finish.flex) add contact shading, collect bright pixels at quarter resolution and blend their glow into the scene. The HUD is drawn last to keep text, aim and attack timing sharp.
 
-[Fire](game/fire.flex) uses world-space volumes for burning wood, charged spells, jets, blasts and the sword's ring of fire. [The shader](game/shaders/fire-fragment.seta) traces each view ray through the hot gas and smoke, stopping at opaque surfaces in perspective views. [The bake](tools/turbulence.py) packs a seamless 64³ flow field and fuel into a single texture. The clock and emitter positions come from the match, so replay seeks need no particle history.
+[Smoke](game/smoke.flex) uploads the visible region of the gas grid to Flexscript's six-pass GPU solver. It refines the flow at 1–4 samples per metre along each axis, projects the velocity and advects the gas. It uses the two most recent simulation states and the match clock, so a replay can seek directly to a frame and both eyes in VR share the result. The GPU output never enters the match checksum.
 
-The optional [WebGPU test](tests/webgpu.sh) uses Node.js, Dawn and a Vulkan adapter. It compares 14 scenes against OpenGL and saves both versions under `target/` with the suffixes `-gl.png` and `-wgpu.png`. Combat cases cover a resting katana, a moving blade and trail, a charging wizard, an airborne orc, the Hollow King's shockwave, a shield parry, a frost shell, repeated arm cuts, a scored bracer and an explosion behind an orc (`inferno`). Arena cases cover a Dungeon chamber, the Vault, its upper gallery and a collapse. The test adapts clip depth, shadow orientation and the packed vertex format to WebGPU. It exercises the shaders independently of the desktop window.
+[Fire](game/fire.flex) uses world-space volumes for burning wood, charged spells, jets, blasts and the sword's ring of fire. [The shader](game/shaders/fire-fragment.seta) traces each view ray through the hot gas and smoke, stopping at opaque surfaces in perspective views. The local wind bends flames and carries embers. A [baked 64³ texture](tools/turbulence.py) adds curls below the resolution of the fluid grid.
+
+The optional [WebGPU test](tests/webgpu.sh) uses Node.js, Dawn and a Vulkan adapter. It compares 14 scenes against OpenGL and saves both versions under `target/` with the suffixes `-gl.png` and `-wgpu.png`. Combat cases cover a resting katana, a moving blade and trail, a charging wizard, an airborne orc, the Hollow King's shockwave, a shield parry, a frozen pose and icy paving, repeated arm cuts, a scored bracer and an explosion behind an orc (`inferno`). Arena cases cover a Dungeon chamber, the Vault, its upper gallery and a collapse. The test adapts clip depth, shadow orientation and the packed vertex format to WebGPU. It exercises the shaders independently of the desktop window.
 
 ```sh
 npm install --prefix target/verify-webgpu --no-save webgpu@0.6.2
@@ -182,7 +214,7 @@ WizardWars uses the [Flexscript multiplayer API](https://github.com/J45k4/flexsc
 - The authority runs at 60 Hz. Remote players submit sequenced controls only. The SDK checks the sequence and limits outstanding inputs to 16. The game adds the remaining buttons, press edges, slot and full pitch precision in one extra word. A gap briefly retains held controls, clears transient actions and releases held buttons after six ticks.
 - A mouse-guided sword or OpenXR weapon adds a [24-byte hand sample](game/hand-input.flex) to the usual 48-byte command. The host checks reach and orientation, places the weapon relative to that player's eyes and [measures the gesture](game/tracking.flex). Consecutive tracked samples stay on separate ticks during catch-up. Snapshots carry accepted poses in seat order. The [replay checks](tests/tracked-room.flex) and [loopback matches](tests/lan.py) compare cuts on the host and guests.
 - Each SDK snapshot includes poses, the tick and the recipient's acknowledgement. The two public words per wizard encode the accepted controls and stable seat. Clients replay that turn through SetaScript and compare the resulting poses and world checksum. This also covers terrain edits, AI, projectiles and ragdolls. A mismatch ends the affected connection.
-- Clients predict their own movement and aim against the confirmed arena and interpolate remote poses for display. Only confirmed turns apply hits, cast spells, spend mana or change terrain. All peers must use the same build with protocol 23. Checksums cover individual cuts, pillar strength, collapse timing, falling sections, Capture the Flag state and The Ministry arena. Protocol 22 recordings preserve the earlier Vault pillar rules, protocol 21 keeps the earlier cut geometry and support rules, protocol 20 uses the original two-storey Vault, protocol 19 uses the single-floor Vault and protocol 18 retains instant Frost.
+- Clients predict their own movement and aim against the confirmed arena and interpolate remote poses for display. Only confirmed turns apply hits, cast spells, spend mana or change terrain. All peers must use the same build with protocol 25. Checksums cover accumulated frost, sliding, frozen surfaces, room air, timber heat, individual cuts, pillar strength, collapse timing, falling sections, Capture the Flag state and The Ministry arena. Protocol 24 recordings retain the one-hit freeze with simulated fire. Protocol 23 recordings retain the timed fire spread. Protocol 22 preserves the earlier Vault pillar rules, protocol 21 keeps the earlier cut geometry and support rules, protocol 20 uses the original two-storey Vault, protocol 19 uses the single-floor Vault and protocol 18 retains instant Frost.
 
 ## Modding
 

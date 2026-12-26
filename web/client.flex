@@ -55,10 +55,14 @@ fn finish_init() {return syscall(1013,0,0,0,0,0,0);}
 fn finish_size() {return syscall(1014,width,height,0,0,0,0);}
 fn finish_world_to(target) {return syscall(1015,target,0,0,0,0,0);}
 fn fire_depth() {return syscall(1016,0,0,0,0,0,0);}
+fn render_field(d,w,h) {return syscall(1017,w,h,0,0,0,0);}
+fn render_field_upload(t,w,h,data,bytes,args) {return syscall(1018,t,w,h,data,bytes,0);}
+fn render_field_begin(t,w,h) {return syscall(1019,t,w,h,0,0,0);}
+fn render_color_target_close(t) {return syscall(1020,t,0,0,0,0,0);}
 fn init_materials() {
     renderer=alloc(32);store64(renderer,device);store64(renderer+8,1);
     store64(renderer+16,game_batch_mesh(device));store64(renderer+24,1);
-    models=2;sky=3;ribbons=4;flames=8;
+    models=2;sky=3;ribbons=4;flames=8;plume_material=9;
 }
 fn make_hud_material() {return 5;}
 fn party_hint() {return "Release Tab to return     /     Esc to release the mouse";}
@@ -66,7 +70,7 @@ fn server_idle() {return (web_now-snapshot_time)/1000;}
 fn web_graphics(largest) {
     device=1;asset_capacity=largest;asset_buffer=alloc(largest+8);
     restart(235);graphics_init();hud_init();
-    as_audio_init(24000);pcm=alloc(2048);voices=alloc(voice_count*voice_size);
+    sound_init();web_audio_enabled(0);
 }
 fn web_reset() {
     humans=1;local_id=0;room_stage=0;rules=DUEL;
@@ -77,10 +81,14 @@ fn web_controls(now) {
     if guide_active || guide_focus || hand_ready {guide_frame(1,0);}
     return web_input(now);
 }
+// Delay only the local rematch overlay. The room is already free and
+// no new inputs are sampled after the authoritative result.
+fn web_finish(now) {return finish_impacts(now,1000);}
 fn web_draw(w,h,now) {
     width=w;height=h;web_now=now;mode=PLAY;
     pose_phase=as_clamp((now-snapshot_time)*60/1000,0,1000);
-    let preview=network_view(now);
+    let preview=0;
+    if !result {preview=network_view(now);}
     draw_world();
     hud_count=0;hud_scale();
     if w<h && !holding_help {sw=800;sh=sw*h/w;}
@@ -98,6 +106,9 @@ fn web_menu(w,h,now,arena) {
     if arena_id!=arena && valid_arena(DUEL,arena) {arena_id=arena;web_reset();}
     width=w;height=h;menu_tick=now/16667%36000;mode=MENU;
     draw_world();
+}
+fn web_audio_enabled(on) {
+    if sound_stage && sfx_enabled!=on {sfx_enabled=on;sfx_clear();}
 }
 fn web_sound() {
     mix_samples(pcm,512,sounds);

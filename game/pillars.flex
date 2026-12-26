@@ -70,7 +70,8 @@ fn pillar_tick() {
         if fracture_release(m,tick) {
             collapsing=1;dirty=1;
             let foot=fracture_member_site(m,0);
-            if dist2(cx(foot)-game_x(self()),cz(foot)-game_z(self()))<25000*25000 {
+            if sfx_enabled {sfx_material(load8(foot),cx(foot),cy(foot),cz(foot),900,630,4);}
+            else if dist2(cx(foot)-game_x(self()),cz(foot)-game_z(self()))<25000*25000 {
                 sounds=sounds|(1<<31);
             }
         }
@@ -145,7 +146,10 @@ fn pillar_hit(m,x,y,z,amount) {
         j=j+1;c=fracture_member_site(m,j);
     }
     dirty=1;
-    if dist2(u-game_x(self()),w-game_z(self()))<25000*25000 {
+    if sfx_enabled {
+        sfx_material(load8(foot),a,y,b,570+wear*3,970-wear*3,3);
+        if !hp {sfx_emit(SFX_COLLAPSE,u,y,w,870,795,5,-1);}
+    }else if dist2(u-game_x(self()),w-game_z(self()))<25000*25000 {
         if !hp {sounds=sounds|(1<<32);}else {sounds=sounds|(1<<31);}
     }
     return 1;
@@ -203,8 +207,9 @@ fn drop_slab(c) {
 }
 fn shatter_slab(b) {
     let x=game_x(b);let z=game_z(b);let y=game_y(b);
+    if sfx_enabled {sfx_emit(SFX_COLLAPSE,x,y,z,1230,1000,5,-1);}
     if tick-landing_tick>20 && dist2(x-game_x(self()),z-game_z(self()))<25000*25000 {
-        landing_x=x;landing_z=z;landing_tick=tick;sounds=sounds|(1<<33);
+        landing_x=x;landing_z=z;landing_tick=tick;sfx_fallback(1<<33);
     }
     let i=0;
     while i<2 {

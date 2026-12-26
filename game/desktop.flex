@@ -29,6 +29,8 @@ fn init_materials() {
     render_material_state(ribbons,1,0);
     flames=require(render_material(device,shader_fire_vertex(device),shader_fire_fragment(device)),"Fire volumes");
     render_material_state(flames,1,0);
+    plume_material=require(render_material(device,shader_fullscreen_vertex(device),shader_plume_fragment(device)),"Air transport");
+    render_material_depth(plume_material,0,0);
 }
 fn write_alpha(enabled) {render_gl(device,"glColorMask",1,1,1,enabled,0,0);}
 fn graphics_close() {
@@ -47,6 +49,9 @@ fn graphics_close() {
     render_mesh_close(load64(orc));render_mesh_close(load64(rifle));render_mesh_close(load64(blade));
     render_material_close(models);render_material_close(sky);render_material_close(ribbons);
     render_material_close(flames);
+    render_material_close(plume_material);
+    plume_close(plume_gpu);plume_gpu=0;
+    if rime_field {render_color_target_close(rime_field);rime_field=0;}
     game_renderer_close(renderer);
 }
 

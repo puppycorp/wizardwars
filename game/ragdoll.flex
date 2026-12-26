@@ -7,9 +7,9 @@ global ragdolls=0;
 global rag_socket=0;
 global wizard_mass=0;
 fn ragdoll_init() {
-    // Spare slots hold independent bodies after a sword kill. A reused
-    // actor seat cannot pull its previous body back into the fight.
-    ragdolls=game_ragdolls_with_props(max_fighters+corpse_max,solids,128+loot_max);
+    // Live knockdowns, severed orcs, then cosmetic wizard falls. The
+    // latter own their controllers and never borrow a Fighter's velocity.
+    ragdolls=game_ragdolls_with_props(max_fighters+corpse_max+max_fighters,solids,128+loot_max);
     require(game_ragdoll_limits(ragdolls,12,11000) && game_ragdoll_bind(ragdolls),"Ragdoll world");
     rag_socket=alloc(24);
     // The standing controller carries the same mass as the ten dynamic

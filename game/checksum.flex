@@ -93,7 +93,12 @@ fn mix_fighter(h,id) {
     h=mix_word(h,actor_trigger(id));h=mix_word(h,actor_combo(id));
     h=mix_word(h,actor_sidestep(id));h=mix_word(h,actor_reaction(id));
     h=mix_record(h,p+DESCENDING,GOLD+8-DESCENDING);h=mix_word(h,actor_respawn(id));
-    return mix_record(h,p+RANK,fighter_bytes-RANK);
+    h=mix_record(h,p+RANK,CHILL-RANK);
+    if ice_physics && (load64(p+CHILL) || load64(p+FROST_HELD) || load64(p+THAW_GUARD) ||
+            load64(p+SKATE_X) || load64(p+SKATE_Z) || load64(p+SPELL_PHASE)) {
+        h=mix_record(h,p+CHILL,COLD_HIT-CHILL);
+    }
+    return h;
 }
 // Hash simulation data in seat/grid order. A toast's string pointer, the
 // viewer, rendering caches, input queue and audio state are local only.
@@ -129,6 +134,7 @@ fn checksum() {
     i=0;
     while i<piece_count {
         let c=piece(i);h=mix_word(h,index_of(c));h=mix_word(h,load64(c));
+        if fire_physics && load8(timber_heat+index_of(c)) {h=mix_word(h,load8(timber_heat+index_of(c)));}
         let mask=fracture_shape(shapes,c);
         if mask {h=mix_record(h,mask,64);}
         i=i+1;
@@ -142,6 +148,8 @@ fn checksum() {
         }
         i=i+1;
     }
+    if air_live {h=room_checksum(h);}
+    if ice_physics && thermal_count(surfaces) {h=surface_checksum(h);}
     if crater_cells {h=mix_record(h,terrain,10208);}
     if torn_steps {h=mix_stairs(h);}
     if vault_supports {h=mix_pillars(h);}

@@ -147,9 +147,19 @@ fn ctf_checks() {
     // 5. Frost, Wand Stun, Wand Disarm drop the flag; untouched flag auto-returns after 900 ticks.
     ctf_setup(COURTYARD,6);
     p0=actor(0);p1=actor(1);bz2=ctf_base_z(2);
-    ctf_clear_others(0,1);
+    ctf_clear_others(0,3);
+    move_to(actor(3),0,0,bz2+3700,0,0);
     move_to(p0,0,0,bz2,0,0);ctf_idle_step(1);
-    check(ctf_carrying(p0)==1 && freeze_fighter(p0,p1) && ctf_carrying(p0)== -1,"Frost drops flag");
+    let hits=0;
+    while hits<2 {
+        write_command(command(3),0,FIRE,0,0,4);step_pair();ctf_idle_step(21);
+        hits=hits+1;
+        check(chill(p0)==360*hits && ctf_carrying(p0)==1,"partial Frost leaves the flag in the carrier's hands");
+    }
+    write_command(command(3),0,FIRE,0,0,4);step_pair();ctf_idle_step(7);
+    check(frozen(p0) && ctf_carrying(p0)== -1 && load64(flag_at(1)+FLAG_STATE)==FLAG_DROPPED,
+        "the third Frost bolt freezes the carrier and drops the flag");
+    ctf_clear_others(0,1);
     move_to(p0,8000,0,ctf_spawn_z(1),0,0);
     ctf_idle_step(ctf_return_ticks+2);
     check(load64(flag_at(1)+FLAG_STATE)==FLAG_HOME,"dropped flag auto-returns after 15 s");

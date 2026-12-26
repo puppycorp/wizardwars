@@ -4,11 +4,16 @@ shader fragment {
     input corner: vec4f location(0)
     input ray: vec4f location(1)
     input source: vec4f location(2)
+    input anchor: vec4f location(3)
     input coord: vec4f builtin(position)
     input front: bool builtin(front_facing)
     texture opaque binding(2)
     uniform sizes: vec4f binding(4)
     texture flowMap binding(6)
+    texture cloud binding(8)
+    uniform volume: vec4f binding(10)
+    uniform origin: vec4f binding(11)
+    texture current binding(12)
     output pixel: vec4f location(0)
 
     // The baked vector field and fuel share one periodic 64^3 domain.
@@ -32,8 +37,51 @@ shader fragment {
         return vec3f(h * (0.78 + 4.56 * h), 0.043 * h + 2.45 * h2 * h2, 0.88 * h2 * h2 * h2 * h2)
     }
 
+    // Sample two adjacent XZ slices without bleeding across tile edges.
+    // The projected velocity and the advected gas have identical layouts.
+    fn fieldUV(xz: vec2f, y: f32) -> vec2f {
+        let tile = vec2f(mod(y, 6.0), floor(y / 6.0))
+        return (tile * volume.xz * volume.w + xz) / 1024.0
+    }
+    fn fieldAt(world: vec3f, wind: bool) -> vec4f {
+        let q = world - origin.xyz
+        let edge = min(q, volume.xyz - q)
+        if volume.w < 0.5 or min(edge.y, min(edge.x, edge.z)) <= 0.0 { return vec4f(0.0) }
+        let p = clamp(q * volume.w, vec3f(0.5), volume.xyz * volume.w - 0.5)
+        let y = p.y - 0.5
+        let lo = fieldUV(p.xz, floor(y))
+        let hi = fieldUV(p.xz, min(floor(y) + 1.0, volume.y * volume.w - 1.0))
+        if wind {
+            let v = mix(sample_level(current, lo, 0.0), sample_level(current, hi, 0.0), fract(y))
+            return vec4f((v.xyz * 255.0 - 128.0) / 112.0, v.a)
+        }
+        return mix(sample_level(cloud, lo, 0.0), sample_level(cloud, hi, 0.0), fract(y))
+    }
+    fn airborne(world: vec3f) -> vec4f {
+        let q = fieldAt(world, false)
+        if q.r + q.b < 0.003 or q.a < 0.005 { return vec4f(0.0) }
+        let v = fieldAt(world, true).xyz
+        let p = world * 0.108 - v * 0.15 - vec3f(0.016, 0.141, 0.03) * origin.w
+        let curl = flow(p)
+        let folds = flow(p * 2.45 + curl.xyz * 0.113)
+        let warp = curl.xyz * 0.44 + folds.xyz * 0.149 - v * 0.28
+        let displaced = fieldAt(world + warp, false)
+        let smoke = mix(q, displaced, 0.74)
+        let hot = smoke.g
+        let noise = curl.a * 1.18 + folds.a * 0.67
+        let cooling = 1.0 - smoothstep(0.025, 0.39, hot)
+        let billow = smoothstep(-0.215, 0.69, noise + smoke.r * 0.47)
+        let soot = max(0.0, smoke.r - 0.006) * (0.16 + 2.36 * billow) * (0.068 + cooling * 1.72)
+        let sun = fieldAt(world + vec3f(0.21, 0.47, 0.31) + warp, false)
+        let scatter = vec3f(0.007, 0.008, 0.010) + vec3f(0.138, 0.144, 0.157) * exp(-sun.r * 9.5) * (0.66 + 0.34 * curl.y)
+        let warm = vec3f(0.52, 0.103, 0.024) * hot * hot
+        let flame = smoothstep(0.31, 0.76, hot + noise * 0.32) * smoke.b * 0.145
+        let emission = radiance(0.26 + hot * 0.82 + noise * 0.22) * flame
+        return vec4f((scatter + warm) * soot + emission, soot + flame) * q.a
+    }
+
     // RGB is light per unit length, alpha is extinction per unit length.
-    fn gas(p: vec3f, phase: vec3f, drift: vec3f, axis: vec3f, kind: f32, age: f32) -> vec4f {
+    fn gas(p: vec3f, phase: vec3f, drift: vec3f, axis: vec3f, kind: f32, age: f32, ambient: f32) -> vec4f {
         let edge = 1.0 - smoothstep(0.82, 1.0, max(max(abs(p.x), abs(p.y)), abs(p.z)))
         let q = p * vec3f(0.27, 0.162, 0.27)
         if kind == 4.0 or kind == 7.0 {
@@ -106,6 +154,9 @@ shader fragment {
             }
             let sheet = 1.0 - smoothstep(0.0, 0.205, abs(fuel - 0.174))
             heat = (0.31 + 0.59 * sheet + noise * 0.48 - 0.315 * h) * strength
+            // Hot gases above the timber feed the tips of the reaction
+            // sheet. Cold air and freshly extinguished timber add no glow.
+            heat += 0.66 * h * ambient
             soot = smoothstep(-0.29, 0.09, fuel) * smoothstep(0.18, 0.64, h) * 1.75 * strength
             light = vec3f(0.036, 0.029, 0.028) + vec3f(0.12, 0.018, 0.002) * (1.0 - h)
         }
@@ -156,7 +207,17 @@ shader fragment {
         let metres = length(dir * metric)
         let centre = distance - length((ray.xyz - corner.xyz) * metric) / metres
         if kind == 6.0 { stride = 0.049 }
+        if kind == 0.0 {
+            stride = (0.137 + 0.118 * smoothstep(4.0, 15.0, distance)) / anchor.w
+            stride = max(stride, (entry - stop) * metres / 62.0)
+        }
         stride /= metres
+        let wind = vec3f(0.0)
+        let ambient = 0.0
+        if kind == 2.0 and volume.w > 0.5 {
+            wind = fieldAt(anchor.xyz + vec3f(0.0, 0.24, 0.0), true).xyz
+            ambient = fieldAt(anchor.xyz + vec3f(0.0, 0.24, 0.0), false).g
+        }
         let base = corner.xyz - dir * centre
         let t = centre - entry
         let end = centre - stop
@@ -167,7 +228,20 @@ shader fragment {
             if t >= end or transmittance < 0.018 { break }
             let next = min(boundary, end)
             let p = base + dir * (0.5 * (t + next))
-            let sampleGas = gas(p, phase, drift, axis, kind, age)
+            let sampleGas = vec4f(0.0)
+            if kind == 0.0 {
+                sampleGas = airborne(anchor.xyz + p * metric * anchor.w) * (metres * anchor.w)
+            } else {
+                let advected = p
+                if kind == 2.0 {
+                    let lift = smoothstep(-0.72, 0.88, p.y)
+                    advected -= wind * vec3f(1.09, 0.32, 1.09) * lift
+                } else if (kind == 5.0 or kind == 6.0) and volume.w > 0.5 {
+                    let local = fieldAt(anchor.xyz + p * metric * anchor.w, true)
+                    advected -= local.xyz * (0.31 / anchor.w)
+                }
+                sampleGas = gas(advected, phase, drift, axis, kind, age, ambient)
+            }
             let opacity = 1.0 - exp(-sampleGas.a * (next - t))
             rgb += transmittance * sampleGas.rgb * (opacity / max(sampleGas.a, 0.00001))
             transmittance *= 1.0 - opacity
@@ -177,7 +251,7 @@ shader fragment {
         let alpha = 1.0 - transmittance
         // Refract only the background behind thin hot gas. Reject taps
         // on nearer geometry, and keep the original scene depth untouched.
-        if corner.w > 0.0 and alpha > 0.018 and alpha < 0.90 {
+        if kind != 0.0 and corner.w > 0.0 and alpha > 0.018 and alpha < 0.90 {
             let air = base + dir * (centre - (entry + stop) * 0.5)
             let wobble = flow(air * 0.64 + phase + 1.27 * drift)
             let offset = wobble.xy * sizes.y * 0.009

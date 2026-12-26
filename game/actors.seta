@@ -8,7 +8,8 @@ extern fn mana_regen() -> i32
 extern fn host_helmet(id: i32) -> bool
 extern fn host_plate(id: i32) -> bool
 extern fn host_tower_alive(side: i32) -> bool
-extern fn host_hit(id: i32, attacker: i32, killed: bool) -> i32
+extern fn host_damage(id: i32, attacker: i32, killed: bool, lost: i32, falling: bool, iced: bool,
+                      spell: i32, dx: i32, dy: i32, dz: i32) -> i32
 extern fn host_fall_pose(id: i32) -> bool
 extern fn fixed3_root(square: i32) -> i32
 
@@ -153,8 +154,8 @@ actor Fighter[72] inbox 1 {
 
     // Source zero is the environment. A dead caster can still receive credit
     // for a committed attack. An address from a previous life cannot.
-    message damage(source: i32, amount: i32, clock: i32) -> bool
-    on damage(source, amount, clock) {
+    message damage(source: i32, amount: i32, clock: i32, spell: i32, dx: i32, dy: i32, dz: i32) -> bool
+    on damage(source, amount, clock, spell, dx, dy, dz) {
         let attacker = actor_resolve(source)
         if amount <= 0 or immunity > 0 or (source != 0 and attacker < 0) { return false }
         if state.lane and (kind == state.tower or kind == state.core) {
@@ -164,9 +165,14 @@ actor Fighter[72] inbox 1 {
         }
         let armor = (host_helmet(id) ? 10 : 0) + (host_plate(id) ? 22 : 0)
         let loss = amount * (100 - armor) / 100
+        // A lethal hit clears both of these states. Keep them for the
+        // presentation callback, together with the actual loss after armour.
+        let before = hp
+        let falling = toppled
+        let iced = frozen > 0
         let killed = ask self.set_health(hp - (loss > 0 ? loss : 1)) == 0
         if killed and (state.lane or state.ctf) and kind == state.wizard { respawn = state.ctf ? 270 : 360 }
-        host_hit(id, attacker, killed)
+        host_damage(id, attacker, killed, before - hp, falling, iced, spell, dx, dy, dz)
         return true
     }
 
@@ -330,7 +336,11 @@ fn actor_topple(address: i32, dx: i32, dy: i32, dz: i32) -> bool {
     return actor_accepts(address) and ask Fighter[address % actor_capacity()].topple(dx, dy, dz)
 }
 fn actor_on_damage(address: i32, source: i32, amount: i32, clock: i32) -> bool {
-    return actor_accepts(address) and ask Fighter[address % actor_capacity()].damage(source, amount, clock)
+    return actor_damage_from(address, source, amount, clock, 0, 0, 0, 0)
+}
+fn actor_damage_from(address: i32, source: i32, amount: i32, clock: i32,
+                   spell: i32, dx: i32, dy: i32, dz: i32) -> bool {
+    return actor_accepts(address) and ask Fighter[address % actor_capacity()].damage(source, amount, clock, spell, dx, dy, dz)
 }
 fn actor_on_guard(id: i32, edge: bool, held: bool, sphere: bool, ward: bool) -> i32 {
     return ask Fighter[id].defend(edge, held, sphere, ward)

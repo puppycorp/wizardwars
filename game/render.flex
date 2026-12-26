@@ -23,8 +23,8 @@ global view=0;
 global light=0;
 global frame=0;
 global pose=0;
-global pose_bytes=1648;
-global frame_bytes=544;
+global pose_bytes=1664;
+global frame_bytes=1712;
 global max_lights=16;
 global joint_bytes=1536;
 global width=1280;
@@ -118,6 +118,7 @@ fn model_load(path,frames) {
     return handle;
 }
 fn graphics_init() {
+    init_impacts();
     scene=game_scene(world_triangles);local_points=alloc(96);grips=alloc(max_fighters*24);
     require(build_arena() && build_skyline(),"Arena geometry exceeded its limits");
     skyline_mesh=require(game_batch_mesh(device),"Skyline mesh");
@@ -188,7 +189,7 @@ fn aim_point(p) {
 }
 fn observer() {
     if replay_playing {return actor(as_clamp(replay_seat,0,max_fighters-1));}
-    if living(self()) || rules==DUEL || result {return self();}
+    if living(self()) || rules==DUEL || result || watching_fall(self()) {return self();}
     let i=0;
     while i<max_fighters {
         if living(actor(i)) && species(actor(i))==WIZARD && !load64(actor(i)+HIDDEN) &&
@@ -207,10 +208,17 @@ fn perspective(x,y,z,tx,ty,tz,zoom) {
     render_float(frame,x,1000);render_float(frame+4,y,1000);render_float(frame+8,z,1000);
 }
 fn camera_update() {
-    observed=observer();hide_body=0;clock_fx=tick;
+    observed=observer();hide_body=0;clock_fx=tick+impact_extra;
     let p=observed;let x=game_x(p);let y=view_eye(p);let z=game_z(p);
-    let fall=0;
-    if tumbling(p) {
+    let fall=0;let down=fallen(p) && !vr_mode && mode!=MENU;
+    if down {
+        let age=impact_phase(load64(reaction(p)+KO_BORN));
+        fall=pose_weight(age,0,13)-pose_weight(age,impact_duration-22,22);
+        let pelvis=sampled_fall(p);let chest=game_ragdoll_chest(pelvis);
+        x=blend_thousand(x,(game_x(pelvis)*2+game_x(chest))/3,fall);
+        z=blend_thousand(z,(game_z(pelvis)*2+game_z(chest))/3,fall);
+        y=blend_thousand(y,game_y(pelvis)+410,fall);
+    }else if tumbling(p) {
         let left=tumbling(p);
         fall=ease_ticks(wand_duration()-left,9)*ease_ticks(left-1,13)/1000;
         // Follow the pelvis instead of swinging the camera with the highest
@@ -268,7 +276,7 @@ fn camera_update() {
             let a=render__sin(menu_tick*300%360000)/5200;
             tx=x+1210;ty=game_y(p)+1150;tz=z-214;
             x=x-1402+a;y=game_y(p)+1371;z=z-2930;
-        }else if (first_person || vr_mode) && !tumbling(p) {
+        }else if (first_person || vr_mode) && !tumbling(p) && !down {
             hide_body=1;
             focal=1280000;
             aim_point(p);
@@ -288,7 +296,16 @@ fn camera_update() {
                 }
             }
             let back=4370;let lift=702;
-            if guide_focus && p==self() && !tumbling(p) {
+            if down {
+                // Settle the camera over the last heading, even when the
+                // killing shot arrived while looking straight up or down.
+                tx=blend_thousand(tx,x,fall);ty=blend_thousand(ty,y-370,fall);tz=blend_thousand(tz,z,fall);
+                shoulder=blend_thousand(shoulder,650,fall);
+                if first_person {
+                    shoulder=shoulder*fall/1000;back=back*fall/1000;lift=lift*fall/1000;
+                    if fall<260 {hide_body=1;}
+                }
+            }else if guide_focus && p==self() && !tumbling(p) {
                 // Ease into reach over 150 ms. Interpolate inverse depth
                 // so the view turns evenly as the camera comes forward.
                 let focus=ease_ticks(guide_focus,9000000);
@@ -303,6 +320,18 @@ fn camera_update() {
             let dx=render__cos(yaw)*shoulder/1000000-load64(p+AIM_X)*back/1000000;
             let dy=lift+fall*3/2-load64(p+AIM_Y)*back/1000000;
             let dz=render__sin(yaw)*shoulder/1000000-load64(p+AIM_Z)*back/1000000;
+            if down {
+                // Front-on hits would hide the whole fall behind the hat.
+                // Keep the existing shoulder and ease sideways for a clear
+                // view of the landing. Side hits already read in profile.
+                let c=reaction(p);let sn=render__sin(yaw);let cs=render__cos(yaw);
+                let along=game_abs(sn*load64(c+KO_DX)-cs*load64(c+KO_DZ))/1000000;
+                let drift=pose_weight(impact_phase(load64(c+KO_BORN)),2,28)*along/1000;
+                let offset=1150+drift*13/10;let depth=3610-drift*89/100;
+                dx=blend_thousand(dx,(cs*offset-sn*depth)/1000000,fall);
+                dy=blend_thousand(dy,1940,fall);
+                dz=blend_thousand(dz,(sn*offset+cs*depth)/1000000,fall);
+            }
             let tremor=0;
             if has_king() {
                 // A slightly higher shoulder keeps the arena floor and
@@ -332,7 +361,7 @@ fn camera_update() {
                 s=s+2;
             }
             if t<=1000000 {t=as_max(0,t-61000);}
-            if t<406000 {hide_body=1;}
+            if t<406000 && (!down || t<158000) {hide_body=1;}
             x=x+dx*t/1000000;y=y+dy*t/1000000;z=z+dz*t/1000000;
             aim_point(p);
         }
@@ -378,7 +407,8 @@ fn draw_actors(pass) {
         let vm_actor=(first_person || vr_mode) && p==observed && hide_body && !pass && !tumbling(p);
         if living(p) && !(load64(p+HIDDEN) && !(replay_playing && replay_cam!=REPLAY_CAM_PLAYER)) && (!(p==observed && hide_body) || vm_actor) {
             let kind=species(p);
-            let sn=render__sin(load64(p+YAW));let cs=render__cos(load64(p+YAW));
+            bytes_copy(pose+1648,frame+560+i*16,16);
+            let sn=render__sin(frost_yaw(p));let cs=render__cos(frost_yaw(p));
             if kind==TROLL || kind==ZOMBIE {
                 let dance=orc_pose_frame(p,pose_phase);
                 let age=actor_windup(i);let action=age*1000/24;
@@ -458,6 +488,7 @@ fn draw_actors(pass) {
     draw_gore_models(pass);
 }
 fn draw_gore_models(pass) {
+    bytes_fill(pose+1648,0,16);
     if corpses {
         let i=0;
         while i<corpse_max {
@@ -526,6 +557,7 @@ fn wand_light(x,y,z,strength) {return emit_color(x,y,z,strength,62,24,100);}
 fn scene_lights() {
     bytes_fill(frame+32,0,512);emitters=0;
     if has_king() {king_light();}
+    fall_lights();
     let i=0;
     while i<explosion_max && emitters<max_lights {
         let f=explosion((explosion_next+explosion_max-1-i)%explosion_max);
@@ -570,6 +602,7 @@ fn scene_lights() {
                 emit_color(load64(b+8),load64(b+16),load64(b+24),power*fire_flicker(i)/1000,100,53,13);
             }
             else if k==FROST {emit_color(load64(b+8),load64(b+16),load64(b+24),2360,23,81,100);}
+            else if k==FROST_JET {emit_color(load64(b+8),load64(b+16),load64(b+24),1270,39,74,92);}
             else if k==WAND_BOLT {emit_color(load64(b+8),load64(b+16),load64(b+24),2100,48,74,100);}
             else if k==LEVITATE {emit_color(load64(b+8),load64(b+16),load64(b+24),2150,35,100,68);}
             else if k==PULSE {emit_color(load64(b+8),load64(b+16),load64(b+24),2350,100,24,28);}
@@ -582,8 +615,9 @@ fn scene_lights() {
     i=0;
     while i<32 && emitters<max_lights {
         let s=spark((next_spark+31-i)%32);
-        if load64(s)>3 && !(load64(s+32)&0x02000000) {
-            let power=load64(s)*263;
+        let life=spark_life(s);
+        if life>3 && !(load64(s+32)&0x06000000) {
+            let power=life*263;
             if (load64(s+32)&255)>180 {power= -power;}
             if load64(s+32)==bolt_color(STAFF) {wand_light(load64(s+8),load64(s+16),load64(s+24),power);}
             else {emit_light(load64(s+8),load64(s+16),load64(s+24),power);}
@@ -594,7 +628,9 @@ fn scene_lights() {
     while i<max_fighters && emitters<max_lights {
         let p=actor(i);
         if living(p) && !load64(p+HIDDEN) {
-            if frozen(p) {
+            if ice_physics && chill(p) {
+                emit_color(game_x(p),game_y(p)+load64(p+32)/2,game_z(p),780+chill(p)/2,36,68,85);
+            }else if frozen(p) {
                 emit_color(game_x(p),game_y(p)+load64(p+32)/2,game_z(p),2310,18,72,100);
             }else if load64(p+LEVITATING)>0 {
                 emit_color(game_x(p),game_y(p)+600,game_z(p),1650,35,100,68);
@@ -795,6 +831,8 @@ fn draw_world() {
     draw_view();
 }
 fn draw_shadows(casters) {
+    frost_frame();
+    smoke_solve();
     let material=load64(renderer+8);let mesh=load64(renderer+16);let shadow=load64(renderer+24);
     let fixed=load64(scene+24);
     require(game_scene_ok(scene),"Dynamic geometry exceeded its limits");
@@ -822,6 +860,7 @@ fn draw_eye_color(target,fixed,casters) {
         render_texture(material,0,"sw_r4006",6,0x0de1,slate_map) &&
         render_texture(material,0,"sw_r4008",8,0x0de1,oak_map) &&
         render_texture(material,0,"sw_r4012",12,0x0de1,horizon_map) &&
+        render_texture(material,0,"sw_r4014",14,0x0de1,frost_map()) &&
         render_block(material,0,"sw_block10",10,identity,64) &&
         render_block(material,0,"sw_block11",11,frame,16) &&
         render_mesh_draw(arena_mesh,material,0,0,fixed) &&
@@ -843,7 +882,7 @@ fn draw_eye_color(target,fixed,casters) {
                 render_mesh_draw(mesh,ribbons,1,trail_start-fixed,fire_start-trail_start),"Sword trails");
         }
         if fire_start<game_count(scene) {
-            require(fire_depth() && render_block(flames,1,"sw_block0",0,view,64) &&
+            require(fire_depth() && smoke_bind() && render_block(flames,1,"sw_block0",0,view,64) &&
                 render_block(flames,1,"sw_block1",1,frame,16) &&
                 render_texture(flames,1,"sw_r4006",6,0x0de1,flow_map) &&
                 render_mesh_draw(mesh,flames,1,fire_start-fixed,game_count(scene)-fire_start),"Fire volumes");

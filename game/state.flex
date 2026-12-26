@@ -1,6 +1,7 @@
 import "../flexscript/libs/game.flex";
 import "../flexscript/lib/bytes.flex";
 import "../flexscript/libs/game/fracture-mesh.flex";
+import "sound-events.flex";
 
 // Simulation units are millimetres, millidegrees and 60 Hz ticks.
 // Keep world state independent of the observing player, including the RNG.
@@ -107,6 +108,7 @@ global BUILD_TOOL=26;
 global CROSSBOW=27;
 global WAND_BOLT=28;
 global LEVITATE=29;
+global FROST_JET=30;
 global WOOD=1;
 global ROCK=2;
 global ICE=3;
@@ -129,7 +131,7 @@ global KING=7;
 // allegiance and defenses live exclusively in SetaScript, indexed by seat.
 global fighters=0;
 global max_fighters=72;
-global fighter_bytes=1280;
+global fighter_bytes=1416;
 global YAW=72;
 global PITCH=80;
 // Contact point on the moving ward, used only to draw the ripple.
@@ -215,6 +217,23 @@ global DEBRIS_UNTIL=1248;
 global PULL_ITEM=1256;
 global SEVERED=1264;
 global IMPALE=1272;
+// Protocol 25 adds thermal state after the original body. Keep it with
+// the movement snapshot, including the two components of residual glide.
+global CHILL=1280;
+global FROST_HELD=1288;
+global THAW_GUARD=1296;
+global SKATE_X=1304;
+global SKATE_Z=1312;
+global SPELL_PHASE=1320;
+global COLD_HIT=1328;
+global COLD_SPOT=1336;
+global ICE_YAW=1360;
+global ICE_PITCH=1368;
+global ICE_POSE=1376;
+global ICE_HELD=1384;
+global ICE_CAST=1392;
+global ICE_FRAME=1400;
+global COLD_FROM=1408;
 global SEVER_HEAD=1;
 global SEVER_LARM=2;
 global SEVER_RARM=4;
@@ -249,7 +268,10 @@ fn hand(p) {return bag(p,load64(p+ACTIVE));}
 fn ability(p) {return load64(hand(p));}
 fn living(p) {return health(p)>0;}
 fn health(p) {return actor_hp(seat(p));}
-fn set_health(p,hp) {return actor_set_health(seat(p),hp);}
+fn set_health(p,hp) {
+    if ice_physics && hp<=0 {bytes_fill(p+CHILL,0,fighter_bytes-CHILL);}
+    return actor_set_health(seat(p),hp);
+}
 fn mana(p) {return actor_mana(seat(p));}
 fn set_mana(p,value) {return actor_set_mana(seat(p),value);}
 fn team(p) {return actor_team(seat(p));}

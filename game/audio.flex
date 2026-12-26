@@ -1,7 +1,8 @@
-// Synthesized stereo cues shared by SDL and Web Audio.
+// Procedural cues and the positional mix shared by SDL and Web Audio.
+import "mixer.flex";
 global pcm=0;
 global voices=0;
-global voice_count=34;
+global voice_count=36;
 global voice_size=32;
 fn cue(i,p,t) {
     if i==0 {return (as_noise()/3+as_bell(p,1,80+as_decay(t,900)/4,t,2100)/4)*as_decay(t,2300)/1000;}
@@ -138,14 +139,34 @@ fn cue(i,p,t) {
         let chips=as_lp(p,3,as_noise(),2500)*as_decay(t%3371,850)/1800;
         return (stone+chips)*as_decay(t,23200)/1500+thud/3;
     }
+    if i==34 {
+        // Pressurized spray. A continuing jet refreshes the sustain
+        // without retriggering the onset of a bolt every four ticks.
+        let n=as_noise();let hiss=as_lp(p,1,n,5100)-as_lp(p,2,n,1790);
+        let current=as_lp(p,3,n,470);
+        let gain=as_min(1000,t*3)*as_decay(as_max(0,t-2600),3900)/1000;
+        return (hiss+current)*gain/5200;
+    }
+    if i==35 {
+        let chips=as_lp(p,1,as_noise(),3800)*as_decay(t%648,238);
+        return chips*as_decay(t,2280)/2400000+
+            as_bell(p,2,288+as_decay(t,1100)/4,t,1900)/9+as_bell(p,3,2261,t,3990)/17;
+    }
     return as_bell(p,1,690+t/12,t,5900)/9+as_bell(p,2,1035,t,4100)/11;
 }
 fn mix_samples(buffer,frames,events) {
-    let i=0;
+    if sfx_enabled && sound_epoch!=sfx_epoch {sound_reset();}
+    let i=0;let active=0;
     while i<voice_count {
-        if events&(1<<i) {store64(voices+i*voice_size,1);}
+        let p=voices+i*voice_size;
+        if events&(1<<i) {
+            if i==34 && load64(p) && load64(p)<4500 {store64(p,as_min(load64(p),420));}
+            else {store64(p,1);}
+        }
+        if load64(p) {active=1;}
         i=i+1;
     }
+    if !active && sfx_enabled {sound_mix(buffer,frames,0);return 1;}
     let j=0;
     while j<frames {
         let value=0;let left=0;let right=0;i=0;
@@ -159,10 +180,12 @@ fn mix_samples(buffer,frames,events) {
                 else if i==30 {left=left+sample/3;right=right+sample;}
                 else {value=value+sample;}
                 store64(p,t+1);
-            }
+            }else if t {store64(p,0);}
             i=i+1;
         }
         as_stereo_s16(buffer+j*4,as_limit(value+left),as_limit(value+right));
         j=j+1;
     }
+    if sfx_enabled {sound_mix(buffer,frames,1);}
+    return 1;
 }

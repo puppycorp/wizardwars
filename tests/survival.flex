@@ -4,6 +4,7 @@ import "fixtures.flex";
 import "dungeon.flex";
 import "ctf.flex";
 import "ministry.flex";
+import "fire.flex";
 
 fn arena_checks() {
     setup(SURVIVAL,0);
@@ -232,7 +233,8 @@ fn material_checks() {
     check(!load8(upper) && !load8(beam) && !load8(occupied+cell(0,-6)) && trace(p,12000)>=12000,"collapse updates collision and navigation");
     let water=put_cell(0,0,-6,WATER);rebuild();set_angles(p,0,-15000);
     tap(FIRE,4);check(load8(water)==WATER,"water stays liquid while Frost travels");
-    steps(10);check(load8(water)==ICE && load8(occupied+cell(0,-6)),"freeze water into solid cover");
+    steps(10);check(load8(water)==ICE && !load8(occupied+cell(0,-6)) &&
+        ice_form(water)==pool_ice && piece_top(water)==151,"a thin ice sheet remains walkable");
     steps(21);tap(ALT,4);check(load8(water)==WATER && !load8(occupied+cell(0,-6)),"melt ice");
     put_cell(0,0,-6,ICE);affect_cell(water,1,1);rebuild();check(load8(water)==WATER,"hot spell melts ice");
     restart(235);
@@ -898,6 +900,6 @@ fn extra_modes() {
 fn run_game() {
     survival_init();actor_checks();arena_checks();movement_checks();combat_checks();
     simultaneous_checks();weapon_checks();inventory_checks();
-    material_checks();interaction_checks();wave_checks();mode_checks();input_checks();extra_modes();dungeon_checks();ctf_checks();ministry_checks();scene_checks();view_checks();sound_checks();path_checks();
+    material_checks();fire_checks();interaction_checks();wave_checks();mode_checks();input_checks();extra_modes();dungeon_checks();ctf_checks();ministry_checks();scene_checks();view_checks();sound_checks();path_checks();
     write_number(checks);say(" checks passed including a complete wave and 1,000 enemy paths.\n");return 0;
 }

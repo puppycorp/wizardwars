@@ -46,8 +46,8 @@ fn verify_position(p) {
     let id=load64(p+GRAB);
     if id {require(load64(grab_owner(id))==seat(p)+1,"Grab ownership mismatch");}
 }
-// Fold every tick of the protocol 22 combat simulation in order. A deterministic
-// change on both peers should still be caught by these nine reference runs.
+// The last protocol before simulated fire. Run each stream with its
+// original spread and spell rules as a separate compatibility check.
 fn reference_run(id) {
     if id==DUEL {return 806867518;}
     if id==SURVIVAL {return 3380200489;}
@@ -60,14 +60,39 @@ fn reference_run(id) {
     if id==DUNGEON {return 4273054108;}
     return 3907251616;
 }
-fn play_stream(id,n,viewer) {
+fn fire_reference(id) {
+    if id==DUEL {return 2670946670;}
+    if id==SURVIVAL {return 3139247973;}
+    if id==SANDBOX {return 713745526;}
+    if id==ROYALE {return 3890620109;}
+    if id==ESCAPE {return 4166331801;}
+    if id==CAMPAIGN {return 3822354291;}
+    if id==MOBA {return 3389209867;}
+    if id==RAID {return 983352443;}
+    if id==DUNGEON {return 3648258988;}
+    return 2385201745;
+}
+fn ice_reference(id) {
+    if id==DUEL {return 2808962979;}
+    if id==SURVIVAL {return 2454896748;}
+    if id==SANDBOX {return 3574922070;}
+    if id==ROYALE {return 925299597;}
+    if id==ESCAPE {return 2273830531;}
+    if id==CAMPAIGN {return 1422585902;}
+    if id==MOBA {return 3854506434;}
+    if id==RAID {return 1980537597;}
+    if id==DUNGEON {return 1878334004;}
+    return 2444771357;
+}
+fn play_stream(id,n,viewer,legacy) {
     let digest=2166136261;
     rules=id;local_id=viewer;humans=2;mode=PLAY;
     build=id%3;party_builds=build|(((id+2)%3)<<2);stream=812311+id;
     restart(777+id);
+    if legacy {ice_physics=0;if legacy==1 {fire_physics=0;}}
     let i=0;
     while i<n {
-        if result {restart(777+i+id);}
+        if result {restart(777+i+id);if legacy {ice_physics=0;if legacy==1 {fire_physics=0;}}}
         vary_seat(0);vary_seat(1);step_pair();
         if living(actor(0)) {verify_position(actor(0));}
         if living(actor(1)) {verify_position(actor(1));}
@@ -84,7 +109,10 @@ fn play_stream(id,n,viewer) {
         }else {store64(history+i*8,hash);}
         i=i+1;
     }
-    if digest!=reference_run(id) {
+    let ref=ice_reference(id);
+    if legacy==1 {ref=reference_run(id);}
+    if legacy==2 {ref=fire_reference(id);}
+    if digest!=ref {
         say("Simulation changed in ");say(mode_name(id));say(" with digest ");write_number(digest);say("\n");
         return 0;
     }
@@ -96,9 +124,11 @@ fn run_game() {
     frame=alloc(frame_bytes);view=game_view();require(build_arena(),"Replay environment");
     let i=0;
     while i<=CTF {
-        require(play_stream(i,n,0) && play_stream(i,n,1),"Replay mismatch");
+        require(play_stream(i,n,0,1),"Legacy replay mismatch");
+        require(play_stream(i,n,0,2),"Fire replay mismatch");
+        require(play_stream(i,n,0,0) && play_stream(i,n,1,0),"Replay mismatch");
         i=i+1;
     }
-    say("Both viewpoints matched all ten reference runs over 21,000 mixed-input frames.\n");
+    say("Both viewpoints matched over 21,000 mixed-input frames, plus twenty legacy reference runs.\n");
     return 0;
 }

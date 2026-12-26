@@ -5,6 +5,8 @@ import "ministry.flex";
 import "fragments.flex";
 import "breach.flex";
 import "pillars.flex";
+import "air.flex";
+import "thermal.flex";
 import "../mods/rules.flex";
 
 // X/Z are in [-49,49], Y in [0,6]. Keep a dense index of occupied
@@ -34,10 +36,13 @@ global pulled_cell=0;
 global pulled_chunk=0;
 global sparks=0;
 global next_spark=0;
-fn spark(i) {return sparks+i*40;}
+global spark_bytes=72;
+fn spark(i) {return sparks+i*spark_bytes;}
 fn burst(x,y,z,color) {
+    if contact_marks {store64(contact_marks+next_spark*32,0);}
     let p=spark(next_spark);next_spark=(next_spark+1)%32;
     store64(p,16);store64(p+8,x);store64(p+16,y);store64(p+24,z);store64(p+32,color);
+    return p;
 }
 fn cell(x,z) {return (z+50)*101+x+50;}
 fn world_cell(x,z) {return ((z+50500)/1000)*101+(x+50500)/1000;}
@@ -52,6 +57,7 @@ fn cz(c) {return cell_z(index_of(c)%10201);}
 fn chunk(i) {return rubble+i*chunk_size;}
 fn arena_init() {
     grid=fracture_grid(101,7,101);
+    timber_heat=alloc(10201*7);
     terrain_init();stair_init();pillars_init();
     shapes=fracture_shapes(grid,8192);
     chisel=fracture_brush();solid_work=alloc(64);
@@ -61,7 +67,7 @@ fn arena_init() {
     pieces=alloc(8192*8);occupied=alloc(2*10201);
     stair_levels=alloc(10201);
     route=alloc(2*10201*8);queue=alloc(2*10201*8);
-    rubble=alloc(128*chunk_size);dust_origin=alloc(128*32);sparks=alloc(32*40);
+    rubble=alloc(128*chunk_size);dust_origin=alloc(128*32);sparks=alloc(32*spark_bytes);
 }
 fn inside_vault(x,y,z) {
     if vault_upstairs && y*1000<vault_tread(x*1000,z*1000,499) {return 0;}
@@ -85,6 +91,8 @@ fn put_cell(x,y,z,k) {
     if k==ICE {loss=55;}
     if k==WATER {loss=255;}
     retire_shape(shapes,c);
+    forget_surface(c);
+    store8(timber_heat+index_of(c),0);
     fracture_set(c,k,loss);
     if k==BRICK {store8(c+1,80);}
     if k==DECK || k==BRIDGE || k==PIER {store8(c+1,82);}
@@ -143,8 +151,16 @@ fn affect_cell(c,amount,hot) {
     }
     let k=load8(c);
     if k==WATER {return 0;}
-    if hot && k==ICE {put_cell(cx(c)/1000,cy(c)/1000,cz(c)/1000,WATER);return 1;}
-    if hot && k==WOOD && !load8(c+4) {store8(c+4,1);}
+    if hot && k==ICE {
+        if ice_physics {heat_surface(c,1800);}
+        else {put_cell(cx(c)/1000,cy(c)/1000,cz(c)/1000,WATER);}
+        return 1;
+    }
+    if ice_physics {
+        if hot {heat_surface(c,1150);}
+        else if k==WOOD || k==ROCK || k==BRICK {amount=brittle_hit(c,amount);}
+    }
+    if hot && k==WOOD && !load8(c+4) {ignite(c);}
     if k==ROCK {amount=as_max(1,amount/3);}
     dirty=1;
     if fracture_damage(c,amount) {return 1;}
@@ -152,13 +168,16 @@ fn affect_cell(c,amount,hot) {
 }
 fn ignite(c) {
     if c && load8(c)==WOOD && !load8(c+4) {
+        if ice_physics && frost_level(c)>=150 {return 0;}
+        if fire_physics && load8(timber_heat+index_of(c))>=128 {return 0;}
+        store8(timber_heat+index_of(c),0);
         store8(c+4,1);scenery_revision=scenery_revision+1;
     }
 }
 fn burn(c) {
     let age=load8(c+4)+1;
     if age%20==0 {fire_hazard(c);}
-    if age==55 {
+    if !fire_physics && age==55 {
         let x=cx(c)/1000;let z=cz(c)/1000;let y=cy(c)/1000;
         ignite(site(x-1,y,z));ignite(site(x+1,y,z));ignite(site(x,y+1,z));
         ignite(site(x,y,z-1));ignite(site(x,y,z+1));ignite(site(x,y-1,z));
@@ -200,7 +219,7 @@ fn rebuild() {
         let c=piece(i);let k=load8(c);
         if !load8(c+3) {
             if k && k!=WATER && !drop_slab(c) {fragments(c);}
-            retire_shape(shapes,c);store64(c,0);
+            forget_surface(c);retire_shape(shapes,c);store64(c,0);
         }else {
             store64(pieces+n*8,c);n=n+1;
             store8(c+5,0);store8(c+6,0);
@@ -213,11 +232,13 @@ fn rebuild() {
                 while first<load64(solids) {store64(solid_cells+first*8,c);first=first+1;}
             }
         }
+        if air_live {room_barrier(c);}
         i=i+1;
     }
     if vault_upstairs {vault_paths();}
     if detail_enabled {game_spatial_build(regions);}
     piece_count=n;dirty=0;revision=revision+1;scenery_revision=scenery_revision+1;
+    if air_live {room_terrain();}
 }
 fn clear_spawn(x,z) {
     if (game_abs(game_abs(x)-11)<4 && game_abs(game_abs(z)-20)<4) || (game_abs(x)<=7 && game_abs(game_abs(z)-20)<4) {return 0;}
@@ -238,7 +259,7 @@ fn arena_generate(value) {
     fracture_reset(shapes);
     bytes_fill(grid+32,0,10201*7*8);piece_count=0;
     bytes_fill(rubble,0,128*chunk_size);rubble_next=0;
-    bytes_fill(sparks,0,32*40);next_spark=0;
+    bytes_fill(sparks,0,32*spark_bytes);next_spark=0;
     if arena_id==VAULT {vault_generate();rebuild();return 1;}
     if arena_id==MINISTRY {ministry_generate();rebuild();return 1;}
     // Rotate the layout by 180 degrees for equal duel approaches.
@@ -284,9 +305,9 @@ fn move_debris() {
 }
 fn world_materials() {
     if vault_supports {pillar_tick();}
-    let i=0;
+    let i=0;let burning=0;
     while i<piece_count {
-        let c=piece(i);if load8(c+4) {burn(c);}
+        let c=piece(i);if load8(c+4) {burn(c);burning=1;}
         i=i+1;
     }
     if dirty {rebuild();}
@@ -296,6 +317,11 @@ fn world_materials() {
     // Debris can shear another support after the first fracture solve.
     // Rebuild this tick, but let any newly freed pieces move next turn.
     if dirty {rebuild();}
+    if fire_physics && tick%6==0 {room_step(burning);}
+    if ice_physics && tick%6==0 {
+        surface_step();
+        if dirty {rebuild();}
+    }
 }
 // One reverse flood from the player's cell serves the whole wave. The
 // target itself can be occupied when the player is standing on a block.

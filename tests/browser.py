@@ -129,6 +129,21 @@ def localhost():
 
 def test():
     with localhost() as home, browser(1024, 576) as host, browser(900, 506) as guest:
+        # Observe the actual buffers scheduled on the Web Audio output. The
+        # browser runs muted so a test session never plays on the user's speakers.
+        host.cdp("Page.addScriptToEvaluateOnNewDocument", source="""
+          window.gameAudio = {buffers: 0, stereo: false};
+          const start = AudioBufferSourceNode.prototype.start;
+          AudioBufferSourceNode.prototype.start = function (...args) {
+            const b = this.buffer;
+            if (b?.numberOfChannels === 2 && b.length === 512 && b.sampleRate === 24000) {
+              gameAudio.buffers++;
+              const left = b.getChannelData(0), right = b.getChannelData(1);
+              if (left.some((v, i) => Math.abs(v - right[i]) > 0.0001)) gameAudio.stereo = true;
+            }
+            return start.apply(this, args);
+          };
+        """)
         host.go(home)
         host.phase("home")
         wait(lambda: host.query("document.body.classList.contains('loaded')"))
@@ -160,12 +175,21 @@ def test():
         assert guest.query("document.querySelectorAll('#players li').length") == 2
         host.cdp("Input.dispatchKeyEvent", type="keyDown", key="w", code="KeyW", windowsVirtualKeyCode=87)
         wait(lambda: host.query("document.querySelector('#aimHint').hidden"))
+        # Hold through a footfall, even if the first frame after joining
+        # misses a tap. Room reflections should differ across channels.
+        wait(lambda: host.query("gameAudio.buffers > 2 && gameAudio.stereo"))
         host.cdp("Input.dispatchKeyEvent", type="keyUp", key="w", code="KeyW", windowsVirtualKeyCode=87)
         host.cdp("Input.dispatchMouseEvent", type="mousePressed", button="left", buttons=1, x=512, y=288)
         guest.capture("web-guest.png")
         host.cdp("Input.dispatchMouseEvent", type="mouseReleased", button="left", buttons=0, x=512, y=288)
         host.phase("playing")
         guest.phase("playing")
+        muted = host.query("(document.querySelector('#volume').click(), gameAudio.buffers)")
+        time.sleep(.15)
+        assert host.query("gameAudio.buffers") == muted, "Muted game kept scheduling audio"
+        host.query("document.querySelector('#volume').click()")
+        wait(lambda: host.query(f"gameAudio.buffers > {muted}"))
+        print("Chromium scheduled spatial stereo at 24 kHz and verified mute and resume.")
         guest.check()
         guest.go("about:blank")
         host.phase("ended")

@@ -140,7 +140,15 @@ export function controls(canvas, playing, wasm) {
 // Web Audio starts on the first user gesture. Keep a short queue of 24 kHz
 // stereo buffers so the simulation never has to wait on an audio callback.
 export function audio(playing, wasm) {
-  let context, until = 0, muted = false;
+  let context, until = 0, muted = false, listener;
+  const queued = new Set();
+  function stop() {
+    listener?.web_audio_enabled(0n);
+    listener = undefined;
+    for (const source of queued) source.stop();
+    queued.clear();
+    until = 0;
+  }
   const volume = byId('volume');
   function activate() {
     if (muted || !window.AudioContext) return;
@@ -151,7 +159,7 @@ export function audio(playing, wasm) {
   }
   volume.onclick = () => {
     muted = !muted;
-    if (muted) context?.suspend().catch(() => {});
+    if (muted) {stop(); context?.suspend().catch(() => {});}
     else activate();
     volume.querySelector('use').setAttribute('href', muted ? '#mute' : '#speaker');
     volume.title = muted ? 'Enable sound' : 'Mute sound';
@@ -159,9 +167,15 @@ export function audio(playing, wasm) {
   };
   document.addEventListener('pointerdown', activate);
   document.addEventListener('keydown', activate);
+  document.addEventListener('visibilitychange', () => {if (document.hidden) stop();});
   function pump() {
-    if (!playing() || muted || context?.state !== 'running' || document.hidden) return;
-    const w = wasm();
+    const w = playing() && !muted && context?.state === 'running' && !document.hidden && wasm();
+    if (!w) {if (listener) stop(); return;}
+    if (w !== listener) {
+      stop();
+      listener = w;
+      w.web_audio_enabled(1n);
+    }
     until = Math.max(until, context.currentTime);
     const target = context.currentTime + 0.06;
     while (until < target) {
@@ -175,6 +189,8 @@ export function audio(playing, wasm) {
       const source = context.createBufferSource();
       source.buffer = buffer;
       source.connect(context.destination);
+      queued.add(source);
+      source.onended = () => queued.delete(source);
       source.start(until);
       until += buffer.duration;
     }

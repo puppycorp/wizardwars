@@ -42,7 +42,8 @@ fn eject_paving(x,z,sources,n,power,salt) {
             render__sin(a)*speed/1000000,lift,render__cos(a)*speed/1000000);
         i=i+1;
     }
-    if dist2(x-game_x(self()),z-game_z(self()))<625000000 {sounds=sounds|1048576;}
+    if sfx_enabled {sfx_material(ROCK,x,ground_y(x,z)+80,z,525,805,2);}
+    else if dist2(x-game_x(self()),z-game_z(self()))<625000000 {sounds=sounds|1048576;}
 }
 // Two scratch bytes on each damaged block hold the direction of the
 // strongest blow until the fracture solver decides which supports failed.
@@ -56,7 +57,8 @@ fn strike_cell(c,amount,hot,vx,vz) {
     return affect_cell(c,amount,hot);
 }
 fn fragments(c) {
-    if dist2(cx(c)-game_x(self()),cz(c)-game_z(self()))<625000000 {
+    if sfx_enabled {sfx_material(load8(c),cx(c),cy(c),cz(c),495,815,1);}
+    else if dist2(cx(c)-game_x(self()),cz(c)-game_z(self()))<625000000 {
         sounds=sounds|64;
         if load8(c)==PIER || load8(c)==BRIDGE {sounds=sounds|(1<<31);}
         else {sounds=sounds|1048576;}
@@ -108,7 +110,10 @@ fn drift(p) {
     }
     if game_sweep(p,nearby,8,vy)!=vy {
         if shard && vy< -66 {
-            if vy< -115 && range2(p,self())<144000000 {sounds=sounds|2097152;}
+            if vy< -115 {
+                if sfx_enabled {sfx_material(shard,x,y,z,-vy,1220,0);}
+                else if range2(p,self())<144000000 {sounds=sounds|2097152;}
+            }
             vy= -vy*2/5;
         }else {vy=0;}
     }

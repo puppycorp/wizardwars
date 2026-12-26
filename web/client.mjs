@@ -14,9 +14,11 @@ let game, device, socket, room, phase = 'home', ready = false, announcement = ''
 let settings = {};
 try {settings = JSON.parse(localStorage.getItem('wizard') || '{}') || {};} catch {}
 const playing = () => phase === 'playing';
+const inArena = () => playing() || phase === 'finishing';
+const micros = () => BigInt(Math.floor(performance.now() * 1000));
 const selectedArena = () => $('arena').hidden ? 0 : ($('ministry').checked ? 2 : Number($('vault').checked));
 const resetInput = controls(world, playing, () => game?.wasm);
-audio(playing, () => game?.wasm);
+audio(inArena, () => game?.wasm);
 
 function show(next) {
   phase = document.body.dataset.phase = next;
@@ -205,6 +207,12 @@ function sendReady() {
   }
 }
 
+function showResult() {
+  game.wasm.web_reset();
+  show('ended');
+  renderRoom();
+}
+
 function message(data) {
   if (phase === 'failed') return;
   if (typeof data !== 'string') {
@@ -230,6 +238,7 @@ function message(data) {
     }
     if (room?.arena !== msg.arena) lastWasMenu = false;
     room = msg;
+    if (phase === 'finishing') return;
     if (phase === 'syncing') game.wasm.web_reset();
     if (phase !== 'ended') show('waiting');
     renderRoom();
@@ -242,9 +251,8 @@ function message(data) {
   } else if (msg.type === 'end') {
     const title = game.text(game.wasm.outcome_title());
     announcement = title[0] + title.slice(1).toLowerCase();
-    game.wasm.web_reset();
-    show('ended');
-    renderRoom();
+    if (game.wasm.web_finish(micros())) show('finishing');
+    else showResult();
   }
 }
 
@@ -274,7 +282,8 @@ function openRoom() {
 let lastFrame = 0, lastWasMenu = false;
 function draw(now) {
   if (phase === 'failed') return;
-  const play = playing();
+  if (phase === 'finishing' && !game.wasm.web_finish(micros())) showResult();
+  const play = inArena();
   // Software rasterizers can take much longer than one animation frame.
   // Leave the lobby scene still there and never enqueue a backlog of draws.
   const interval = play ? (device.software ? 50 : 0) : 1000 / 30;
@@ -295,7 +304,7 @@ function draw(now) {
       world.height = height;
     }
     try {
-      const time = BigInt(Math.floor(performance.now() * 1000));
+      const time = micros();
       if (play) game.wasm.web_draw(BigInt(width), BigInt(height), time);
       else game.wasm.web_menu(BigInt(width), BigInt(height), time, BigInt(room?.arena ?? selectedArena()));
       lastWasMenu = !play;

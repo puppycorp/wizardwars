@@ -43,7 +43,10 @@ fn draw_hud() {
         if replay_hud {replay_hud_bar();}
     }else if mode==MENU {main_menu();if lobby {lobby_ui();}}
     else if mode==PLAY && (!holding_help || humans>1) {match_hud();}
-    else if mode==LOST {outcome();}
+    else if mode==LOST {
+        if impact_finish_last && recent_fall() {status();}
+        else {outcome();}
+    }
     else {controls();}
     hud_submit();
 }
@@ -288,6 +291,7 @@ fn advance(now) {
         pose_phase=replay_phase;
         return ok;
     }
+    if mode==LOST && !net_error {return finish_impacts(now,1000);}
     if mode!=PLAY || overview {return 0;}
     let count=game_advance(clock,now);
     if !vr_mode && (guide_active || guide_focus || hand_ready) {guide_frame(count,game_clock_alpha(clock));}
@@ -305,7 +309,10 @@ fn advance(now) {
             count=count-1;
         }
     }
-    if result || net_error {disconnect();change_mode(LOST);}
+    if result || net_error {
+        disconnect();change_mode(LOST);
+        if !net_error {finish_impacts(now,1000);}
+    }
     return 1;
 }
 fn present_vr_loop(swap) {
@@ -385,7 +392,7 @@ fn interactive() {
                 present(1);
             }else {gui_wait(20);}
             let remaining=6944-(gui_monotonic_ns()/1000-start);
-            if mode!=PLAY || overview {gui_wait(24);}
+            if (mode!=PLAY && !(mode==LOST && impact_finish_last && recent_fall())) || overview {gui_wait(24);}
             else if remaining>1000 {gui_delay(remaining/1000);}
         }
     }

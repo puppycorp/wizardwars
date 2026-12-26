@@ -86,18 +86,21 @@ fn vault_gallery() {
 fn vault_stair_bottom() {return vault_stair_top+vault_steps*vault_stair_run;}
 fn vault_stair_bottom2() {return vault_stair_top2+vault_steps*vault_stair_run;}
 // Return the highest tread overlapped by the full width of a body.
-fn vault_tread(x,z,r) {
+fn vault_stair_mask(x,z,r) {
     let a=game_abs(x);let b=game_abs(z);
     let in1=a+r>vault_stair_x-1500 && a-r<vault_stair_x+1500 && b+r>vault_stair_top && b-r<vault_stair_bottom();
     let in2=stair_flights>4 && a+r>vault_stair_x2-1500 && a-r<vault_stair_x2+1500 && b+r>vault_stair_top2 && b-r<vault_stair_bottom2();
-    if !in1 && !in2 {return 0;}
+    return in1|(in2<<1);
+}
+fn vault_tread(x,z,r) {
+    let mask=vault_stair_mask(x,z,r);if !mask {return 0;}
     if torn_steps {return stair_surface(x,z,r);}
-    let best=0;
-    if in1 {
+    let best=0;let b=game_abs(z);
+    if mask&1 {
         let step=(vault_stair_bottom()-(b-r)+vault_stair_run-1)/vault_stair_run;
         best=as_min(step,vault_steps)*vault_deck_y/vault_steps;
     }
-    if in2 {
+    if mask&2 {
         let step=(vault_stair_bottom2()-(b-r)+vault_stair_run-1)/vault_stair_run;
         best=as_max(best,as_min(step,vault_steps)*vault_deck_y/vault_steps);
     }

@@ -4,9 +4,16 @@ global rag_draw=0;
 global rag_basis=0;
 global rag_local=0;
 fn sampled_rag(p) {return sampled_body(ragdoll(seat(p)));}
-fn sampled_body(body) {
+fn sampled_body(body) {return sample_pose(body,pose_phase);}
+fn sampled_fall(p) {
+    // Hold the fracture origin steady once a frozen body hits a surface.
+    let c=reaction(p);
+    if load64(c+KO_SPELL)==FROST && fall_break(c) {return sample_pose(fall_rig(p),1000);}
+    return sampled_body(fall_rig(p));
+}
+fn sample_pose(body,phase) {
     if !rag_draw {rag_draw=alloc(game_ragdoll_pose_bytes());rag_basis=alloc(72);rag_local=alloc(96);}
-    return game_ragdoll_sample(rag_draw,body,pose_phase);
+    return game_ragdoll_sample(rag_draw,body,phase);
 }
 // The procedural clothing and cached outfit both use the same local
 // frame. Recover its three rotations from the solved right/up/back axes.
@@ -82,16 +89,22 @@ fn fall_cape(r,p) {
     sew(8,0,0,cloth);
 }
 fn fallen_wizard(p) {
-    let r=sampled_rag(p);let yaw=game_ragdoll_yaw(ragdoll(seat(p)));
+    let rig=ragdoll(seat(p));
+    let r=0;
+    if fallen(p) {rig=fall_rig(p);r=sampled_fall(p);}else {r=sampled_body(rig);}
+    let yaw=game_ragdoll_yaw(rig);
     let chest=game_ragdoll_chest(r);let record=outfit(seat(p));
     palette(p);fall_legs(r,yaw);
     fall_basis(r,yaw,r,chest);shoulder_y=497;
-    fall_cape(r,p);fall_sleeves(r);
+    fall_cape(r,game_ragdoll_character(rig));fall_sleeves(r);
     let palm=game_ragdoll_hand(r,1);
     game_vector(grips+seat(p)*24,game_x(palm)/2,game_y(palm)/2,game_z(palm)/2);
     let pivot=game_vector(rag_local,game_x(chest)/2,game_y(chest)/2,game_z(chest)/2);
     shoulder_matrix(record+32,pivot);
     fall_basis(chest,yaw,chest,game_ragdoll_head(r));
     shoulder_matrix(record+112,pivot);
+    if fall_coating(p) {
+        render_float(record+92,seat(p)+2,1);render_float(record+172,seat(p)+2,1);
+    }
     return outfit_mesh(p,record);
 }

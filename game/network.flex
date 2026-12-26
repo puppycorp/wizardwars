@@ -318,8 +318,7 @@ fn host_frame(now,due) {
     }
     return 1;
 }
-fn guest_frame(now,due,until) {
-    let budget=8;
+fn guest_receive(now,until,budget) {
     while budget>0 && !result && (!until || tick<until) {
         let n=stream_read(0,now);
         if n<0 {return net_fail("Host disconnected");}
@@ -329,15 +328,27 @@ fn guest_frame(now,due,until) {
             budget=budget-1;
         }
     }
+    return 1;
+}
+// The host can finish and close between a guest's last read and its next
+// input. Drain already buffered turns once, without waiting or predicting.
+// Only a verified result or the requested tick counts.
+fn guest_finish(now,until) {
+    if !guest_receive(now,until,64) {return 0;}
+    if result || (until && tick>=until) {return 1;}
+    return net_fail("Host disconnected");
+}
+fn guest_frame(now,due,until) {
+    if !guest_receive(now,until,8) {return 0;}
     if result || (until && tick>=until) {return 1;}
     if stream_idle(0,now)>8000 {return net_fail("Server timed out");}
-    if !stream_flush(0) {return net_fail("Host disconnected");}
+    if !stream_flush(0) {return guest_finish(now,until);}
     while due>0 && game_client_pending(replica)<16 {
         sample_into(decoded);
         let seq=queue_control(decoded);
-        if !seq || !stream_send(0,control,control_bytes) || !game_client_sent(replica) {
-            return net_fail("Unable to send controls");
-        }
+        if !seq {return net_fail("Unable to queue controls");}
+        if !stream_send(0,control,control_bytes) {return guest_finish(now,until);}
+        if !game_client_sent(replica) {return net_fail("Unable to send controls");}
         store64(sent_times+(seq%16)*8,now);due=due-1;
     }
     return predict_controls();

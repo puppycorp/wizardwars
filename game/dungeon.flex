@@ -506,7 +506,7 @@ fn dungeon_build_floor(floor) {
     fracture_reset(shapes);
     bytes_fill(grid+32,0,10201*7*8);piece_count=0;
     bytes_fill(rubble,0,128*chunk_size);rubble_next=0;
-    bytes_fill(sparks,0,32*40);next_spark=0;
+    bytes_fill(sparks,0,32*spark_bytes);next_spark=0;
     gore_reset();
     dungeon_biome=dungeon_biome_for(floor);
     dungeon_boss=dungeon_boss_for(floor);
@@ -852,7 +852,7 @@ fn dungeon_descend() {
     dungeon_floor=dungeon_floor+1;wave=dungeon_floor;
     dungeon_cleared=0;dungeon_gate_ticks=0;dungeon_banner=180;spawn_in=60;market_open=0;
     king_fall=0;king_hits=0;dungeon_enraged_adds=0;
-    actors_reset(0,0,0,1,0);
+    clear_impacts();actors_reset(0,0,0,1,0);
     bytes_fill(fighters,0,max_fighters*fighter_bytes);
     bytes_fill(tethers,0,max_fighters*cord_bytes);
     bytes_fill(shots,0,shot_max*shot_bytes);

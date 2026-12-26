@@ -58,7 +58,26 @@ const fireStart = word();
 assert(casters <= trailStart && trailStart <= fireStart && fireStart <= vertices);
 const opaque = fireStart < vertices ? postTarget(width, height) : resolved;
 const view = take(64), light = take(64);
-const frame = uniform(take(544)), bounds = uniform(take(16));
+const frame = uniform(take(1712)), bounds = uniform(take(16));
+function frostInputs() {
+    const texture = device.createTexture({
+        size: [202, 808], format: "rgba8unorm",
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    queue.writeTexture({texture}, take(202 * 808 * 4), {bytesPerRow: 202 * 4}, [202, 808]);
+    return texture.createView();
+}
+const frostMap = word() ? frostInputs() : null;
+function plumeInputs() {
+    const floats = () => new Float32Array(Uint8Array.from(take(16)).buffer);
+    const grid = floats(), step = floats(), origin = floats();
+    const [x, y, z, scale] = grid;
+    const w = 6 * x * scale, h = z * scale * Math.ceil(y * scale / 6);
+    const cols = 10 * x, rows = z * Math.ceil(y / 5);
+    return {grid, step, origin, w, h, cols, rows, raw: take(cols*rows*4),
+        expected: [take(w*h*3), take(w*h*3)]};
+}
+const plume = word() ? plumeInputs() : null;
 
 // The game passes OpenGL clip matrices. Remap depth to [0,1] and flip
 // the shadow render target so light-space UVs address its upper-left origin.
@@ -106,7 +125,7 @@ function sharedMesh(source) {
 }
 const draws = [];
 while (cursor < data.length) {
-    const flags = word(), start = word(), count = word(), pose = uniform(take(1648));
+    const flags = word(), start = word(), count = word(), pose = uniform(take(1664));
     const shadow = Boolean(flags & 1), source = flags >> 1;
     let mesh;
     if (source === 0) {
@@ -229,14 +248,52 @@ await draw("depth", sceneLayout, world, casters - floorVertices, {1: lightCamera
 await draw("model-depth", modelLayout, null, 0, {0: lightCamera});
 await draw("stone", sceneLayout, world, trailStart, {
     0: camera, ...lighting, 4: frame, 6: slate, 7: repeat, 8: oak, 9: repeat, 10: identity, 11: frame, 12: horizon, 13: repeat,
+    14: frostMap ?? slate, 15: repeat,
 });
 await draw("sky", null, null, 3, {0: camera, 1: lighting[1], 4: frame, 6: horizon, 7: repeat, 8: slate, 9: repeat});
 await draw("model", modelLayout, null, 0, {0: camera, ...lighting, 5: frame});
 if (fireStart > trailStart) await draw("ribbon", sceneLayout, world, fireStart - trailStart, {0: camera});
 const linear = device.createSampler({minFilter: "linear", magFilter: "linear"});
+async function solvePlume() {
+    if (!plume) return {8: slate, 9: linear, 10: uniform(new Float32Array(4)),
+        11: uniform(new Float32Array(4)), 12: slate, 13: linear};
+    const {cols, rows, raw, grid, step, origin, w, h} = plume;
+    const format = "rgba8unorm";
+    const input = device.createTexture({size: [1024, 512], format,
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
+    queue.writeTexture({texture: input}, raw, {bytesPerRow: cols * 4}, [cols, rows]);
+    const targets = Array.from({length: 3}, () => device.createTexture({size: [1024,1024], format,
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC}));
+    const [v, b, c] = targets.map(t => t.createView()), source = input.createView();
+    const pipeline = device.createRenderPipeline({layout: "auto",
+        vertex: {module: await shader("fullscreen-vertex")},
+        fragment: {module: await shader("plume-fragment"), targets: [{format}]}});
+    const size = uniform(grid);
+    for (const [mode, [view, motion, pressure]] of [
+        [v, source, source], [b, v, source], [c, v, b], [b, v, c], [c, v, b], [b, c, v],
+    ].entries()) {
+        const pass = encoder.beginRenderPass({colorAttachments: [{view, loadOp: "clear", storeOp: "store"}]});
+        step[0] = mode;
+        const bindings = {0: source, 1: linear, 2: motion, 3: linear, 4: size, 6: pressure, 7: linear, 10: uniform(step)};
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, device.createBindGroup({layout: pipeline.getBindGroupLayout(0),
+            entries: Object.entries(bindings).map(([binding, resource]) => ({binding: +binding, resource}))}));
+        pass.setViewport(0, 0, w, h, 0, 1);
+        pass.draw(3);
+        pass.end();
+    }
+    plume.pitch = Math.ceil(w / 64) * 256;
+    plume.results = targets.slice(1).map(texture => {
+        const buffer = device.createBuffer({size: h * plume.pitch, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
+        encoder.copyTextureToBuffer({texture}, {buffer, bytesPerRow: plume.pitch}, [w, h]);
+        return buffer;
+    });
+    return {8: b, 9: linear, 10: size, 11: uniform(origin), 12: c, 13: linear};
+}
 if (vertices > fireStart) {
     await draw("fire", sceneLayout, world, vertices - fireStart, {
         0: camera, 1: frame, 2: opaque, 3: linear, 4: sizes, 6: image("target/flow.rgba", 528, 528, 4, 1), 7: linear,
+        ...await solvePlume(),
     });
 }
 await draw("bloom", null, null, 3, {0: resolved, 1: linear, 4: sizes});
@@ -248,6 +305,28 @@ encoder.copyTextureToBuffer({texture: color}, {buffer: pixels, bytesPerRow: widt
 queue.submit([encoder.finish()]);
 const error = await device.popErrorScope();
 assert(!error, error?.message);
+if (plume) {
+    for (const [i, field] of plume.results.entries()) {
+        await field.mapAsync(GPUMapMode.READ);
+        const bytes = new Uint8Array(field.getMappedRange());
+        const {pitch, w, h, expected} = plume;
+        let diff = 0, large = 0, active = 0;
+        for (let y = 0; y < h; ++y) for (let x = 0; x < w; ++x) {
+            const rgba = pitch*y + 4*x;
+            if (bytes[rgba+3] && bytes[rgba] !== (i ? 128 : 0)) ++active;
+            for (let k = 0; k < 3; ++k) {
+                const delta = Math.abs(bytes[rgba+k] - expected[i][3*(y*w+x)+k]);
+                diff += delta;
+                if (delta > 4) ++large;
+            }
+        }
+        const mean = diff / expected[i].length;
+        console.log(sample, i ? "velocity" : "gas", "active", active, "mean delta", mean);
+        assert(mean < 0.6 && large < w*h*0.01, "Fluid field mismatch");
+        if (sample === "inferno") assert(active > 48, "Missing fluid field");
+        field.unmap();
+    }
+}
 await pixels.mapAsync(GPUMapMode.READ);
 writeFileSync(`target/${sample}-wgpu.rgba`, new Uint8Array(pixels.getMappedRange()));
 pixels.unmap();

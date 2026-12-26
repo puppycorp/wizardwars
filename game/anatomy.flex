@@ -55,6 +55,7 @@ fn cut_recovery_frame(reaction,phase) {
     return blend_thousand(start,end,ease_ticks(elapsed,duration*1000));
 }
 fn orc_pose_frame(q,phase) {
+    if ice_physics && frozen(q) && load64(q+ICE_POSE) {return load64(q+ICE_FRAME);}
     let id=seat(q);let age=actor_windup(id);
     if species(q)==TROLL && !age && stunned(q) && load64(q+CUT_RECOVERY) {
         return cut_recovery_frame(load64(q+CUT_RECOVERY),phase);
