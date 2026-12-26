@@ -26,6 +26,7 @@ fn find_grab(p) {
     }
     if chosen {
         store64(p+GRAB,chosen);store64(grab_owner(chosen),seat(p)+1);
+        if loose_handle(chosen) {grip_loose(object_body(chosen));}
     }
     return chosen;
 }
@@ -55,7 +56,7 @@ fn gravity_tick(p,held,pressed) {
         let cost=levitate_cost_for(mass*12,load64(body+72),load64(body+40),load64(body+80),vx,vy,vz,12);
         if spend(p,spell_cost(p,cost)) {
             store64(body+72,vx);store64(body+40,vy);store64(body+80,vz);
-            store64(body+88,6);store64(body+THROWN_BY,actor_address(seat(p)));store64(body+IMPACT_TIME,40);
+            fling_body(body,p);
             release_grab(p);return 1;
         }
     }
@@ -64,11 +65,7 @@ fn gravity_tick(p,held,pressed) {
     }
     let spd=render_root(dist2(load64(body+72),load64(body+80))+load64(body+40)*load64(body+40));
     if guarding(p) || (!wand && !(held&FIRE)) {
-        if spd>=80 {
-            store64(body+88,6);
-            store64(body+THROWN_BY,actor_address(seat(p)));
-            store64(body+IMPACT_TIME,40);
-        }
+        if spd>=80 {fling_body(body,p);}
         release_grab(p);if wand {store64(p+LEV_DIST,0);}return 0;
     }
     let ax=load64(p+AIM_X);let ay=load64(p+AIM_Y);let az=load64(p+AIM_Z);
@@ -92,19 +89,16 @@ fn gravity_tick(p,held,pressed) {
     dx=dx*440/scale;dy=dy*440/scale;dz=dz*440/scale;
     let cost=levitate_cost_for(mass*12,load64(body+72),load64(body+40),load64(body+80),dx,dy,dz,60);
     if distance>16500 || !spend(p,spell_cost(p,cost)) {
-        if spd>=80 {
-            store64(body+88,6);
-            store64(body+THROWN_BY,actor_address(seat(p)));
-            store64(body+IMPACT_TIME,40);
-        }
+        if spd>=80 {fling_body(body,p);}
         release_grab(p);if wand {store64(p+LEV_DIST,0);}
         if distance<=16500 {notice(p,"Out of mana");}
         return 0;
     }
+    if loose_handle(id) {hover_loose(body,p);}
     store64(body+72,game_sweep(body,solids,0,dx));
     store64(body+80,game_sweep(body,solids,16,dz));
     store64(body+40,game_sweep(body,solids,8,dy));
-    let grav=6;if wand {grav= -3;}
+    let grav=6;if wand && !loose_handle(id) {grav= -3;}
     store64(body+88,grav);store64(body+IMPACT_TIME,0);store64(body+THROWN_BY,-1);
     if id<0 {sync_loot(-id-1);}
     let ch=GRAVITY;if wand {ch=LEVITATE;}

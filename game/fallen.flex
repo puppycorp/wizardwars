@@ -30,14 +30,15 @@ fn fall_basis(origin,yaw,low,high) {
         roll_sin=game_y(rag_basis)*1000000/tilt_cos;roll_cos=game_y(rag_basis+24)*1000000/tilt_cos;
     }
 }
-fn fall_sleeves(r) {
+fn fall_sleeves(p,r) {
     let s= -1;
     while s<=1 {
         let arm=game_ragdoll_elbow(r,s);
         let elbow=grip_local(rag_local,arm);
         let palm=grip_local(rag_local+24,arm+24);
-        gauntlet(s,game_x(elbow),game_y(elbow),game_z(elbow),game_x(palm),game_y(palm),game_z(palm));
-        glove(s,game_x(palm),game_y(palm),game_z(palm));
+        if sleeve(p,s,game_x(elbow),game_y(elbow),game_z(elbow),game_x(palm),game_y(palm),game_z(palm),0) {
+            glove(s,game_x(palm),game_y(palm),game_z(palm));
+        }
         s=s+2;
     }
 }
@@ -96,7 +97,7 @@ fn fallen_wizard(p) {
     let chest=game_ragdoll_chest(r);let record=outfit(seat(p));
     palette(p);fall_legs(r,yaw);
     fall_basis(r,yaw,r,chest);shoulder_y=497;
-    fall_cape(r,game_ragdoll_character(rig));fall_sleeves(r);
+    fall_cape(r,game_ragdoll_character(rig));fall_sleeves(p,r);
     let palm=game_ragdoll_hand(r,1);
     game_vector(grips+seat(p)*24,game_x(palm)/2,game_y(palm)/2,game_z(palm)/2);
     let pivot=game_vector(rag_local,game_x(chest)/2,game_y(chest)/2,game_z(chest)/2);

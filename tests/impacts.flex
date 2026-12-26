@@ -1,5 +1,7 @@
 import "../game/app.flex";
 import "fixtures.flex";
+import "finishers.flex";
+import "loose.flex";
 
 fn impact_duel() {
     arena_id=COURTYARD;versus(0);
@@ -143,7 +145,9 @@ fn recorded_falls() {
     sfx_clear();
     check(finish_impacts(2000000,1000) && finish_impacts(2500000,1000) && impact_extra==30,
         "the result allows a short local fall");
-    check(body_digest(q)!=frame && count_cue(SFX_LAND)==1 && !finish_impacts(3100000,1000),
+    check(body_digest(q)!=frame && !count_cue(SFX_LAND) && !game_grounded(game_ragdoll_character(fall_rig(q))),
+        "the firebolt has launched the wizard across the arena and is still airborne");
+    check(finish_impacts(2750000,1000) && count_cue(SFX_LAND)==1 && !finish_impacts(3100000,1000),
         "a last knockout gets its own pose and one landing before the result");
     check(hash==checksum() && tick==final && size==game_replay_size(replay_rec),
         "no fake input, recording frames or simulation time for the ending");
@@ -165,18 +169,22 @@ fn recorded_falls() {
     check(impact_extra==18 && body_digest(q)==paused,"pause also freezes the presentation clock");
     replay_seek(final);
     check(!impact_extra && body_digest(q)==frame && checksum()==hash,"seek restores the exact terminal pose");
-    // Run the same recording without the display sidecar, as on a server.
-    let saved=impacts;impacts=0;
+    // A cold headless replay must initialise the same fall poses as a client.
+    let saved=impacts;let marks=contact_marks;impacts=0;contact_marks=0;
     replay_seek(0);replay_seek(final);
-    check(!replay_desync && checksum()==hash,"server and presented replays agree on every checkpoint");
-    impacts=saved;
+    check(impacts && !replay_desync && checksum()==hash,"server and presented replays agree on every checkpoint");
+    impacts=saved;contact_marks=marks;
 }
 fn run_game() {
-    survival_init();sound_init();
+    survival_init();sound_init();frame=alloc(frame_bytes);view=game_view();
     damage_feedback();
     let pulse=check_fall(PULSE);let arc=check_fall(ARC);let gravity=check_fall(GRAVITY);
     check(pulse<arc && arc<gravity,"spells impart different amounts of force");
-    ice_and_walls();respawn_and_view();recorded_falls();
+    ice_and_walls();respawn_and_view();
+    frost_finishers();stone_checks();fire_launch();blade_injuries();
+    loose_gravity();loose_contacts_test();loose_wand();
+    guided_strike(45,0);guided_strike(66,SEVER_HEAD);guided_strike(93,0);
+    recorded_falls();
     say("Impact feedback passed, ");write_number(checks);say(" checks.\n");
     return 0;
 }

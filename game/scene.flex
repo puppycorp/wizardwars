@@ -7,6 +7,7 @@ import "breakage.flex";
 import "frost.flex";
 import "ctf-art.flex";
 import "impact-art.flex";
+import "injury-art.flex";
 
 global cached_scenery= -1;
 global floor_vertices=0;
@@ -174,7 +175,7 @@ fn piece_coord(s,axis) {
 }
 fn piece_angle(s,axis) {
     let from=load64(s+S_PREV+24+axis);
-    return from+angle_delta(load64(s+88+axis),from)*pose_phase/1000;
+    return from+angle_delta(load64(s+S_YAW+axis),from)*pose_phase/1000;
 }
 fn draw_severed_spiders() {
     if !severed {return 0;}
@@ -305,12 +306,35 @@ fn draw_tether(p) {
             }
             color=0x0352ffb8;
         }else {color=0x03ef86ff;}
-        if id>0 {let v=chunk(id-1);tx=game_x(v);ty=game_y(v)+129;tz=game_z(v);}
+        if loose_handle(id) {
+            let v=object_body(id);
+            tx=piece_coord(v,0);ty=piece_coord(v,8);tz=piece_coord(v,16);
+        }else if id>0 {let v=chunk(id-1);tx=game_x(v);ty=game_y(v)+129;tz=game_z(v);}
         else {let v=pickup(-id-1);tx=load64(v+48);ty=load64(v+64)+433;tz=load64(v+56);}
     }
     let sag=as_max(0,load64(p+LENGTH)-render_root(dist2(tx-x,tz-z)+(ty-y)*(ty-y)))/3+92;
     if id {sag=30;}
     draw_cable(x,y,z,tx,ty,tz,sag,color);
+    if loose_handle(id) {
+        let s=object_body(id);let size=load64(s+24)+92;
+        if (load64(s+64)&255)==1 {size=size+63;}
+        // Two moving tips wrap around the catch. A gap on each side keeps
+        // the silhouette and the actual cut visible through the spell.
+        basis(tx,ty,tz,load64(p+YAW),0);
+        let side= -1;
+        while side<=1 {
+            let a=(clock_fx*5300)%360000;
+            let u=0;let v=0;let w=0;let j=0;
+            while j<=9 {
+                let sn=render__sin(a)*size/1000000;let x0=side*render__cos(a)*size/1000000;
+                let y0=side*sn/2;let z0=sn*9/10;
+                if j {thread(u,v,w,x0,y0,z0,j+2,color);}
+                if j==9 {jewel(x0,y0,z0,23,29,0x03fff5ff);}
+                u=x0;v=y0;w=z0;j=j+1;a=a+12400;
+            }
+            side=side+2;
+        }
+    }
 }
 fn draw_pull(p) {
     let slot=load64(p+PULL_ITEM);
@@ -842,6 +866,7 @@ fn effects() {
         }
         i=i+1;
     }
+    draw_impact_pieces();
     if has_king() {draw_king();}
     if arena_id==MINISTRY {ministry_memos();}
     let casters=game_count(scene);

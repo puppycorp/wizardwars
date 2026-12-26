@@ -1,4 +1,5 @@
 import "../target/orc-joints.flex";
+import "wizard-hits.flex";
 
 // World-space capsules for the current strike. They are rebuilt once before
 // sampling the sweep. The locomotion box is too small for an extended arm
@@ -130,7 +131,7 @@ fn profile_slope(profile,shift) {return (((profile>>shift)&63)^32)-32;}
 // The normal points from the attached part toward the missing part.
 fn clip_stump(link,q,part,profile) {
     let normal=link+HIT_CLIP;
-    if part>3 || tumbling(q) {
+    if part>3 || tumbling(q) || species(q)==WIZARD {
         game_vector(normal,game_x(link+24)-game_x(link),game_y(link+24)-game_y(link),game_z(link+24)-game_z(link));
     }else {
         let axes=orc_arm_axes(orc_dance_frame(q),(part-2)*2+((profile&2047)>1000));
@@ -276,7 +277,8 @@ fn spider_links(q,r) {
 }
 fn prepare_hit_rig(q) {
     let r=hit_rig(q);store64(r,0);
-    if species(q)==SPIDER {spider_links(q,r);}
+    if precise_hits && species(q)==WIZARD {wizard_links(q,r);}
+    else if species(q)==SPIDER {spider_links(q,r);}
     else if rag_brute(q) {brute_links(q,r);}
     return r;
 }

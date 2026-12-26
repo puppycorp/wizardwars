@@ -84,15 +84,23 @@ fn ice_reference(id) {
     if id==DUNGEON {return 1878334004;}
     return 2444771357;
 }
+fn start_stream(value,legacy) {
+    restart(value);
+    if legacy {
+        loose_enabled=0;
+        if legacy<4 {precise_hits=0;}
+        if legacy<3 {ice_physics=0;}
+        if legacy==1 {fire_physics=0;}
+    }
+}
 fn play_stream(id,n,viewer,legacy) {
     let digest=2166136261;
     rules=id;local_id=viewer;humans=2;mode=PLAY;
     build=id%3;party_builds=build|(((id+2)%3)<<2);stream=812311+id;
-    restart(777+id);
-    if legacy {ice_physics=0;if legacy==1 {fire_physics=0;}}
+    start_stream(777+id,legacy);
     let i=0;
     while i<n {
-        if result {restart(777+i+id);if legacy {ice_physics=0;if legacy==1 {fire_physics=0;}}}
+        if result {start_stream(777+i+id,legacy);}
         vary_seat(0);vary_seat(1);step_pair();
         if living(actor(0)) {verify_position(actor(0));}
         if living(actor(1)) {verify_position(actor(1));}
@@ -110,6 +118,12 @@ fn play_stream(id,n,viewer,legacy) {
         i=i+1;
     }
     let ref=ice_reference(id);
+    // The katana now grazes seat 1 for two ticks in Royale (259-260).
+    // Only the contact history changes. Neither hit severs a limb.
+    if precise_hits && id==ROYALE {ref=1286678138;}
+    // The first two detached monster parts at Campaign tick 719 now
+    // contribute to the digest. The pre-prop state is unchanged.
+    if loose_enabled && id==CAMPAIGN {ref=3813017781;}
     if legacy==1 {ref=reference_run(id);}
     if legacy==2 {ref=fire_reference(id);}
     if digest!=ref {
@@ -126,9 +140,11 @@ fn run_game() {
     while i<=CTF {
         require(play_stream(i,n,0,1),"Legacy replay mismatch");
         require(play_stream(i,n,0,2),"Fire replay mismatch");
+        require(play_stream(i,n,0,3),"Progressive ice replay mismatch");
+        require(play_stream(i,n,0,4),"Finishers replay mismatch");
         require(play_stream(i,n,0,0) && play_stream(i,n,1,0),"Replay mismatch");
         i=i+1;
     }
-    say("Both viewpoints matched over 21,000 mixed-input frames, plus twenty legacy reference runs.\n");
+    say("Both viewpoints matched over 21,000 mixed-input frames, plus forty legacy reference runs.\n");
     return 0;
 }

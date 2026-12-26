@@ -1,4 +1,5 @@
 import "../game/app.flex";
+import "strike-fixture.flex";
 
 // End-to-end tests for WizardWars replay recording (.wwr / FXRP v1),
 // deterministic checksum verification, random seeking, transport speeds,
@@ -31,6 +32,73 @@ fn duel_input(t,wrist,basis) {
         store64(hand_command(0),0);
     }
     store64(hand_command(1),0);
+}
+fn record_frost_duel(followup) {
+    replay_playing=0;replay_rec=0;rules=DUEL;restart(235);
+    require(replay_start_recording(),"Start Frost recording");
+    while tick<120 {
+        let edge=0;let slot=0;
+        if tick==0 || tick==22 || tick==44 {edge=FIRE;slot=4;}
+        if (followup==4 && tick==66) || (followup==1 && tick==76) {edge=FIRE;slot=followup;}
+        write_command(command(0),0,edge,0,0,slot);write_command(command(1),0,0,0,0,0);
+        step_pair();
+    }
+}
+// Compare the pose and flight across rewind independently of the gameplay
+// checksum, including the final frame after the match has stopped.
+fn shatter_digest(q) {
+    let c=reaction(q);let bits=load64(c+KO_PIECES);
+    let h=mix_record(bits,fall_rig(q),game_ragdoll_pose_bytes());
+    let part=1;
+    while part<=impact_piece_count {
+        if bits&(1<<part) {
+            let s=impact_piece(c,part);
+            h=mix_record(h,s,THROWN_BY);h=mix_record(h,s+S_YAW,32);
+        }
+        part=part+1;
+    }
+    return h;
+}
+fn replay_shatter() {
+    init_impacts();record_frost_duel(4);
+    require(fallen(actor(1)) && load64(reaction(actor(1))+KO_PIECES),"Live shatter");
+    let shards=shatter_digest(actor(1));
+    let data=game_replay_bytes(replay_rec);let size=game_replay_size(replay_rec);
+    require(replay_load_buffer(data,size),"Load shatter duel");
+    replay_seek(120);
+    require(!replay_desync && shatter_digest(actor(1))==shards,"Reproduce flying shards");
+    replay_seek(95);
+    require(frozen(actor(1)) && living(actor(1)) && !load64(reaction(actor(1))+KO_PIECES),
+        "Rewind restores the frozen wizard before the fourth bolt");
+    replay_seek(120);
+    require(!replay_desync && shatter_digest(actor(1))==shards,"Rebuild the same shatter after rewind");
+    // The old rules use the same commands up to the fourth hit. Stop before
+    // the next checksum, which records the outcome under the new rules.
+    store64(data+8,protocol_ice);
+    require(replay_load_buffer(data,size),"Load pre-shatter Frost duel");
+    replay_seek(100);
+    require(!replay_desync && frozen(actor(1)) && living(actor(1)),"Protocol 25 fourth bolt only freezes");
+}
+fn replay_return(legacy) {
+    replay_playing=0;replay_rec=0;rules=DUEL;arena_id=COURTYARD;
+    humans=2;party_builds=4;build=0;local_id=0;start_slot=1;
+    restart(235);
+    if legacy {loose_enabled=0;}
+    require(replay_start_recording(),"Record returning a severed arm");
+    while tick<134 {return_turn();}
+    let id=load64(self()+GRAB);let hold=checksum();
+    require(arm_cut(load64(self()+SEVERED),2)<2000 && loose_handle(id)==(!legacy),"A real cut is grabbable only under current rules");
+    while tick<180 {return_turn();}
+    let end=checksum();
+    require((health(actor(1))<100)==(!legacy),"Only the interactive arm can injure the swordsman");
+    let data=game_replay_bytes(replay_rec);let size=game_replay_size(replay_rec);
+    if legacy {store64(data+8,protocol_finishers);}
+    require(replay_load_buffer(data,size) && precise_hits && loose_enabled==(!legacy),"Load the right prop rules");
+    replay_seek(180);require(!replay_desync && checksum()==end,"Replay the throw");
+    replay_seek(134);require(!replay_desync && checksum()==hold && load64(self()+GRAB)==id,"Rewind to the hold");
+    if !legacy {require(load64(grab_owner(id))==1,"Restore the grip owner");}
+    replay_seek(60);require(!load64(self()+SEVERED) && !load64(self()+GRAB),"Rewind before the cut");
+    replay_seek(180);require(!replay_desync && checksum()==end,"Repeat the cut and throw");
 }
 fn run_game() {
     survival_init();
@@ -153,16 +221,9 @@ fn run_game() {
     replay_seek(120);
     require(departed==2 && checksum()==sc120 && !replay_desync,"Survival disconnect replay mismatch");
 
-    // 7. Seek across the travelling ice bolt, the freeze and a fiery rescue.
-    replay_playing=0;replay_rec=0;rules=DUEL;restart(235);
-    require(replay_start_recording(),"Start Frost recording");
-    while tick<120 {
-        let edge=0;let slot=0;
-        if tick==0 || tick==22 || tick==44 {edge=FIRE;slot=4;}
-        if tick==76 {edge=FIRE;slot=1;}
-        write_command(command(0),0,edge,0,0,slot);write_command(command(1),0,0,0,0,0);
-        step_pair();
-    }
+    // 7. Seek across both outcomes of a freeze.
+    replay_shatter();
+    record_frost_duel(1);
     let data=game_replay_bytes(replay_rec);let size=game_replay_size(replay_rec);
     require(replay_load_buffer(data,size),"Load Frost duel");
     replay_seek(120);require(!frozen(actor(1)) && actor_hp(1)==65 && !replay_desync,"Replay thaw");
@@ -338,10 +399,16 @@ fn run_game() {
     data=game_replay_bytes(replay_rec);size=game_replay_size(replay_rec);
     require(replay_load_buffer(data,size) && rules==CTF && arena_id==MINISTRY,"Load Ministry CTF replay");
     replay_seek(90);require(!replay_desync && checksum()==mctf_end,"Replay Ministry CTF end");
+    require(precise_hits && ice_physics,"Current replay enables location-based strikes");
+    store64(data+8,protocol_ice);
+    require(replay_load_buffer(data,size) && !precise_hits && ice_physics && fire_physics,
+        "Protocol 25 retains progressive ice and the original strike rules");
+    replay_seek(90);require(!replay_desync && checksum()==mctf_end,"Protocol 25 Ministry CTF");
     store64(data+8,protocol_ctf);
     require(replay_load_buffer(data,size) && !fire_physics && vault_supports,"Protocol 23 retains legacy fire");
     replay_seek(90);require(!replay_desync && !air_live && checksum()==mctf_end,"Protocol 23 Ministry CTF");
 
+    replay_return(0);replay_return(1);
     // 12. Reject malformed and wrong-protocol buffers.
     let bad=alloc(256);bytes_fill(bad,0,256);
     require(!replay_load_buffer(bad,256),"Accepted zeroed replay buffer");

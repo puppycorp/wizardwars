@@ -207,13 +207,26 @@ fn perspective(x,y,z,tx,ty,tz,zoom) {
     camera_x=x;camera_y=y;camera_z=z;
     render_float(frame,x,1000);render_float(frame+4,y,1000);render_float(frame+8,z,1000);
 }
+// Retract against the nearest obstruction at the centre or either corner.
+fn view_clearance(x,y,z,dx,dy,dz) {
+    let t=scenery_hit(x,y,z,dx,dy,dz);
+    let s= -1;
+    while s<=1 {
+        t=as_min(t,scenery_hit(x,y,z,dx+s*205,dy+157,dz+s*205));
+        t=as_min(t,scenery_hit(x,y,z,dx+s*205,dy-157,dz-s*205));
+        s=s+2;
+    }
+    if t<=1000000 {return as_max(0,t-61000);}
+    return 1000000;
+}
 fn camera_update() {
     observed=observer();hide_body=0;clock_fx=tick+impact_extra;
     let p=observed;let x=game_x(p);let y=view_eye(p);let z=game_z(p);
     let fall=0;let down=fallen(p) && !vr_mode && mode!=MENU;
     if down {
         let age=impact_phase(load64(reaction(p)+KO_BORN));
-        fall=pose_weight(age,0,13)-pose_weight(age,impact_duration-22,22);
+        let blend=13;if load64(reaction(p)+KO_SPELL)==CAST_FLAME {blend=9;}
+        fall=pose_weight(age,0,blend)-pose_weight(age,impact_duration-22,22);
         let pelvis=sampled_fall(p);let chest=game_ragdoll_chest(pelvis);
         x=blend_thousand(x,(game_x(pelvis)*2+game_x(chest))/3,fall);
         z=blend_thousand(z,(game_z(pelvis)*2+game_z(chest))/3,fall);
@@ -268,6 +281,11 @@ fn camera_update() {
         perspective(cx,cy+replay_overhead_zoom,cz+replay_overhead_zoom*82/100,cx,cy+900,cz,1480000);
     }else {
         let ahead=15000-12*fall;
+        // Keep the crystal clear of the pickup and flight path at Gravity's
+        // shorter working distance. Never offset first-person or VR aim.
+        let pulling=loose_enabled && !first_person && !vr_mode && !down && !tumbling(p) &&
+            mode!=MENU && ability(p)==GRAVITY;
+        if pulling {ahead=8200;}
         let tx=x+load64(p+AIM_X)*ahead/1000000;
         let ty=y+load64(p+AIM_Y)*ahead/1000000-fall/3;
         let tz=z+load64(p+AIM_Z)*ahead/1000000;
@@ -285,6 +303,7 @@ fn camera_update() {
             // Leave room for the wizard and keep the staff clear of the
             // crosshair on tall displays.
             let shoulder=1540+fall;
+            if pulling {shoulder=2290;}
             if width<height {
                 shoulder=shoulder*(height+width)/(2*height);
                 focal=focal*(3*height+width)/(4*height);
@@ -296,6 +315,7 @@ fn camera_update() {
                 }
             }
             let back=4370;let lift=702;
+            if pulling {back=3940;lift=920;}
             if down {
                 // Settle the camera over the last heading, even when the
                 // killing shot arrived while looking straight up or down.
@@ -328,6 +348,12 @@ fn camera_update() {
                 let along=game_abs(sn*load64(c+KO_DX)-cs*load64(c+KO_DZ))/1000000;
                 let drift=pose_weight(impact_phase(load64(c+KO_BORN)),2,28)*along/1000;
                 let offset=1150+drift*13/10;let depth=3610-drift*89/100;
+                if load64(c+KO_SPELL)==CAST_FLAME {
+                    // Move off the flight line before the body reaches a
+                    // wall behind the victim. Keep following the rebound.
+                    let swing=pose_weight(impact_phase(load64(c+KO_BORN)),0,13)*along/1000;
+                    offset=offset+2*swing;depth=depth-4*swing;
+                }
                 dx=blend_thousand(dx,(cs*offset-sn*depth)/1000000,fall);
                 dy=blend_thousand(dy,1940,fall);
                 dz=blend_thousand(dz,(sn*offset+cs*depth)/1000000,fall);
@@ -352,15 +378,27 @@ fn camera_update() {
                 ty=ty-render__cos(tick*69500)*tremor*2/1000000;
             }
             focal=focal-fall*170;
-            // Keep the near corners off walls too. Only the view retracts.
-            let t=scenery_hit(x,y,z,dx,dy,dz);
-            let s= -1;
-            while s<=1 {
-                t=as_min(t,scenery_hit(x,y,z,dx+s*205,dy+157,dz+s*205));
-                t=as_min(t,scenery_hit(x,y,z,dx+s*205,dy-157,dz-s*205));
-                s=s+2;
+            let t=view_clearance(x,y,z,dx,dy,dz);
+            if down && fall>420 && t<790000 {
+                // In a corner, prefer an open side to hiding the body on
+                // impact. Check the blended direction against cover too.
+                let a=render__cos(yaw);let b=render__sin(yaw);
+                let side=1;let best=t;let chosen_x=dx;let chosen_z=dz;
+                while side>= -1 && best<930000 {
+                    let u=(a*side*3440+b*1220)/1000000;
+                    let v=(b*side*3440-a*1220)/1000000;
+                    let clear=view_clearance(x,y,z,u,dy,v);
+                    if clear>best {best=clear;chosen_x=u;chosen_z=v;}
+                    side=side-2;
+                }
+                if best>t {
+                    let w=ease_ticks(790000-t,460000);
+                    let u=blend_thousand(dx,chosen_x,w);let v=blend_thousand(dz,chosen_z,w);
+                    let clear=view_clearance(x,y,z,u,dy,v);
+                    if clear>t {dx=u;dz=v;t=clear;}
+                    else if t<340000 {dx=chosen_x;dz=chosen_z;t=best;}
+                }
             }
-            if t<=1000000 {t=as_max(0,t-61000);}
             if t<406000 && (!down || t<158000) {hide_body=1;}
             x=x+dx*t/1000000;y=y+dy*t/1000000;z=z+dz*t/1000000;
             aim_point(p);
@@ -820,8 +858,8 @@ fn draw_costumes(material,pass) {
             }
             require(render_block(material,pass,"sw_block10",10,item+32,64) &&
                 render_mesh_draw(mesh,material,pass,0,load64(item+104)) &&
-                render_block(material,pass,"sw_block10",10,item+112,64) &&
-                render_mesh_draw(mesh,material,pass,load64(item+104),load64(item+176)),"Drawing wizard outfit");
+                (!load64(item+176) || (render_block(material,pass,"sw_block10",10,item+112,64) &&
+                render_mesh_draw(mesh,material,pass,load64(item+104),load64(item+176)))),"Drawing wizard outfit");
         }
         i=i+1;
     }

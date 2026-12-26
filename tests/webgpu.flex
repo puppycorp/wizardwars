@@ -1,4 +1,5 @@
 import "../game/app.flex";
+import "strike-fixture.flex";
 
 // Each fixture has one or more packed mesh draws. Exercise resting, swinging
 // and cut characters, including dynamically sliced limbs and bracer nicks.
@@ -229,7 +230,7 @@ fn run_game() {
     let hunt=same(name,"hunt");let ward=same(name,"ward");let dungeon=same(name,"dungeon");
     let cut=same(name,"cut");let nick=same(name,"nick");let frost=same(name,"frost");
     let gallery=same(name,"gallery");let collapse=same(name,"collapse");
-    let inferno=same(name,"inferno");
+    let inferno=same(name,"inferno");let sever=same(name,"sever");let caught=same(name,"caught");
     let burning=same(name,"burning");let fracture=same(name,"fracture");
     let vault=same(name,"vault") || gallery || collapse;
     start_slot=8;mode=PLAY;capture="target/blade-gl.png";
@@ -249,10 +250,24 @@ fn run_game() {
     if slash {rules=SURVIVAL;capture="target/slash-gl.png";}
     if fall {rules=SURVIVAL;start_slot=6;capture="target/tumble-gl.png";}
     if cut {rules=SURVIVAL;capture="target/cut-gl.png";}
+    if sever {rules=DUEL;humans=2;start_slot=1;capture="target/sever-gl.png";}
+    if caught {rules=DUEL;humans=2;party_builds=4;start_slot=1;capture="target/caught-gl.png";}
     if nick {rules=SURVIVAL;capture="target/nick-gl.png";}
     survival_init();restart(235);
     let nick_orc=0;
-    if collapse {
+    if caught {
+        while tick<134 {return_turn();}
+        let id=load64(self()+GRAB);
+        require(loose_handle(id) && object_body(id)==impact_piece(reaction(self()),2),"Missing held forearm");
+    }else if sever {
+        init_impacts();let p=self();let q=actor(1);equip(p,8);
+        game_place(p,0,0,1800);game_place(q,0,0,320);bounds(p);bounds(q);
+        blade_pass(1000,1,1,13);store64(hand_command(0),0);
+        while tick<30 {step_pair();}
+        require(health(q)>0 && arm_cut(load64(q+SEVERED),2)<2000,"Missing severed arm");
+        blade_pass(1450,-1,-1,13);
+        require(fallen(q) && load64(reaction(q)+KO_PIECES)==6,"Detached head and arm");
+    }else if collapse {
         game_place(self(),13000,0,16800);set_angles(self(),0,0);bounds(self());
         game_place(actor(1),12600,4000,12100);bounds(actor(1));equip(actor(1),8);
         while tick<265 {
@@ -283,7 +298,7 @@ fn run_game() {
         if fracture {freeze_fighter(q,self());spell=PULSE;}
         hurt_from(q,self(),200,spell,370,0,-580);
         while tick<45 && !load64(reaction(q)+KO_LAND) {step_world();}
-        step_world();step_world();step_world();
+        step_world();if !fracture {step_world();step_world();}
         require(fallen(q) && load64(reaction(q)+KO_LAND),"Missing impact pose");
         if fracture {require(fall_fade(q)>0 && fall_fade(q)<1000,"Missing ice fracture");}
     }else if frost {
@@ -356,9 +371,13 @@ fn run_game() {
     }
     device=require(render_open_headless(width,height,4),"Opening OpenGL 4.5");
     graphics_init();hud_init();
-    if nick || collapse || burning || fracture {
+    if nick || collapse || burning || fracture || sever || caught {
         camera_update();
-        if burning || fracture {
+        if caught {
+            perspective(4480,2090,1590,0,1310,1190,2070000);
+        }else if sever {
+            perspective(3100,1750,2020,0,1255,700,2210000);
+        }else if burning || fracture {
             let at=fall_rig(actor(1));let x=game_x(at);let z=game_z(at);
             perspective(x+2250,1510,z+2850,x,690,z,1910000);
         }else if collapse {perspective(16120,7040,16230,12300,3880,9710,1220000);}
@@ -374,15 +393,16 @@ fn run_game() {
         screenshot();
     }
     let casters=effects();
+    if sever {require(!load64(outfit(1)+176) && load64(outfit(0)+176),"Headless torso must not draw a second head");}
     if inferno {require(smoke_visible && plume_gpu,"Missing simulated plume");}
-    require((trail_start<fire_start)==(slash || hunt || frost || collapse || inferno || burning || fracture),"Unexpected translucent geometry");
+    require((trail_start<fire_start)==(slash || hunt || frost || collapse || inferno || burning || fracture || sever),"Unexpected translucent geometry");
     // Frost also leaves a cold vapour field at the impact point.
     require((fire_start<game_count(scene))==(skinned || hunt || collapse || inferno || frost || burning),"Unexpected gas volumes");
     let rigids=!dungeon && !vault;
     let i=0;
     while i<max_fighters {
         let p=actor(i);
-        if showing(p) && species(p)==WIZARD {rigids=rigids+2;}
+        if showing(p) && species(p)==WIZARD {rigids=rigids+1+(load64(outfit(i)+176)!=0);}
         i=i+1;
     }
     word_out=alloc(8);
@@ -411,8 +431,10 @@ fn run_game() {
             let head=load64(item+104);
             emit_data(item+104,8);emit_data(item+32,64);
             emit_data(game_vertices(local),head*16);
-            emit_data(item+176,8);emit_data(item+112,64);
-            emit_data(game_vertices(local)+head*16,load64(item+176)*16);
+            if load64(item+176) {
+                emit_data(item+176,8);emit_data(item+112,64);
+                emit_data(game_vertices(local)+head*16,load64(item+176)*16);
+            }
         }
         i=i+1;
     }

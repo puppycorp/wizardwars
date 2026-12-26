@@ -351,8 +351,13 @@ fn cut_physics_checks() {
     let s=severed_piece(0);let rise=game_y(s)+load64(s+32)/2;
     check(severed_next==1 && rise>650 && !game_grounded(s),"the loose arm starts above the paving");
     vr_clear_hands();game_input_sample(input,0);steps(70);
-    check(game_grounded(s) && !load64(s+40) && !load64(s+112) && game_y(s)==ground_y(game_x(s),game_z(s)) &&
+    check(game_grounded(s) && !load64(s+40) && !load64(s+S_SPIN) && game_y(s)==ground_y(game_x(s),game_z(s)) &&
         load64(s+32)<=load64(s+24)*2+6,"a rotating arm settles lengthwise on the floor");
+    equip(self(),5);
+    move_to(self(),game_x(s),0,game_z(s)+3200,0,angle_toward(game_y(s)+load64(s+32)/2-eye(self()),3200));
+    check(find_grab(self())==loose_first && load64(s+96)==1,
+        "Gravity can recover a severed monster arm from the floor");
+    release_grab(self());
     q=cut_subject(TROLL,0);pass_sword(840,-155,1820,1,13);
     let r=corpse_rig(0);let c=corpse_slot(0);
     let start=game_y(game_ragdoll_chest(r));

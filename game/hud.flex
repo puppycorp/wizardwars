@@ -647,8 +647,13 @@ fn effect_label(q,x,y,w) {
         gradient(x-w/2,bar+1,w*chill(q)/1000,3,0xff2889fd,0xffa4f6ff);
     }
     if frozen(q) {
-        rect(x-30,y-21,60,17,ink);
-        center(x,y-8,"FROZEN",11,0,1,0xffa4f6ff);
+        if observed && living(observed) && ability(observed)==FROST && can_shatter(observed,q) {
+            rect(x-38,y-21,76,17,ink);
+            center(x,y-8,"SHATTER",11,0,1,0xffffda8b);
+        }else {
+            rect(x-30,y-21,60,17,ink);
+            center(x,y-8,"FROZEN",11,0,1,0xffa4f6ff);
+        }
         rect(x-w/2,y+5,w*frozen(q)/frost_duration(),3,0xff48dfff);
     }else if tumbling(q) {
         center(x,y-8,"STUN",11,0,1,0xffe6cfff);
@@ -708,6 +713,25 @@ fn actor_bars(p,priority) {
         i=i+1;
     }
 }
+fn gravity_hint(p,x,y) {
+    let id=load64(p+GRAB);
+    if id || ability(p)!=GRAVITY {
+        if !loose_handle(id) {return 0;}
+        let label="THROW";let color=0xffffbefc;
+        if ability(p)==STAFF {label="RELEASE";color=0xff87ffca;}
+        panel(x-38,y+24,76,19,ink);center(x,y+38,label,11,0,2,color);
+        return 1;
+    }
+    let old=last_cell;id=sighted_object(p,12000);last_cell=old;
+    if !loose_handle(id) {return 0;}
+    let s=object_body(id);let part=load64(s+64)&255;
+    let label="GRAB ARM";
+    if part==1 {label="GRAB HEAD";}
+    if part>3 {
+        label="GRAB LEG";if load64(s+56)==WIZARD {label="GRAB ICE";}
+    }
+    panel(x-46,y+24,92,19,ink);center(x,y+38,label,11,0,1,0xffffbefc);
+}
 fn aim_hud(p) {
     shown_bars=0;
     if rules==SURVIVAL || rules==DUNGEON {
@@ -741,6 +765,7 @@ fn aim_hud(p) {
         }else if hit>0 {gem(x+i*12,y+12,3,3,color);gem(x+i*12,y-12,3,3,color);}
         i=i+2;
     }
+    if loose_enabled && (ability(p)==GRAVITY || ability(p)==STAFF) {gravity_hint(p,x,y);}
     let power=actor_fire_ticks(seat(p));
     if power {
         let limit=fire_limit();let fill=90*power/limit;

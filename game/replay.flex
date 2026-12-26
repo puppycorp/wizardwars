@@ -14,6 +14,8 @@ global protocol_first_cuts=0x575A575300000015;
 global protocol_pillars=0x575A575300000016;
 global protocol_ctf=0x575A575300000017;
 global protocol_fire=0x575A575300000018;
+global protocol_ice=0x575A575300000019;
+global protocol_finishers=0x575A57530000001A;
 
 global replay_record_path=0;
 global replay_rec=0;
@@ -118,6 +120,8 @@ fn replay_record_tick() {
 }
 fn replay_load_buffer(buf,size) {
     let p=game_replay_open(buf,size,protocol);
+    if !p {p=game_replay_open(buf,size,protocol_finishers);}
+    if !p {p=game_replay_open(buf,size,protocol_ice);}
     if !p {p=game_replay_open(buf,size,protocol_fire);}
     if !p {p=game_replay_open(buf,size,protocol_ctf);}
     if !p {p=game_replay_open(buf,size,protocol_pillars);}
@@ -136,8 +140,9 @@ fn replay_load_buffer(buf,size) {
     let me=load64(h+40);
     let cls=load64(h+48);
     if !valid_arena(m,arena) || (arena && game_replay_protocol(p)==protocol_instant_frost) ||
-        ((m==CTF || arena==MINISTRY) && game_replay_protocol(p)!=protocol && game_replay_protocol(p)!=protocol_fire &&
-            game_replay_protocol(p)!=protocol_ctf) ||
+        ((m==CTF || arena==MINISTRY) && game_replay_protocol(p)!=protocol && game_replay_protocol(p)!=protocol_finishers &&
+            game_replay_protocol(p)!=protocol_ice &&
+            game_replay_protocol(p)!=protocol_fire && game_replay_protocol(p)!=protocol_ctf) ||
         s<0 || s>4294967295 || count<1 || count>player_limit(m) ||
         me<0 || me>=count || cls<0 || cls>2 || slot<1 || slot>max_slots {return 0;}
     let i=0;

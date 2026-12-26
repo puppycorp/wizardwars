@@ -254,7 +254,9 @@ fn monster_wound(p,q,point,amount,head,v,blunt,track) {
     let form=actor_form(seat(p));
     if form==6 && head {amount=amount+34;}
     if blunt {amount=as_max(1,amount/4);}
-    if !hurt_player(q,p,amount) {return 0;}
+    if species(q)==WIZARD {
+        if !hurt_from(q,p,amount,ability(p),game_x(v),game_y(v),game_z(v)) {return 0;}
+    }else if !hurt_player(q,p,amount) {return 0;}
     let mark=track+C_MARK;let bracer=load64(track+C_BRACER);
     if load64(mark) {bytes_copy(skin_mark(q),mark,mark_bytes);}
     let x=game_x(point);let y=game_y(point);let z=game_z(point);
@@ -286,6 +288,7 @@ fn finish_cut(p,q,track,amount,through) {
     if !through || ((sev&bit) && (!end || end!=cut_profile(sev,part))) {
         return monster_wound(p,q,track+C_ENTRY,amount,0,track+C_MOTION,0,track);
     }
+    if species(q)==WIZARD {return finish_wizard_cut(p,q,track,amount,part);}
     let kind=species(q);let dance=death_frame(q);
     sev=sev|bit;
     let profile=load64(track+C_STATION);
@@ -490,6 +493,7 @@ fn sweep_blade(p) {
         let q=actor(i);let box=q+BOX;let track=cut_track(id,i);
         let pad=0;
         if rag_brute(q) {pad=1450;}
+        if precise_hits && species(q)==WIZARD {pad=850;}
         if species(q)==SPIDER {pad=750;}
         if moving && living(q) && hostile(p,q) && x0<=load64(box+24)+pad && x1>=load64(box)-pad &&
            z0<=load64(box+40)+pad && z1>=load64(box+16)-pad {

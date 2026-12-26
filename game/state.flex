@@ -234,6 +234,10 @@ global ICE_HELD=1384;
 global ICE_CAST=1392;
 global ICE_FRAME=1400;
 global COLD_FROM=1408;
+// Protocol 26 uses articulated targets for wizards and lethal finishers.
+// Previous replay generations keep their original hitboxes and damage.
+global precise_hits=0;
+global loose_enabled=0;
 global SEVER_HEAD=1;
 global SEVER_LARM=2;
 global SEVER_RARM=4;

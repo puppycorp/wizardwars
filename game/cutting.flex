@@ -103,6 +103,16 @@ fn probe_link(hit,a,segment,link,limit) {
     if steel_segments==2 {r=r+14;}
     let d=x*x+y*y+z*z;
     if d>r*r {return 0;}
+    // The upper-arm capsule rounds off above the shoulder. Trim the
+    // proximal cap in the direction of the torso, so a blade passing
+    // above the sleeve can reach the exposed neck even on a tilted body.
+    let tag=load64(link+HIT_PART);
+    if !u && (tag==2 || tag==3) && species(load64(hit+8))==WIZARD {
+        let trunk=hit_rig(load64(hit+8))+8;
+        let ax=game_x(trunk+24)-game_x(trunk);let ay=game_y(trunk+24)-game_y(trunk);
+        let az=game_z(trunk+24)-game_z(trunk);
+        if -(x*ax+y*ay+z*az)>36*render_root(dist2(ax,az)+ay*ay) {return 0;}
+    }
     if load64(hit+H_LINK) {
         let old=load64(load64(hit+H_LINK)+HIT_PART)&15;
         let part=load64(link+HIT_PART)&15;
@@ -222,7 +232,7 @@ fn mark_entry(track,q,b,hit) {
     store64(m+16,load64(link+HIT_JOINT));
 }
 fn cut_section(q,b,part,u) {
-    if part<2 || part>3 || tumbling(q) {return u;}
+    if part<2 || part>3 || tumbling(q) || species(q)==WIZARD {return u;}
     fixed3_cross(edge_from,b+B_AXIS,b+B_EDGE);
     let sn=render__sin(load64(q+YAW));let cs=render__cos(load64(q+YAW));
     let x=(cs*game_x(edge_from)+sn*game_z(edge_from))/1000000;
@@ -243,7 +253,7 @@ fn trace_cut(p,q,b,hit,track,n,steps) {
     if !part || part==HIT_SKULL || !sword(ability(p)) || actor_form(seat(p))==6 {return 0;}
     let sev=load64(q+SEVERED);let end=0;
     if sev&(1<<(part-1)) {
-        if part<2 || part>3 {return 0;}
+        if part<2 || part>3 || species(q)==WIZARD {return 0;}
         end=cut_profile(sev,part);
     }
     if load64(track) && end!=load64(track+C_END) {return 0;}

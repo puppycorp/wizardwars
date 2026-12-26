@@ -1,8 +1,19 @@
 import "motion.flex";
+import "loose.flex";
 
 // Deterministic severed limbs, collapsing corpses and world cut gashes.
 global severed_max=24;
-global severed_bytes=288;
+// Slots below severed_max belong to monsters. The rest can hold all
+// seventeen pieces from each of the ten player seats, plus spare slots.
+// The first 120 bytes use the standard prop motion and ownership offsets.
+global loose_max=200;
+global severed_bytes=336;
+global S_YAW=288;
+global S_PITCH=296;
+global S_ROLL=304;
+global S_SPIN=312;
+global S_SEAT=320;
+global S_BORN=328;
 global S_PROFILE=128;
 global S_OWNER=136;
 global S_AXIS=144;
@@ -55,16 +66,16 @@ fn corpse_slot(i) {return corpses+i*corpse_bytes;}
 fn gash_slot(i) {return gashes+i*gash_bytes;}
 fn gore_reset() {
     if skin_marks {bytes_fill(skin_marks,0,max_fighters*mark_bytes);}
-    if severed {bytes_fill(severed,0,severed_max*severed_bytes);}
+    if severed {bytes_fill(severed,0,loose_max*severed_bytes);}
     if corpses {bytes_fill(corpses,0,corpse_max*corpse_bytes);}
     if gashes {bytes_fill(gashes,0,gash_max*gash_bytes);}
     if drops {bytes_fill(drops,0,drop_max*drop_bytes);}
-    severed_next=0;corpse_next=0;gash_next=0;drop_next=0;
+    severed_next=0;ice_next=severed_max;corpse_next=0;gash_next=0;drop_next=0;
 }
 fn gore_init() {
     skin_marks=alloc(max_fighters*mark_bytes);
     drops=alloc(drop_max*drop_bytes);
-    severed=alloc(severed_max*severed_bytes);
+    severed=alloc(loose_max*severed_bytes);
     corpses=alloc(corpse_max*corpse_bytes);
     gashes=alloc(gash_max*gash_bytes);
     gore_reset();
@@ -164,14 +175,12 @@ fn piece_height(s,pitch,roll) {
 }
 fn piece_previous(s) {
     game_vector(s+S_PREV,game_x(s),game_y(s)+load64(s+32)/2,game_z(s));
-    bytes_copy(s+S_PREV+24,s+88,24);
+    bytes_copy(s+S_PREV+24,s+S_YAW,24);
 }
 fn spawn_severed(q,part,dance,profile,pivot,v) {
     if !severed {return 0;}
     let kind=species(q);let yaw=load64(q+YAW);
-    let s=severed_piece(severed_next);
-    severed_next=(severed_next+1)%severed_max;
-    bytes_fill(s,0,severed_bytes);
+    let s=allocate_loose(q,0);
     copy_mark(s+S_MARK,q);
     store64(s+S_PROFILE,profile);store64(s+S_OWNER,actor_address(seat(q)));
     let x=game_x(pivot);let y=game_y(pivot);let z=game_z(pivot);
@@ -201,8 +210,8 @@ fn spawn_severed(q,part,dance,profile,pivot,v) {
     store64(s+32,2*lift);store64(s+40,vy);
     store64(s+56,kind);store64(s+64,part|(dance<<8));
     store64(s+72,vx);store64(s+80,vz);
-    store64(s+88,(yaw%360000+360000)%360000);
-    store64(s+112,spin);store64(s+120,360);piece_previous(s);
+    store64(s+S_YAW,(yaw%360000+360000)%360000);
+    store64(s+S_SPIN,spin);store64(s+120,360);piece_previous(s);
     return s;
 }
 fn settle_angle(angle,want) {
@@ -218,11 +227,13 @@ fn settle_angle(angle,want) {
 fn piece_deflect(s,pitch,roll,vx,vy,vz) {
     let owner=source_actor(load64(s+S_OWNER));
     if !owner || !living(owner) || tumbling(owner) {return 0;}
-    orc_joints(owner,orc_dance_frame(owner));
+    if species(owner)==WIZARD {
+        wizard_hit_point(owner,0,0,874,0);wizard_hit_point(owner,1,0,1338,0);
+    }else {orc_joints(owner,orc_dance_frame(owner));}
     let hip=hit_point(0);let chest=hit_point(1);
     let ex=game_x(chest)-game_x(hip);let ey=game_y(chest)-game_y(hip);let ez=game_z(chest)-game_z(hip);
     let ee=as_max(1,ex*ex+ey*ey+ez*ez);
-    let v=s+S_AXIS;let yaw=load64(s+88);
+    let v=s+S_AXIS;let yaw=load64(s+S_YAW);
     let cp=render__cos(pitch);let sp=render__sin(pitch);
     let cr=render__cos(roll);let sr=render__sin(roll);
     let cs=render__cos(yaw);let sn=render__sin(yaw);
@@ -233,6 +244,7 @@ fn piece_deflect(s,pitch,roll,vx,vy,vz) {
     let dy=(game_x(v)*sr+up*cr)/1000000;
     let dz=(side*sn+back*cs)/1000000;
     let radius=304;if species(owner)==ZOMBIE {radius=231;}
+    if species(owner)==WIZARD {radius=193;}
     radius=radius+load64(s+24);
     let depth=0;let nx=0;let nz=0;let i= -1;
     while i<=1 {
@@ -252,14 +264,19 @@ fn piece_deflect(s,pitch,roll,vx,vy,vz) {
     let inward=as_max(0,-(vx*nx+vz*nz)/1000);
     let impulse=inward*6/5+as_min(20,depth/3);
     store64(s+72,vx+nx*impulse/1000);store64(s+80,vz+nz*impulse/1000);
-    if inward>12 {store64(s+112,-load64(s+112)*2/3);}
+    if inward>12 {store64(s+S_SPIN,-load64(s+S_SPIN)*2/3);}
     return 1;
 }
 fn tumble_piece(s) {
-    let spin=load64(s+112);let pitch=load64(s+96);let roll=load64(s+104);
+    let spin=load64(s+S_SPIN);let pitch=load64(s+S_PITCH);let roll=load64(s+S_ROLL);
     let leg=(load64(s+64)&255)>3;
+    let wizard=load64(s+56)==WIZARD;
+    let ice=wizard && leg;
     let resting=game_grounded(s) && !load64(s+40);
     let vx=load64(s+72);let vz=load64(s+80);let vy=as_max(-180,load64(s+40)-3);
+    if wizard {vy=as_max(-230,load64(s+40)-10);}
+    if loose_enabled && load64(s+88)<0 {vy=as_min(185,load64(s+40)-load64(s+88));}
+    let x=game_x(s);let z=game_z(s);
     piece_previous(s);
     if resting && load64(s+32)>2*load64(s+24) {
         let v=s+S_AXIS;
@@ -271,34 +288,53 @@ fn tumble_piece(s) {
     }else if spin {
         pitch=(pitch+spin+360000)%360000;
         if !leg {roll=(roll+spin*7/10+360000)%360000;}
-        store64(s+88,(load64(s+88)+spin/3+360000)%360000);
+        store64(s+S_YAW,(load64(s+S_YAW)+spin/3+360000)%360000);
     }
-    store64(s+96,pitch);store64(s+104,roll);
+    store64(s+S_PITCH,pitch);store64(s+S_ROLL,roll);
     let lift=piece_height(s,pitch,roll);
     let part=load64(s+64)&255;
-    if (part==2 || part==3) && load64(s+120)>318 && !resting &&
+    let fresh=load64(s+120)>318;if wizard {fresh=load64(s+120)>132;}
+    if loose_enabled {fresh=impact_stamp()-load64(s+S_BORN)<42 && !load64(s+IMPACT_TIME);}
+    if (part==2 || part==3) && fresh && !resting &&
        piece_deflect(s,pitch,roll,vx,vy,vz) {
-        vx=load64(s+72);vz=load64(s+80);spin=load64(s+112);
+        vx=load64(s+72);vz=load64(s+80);spin=load64(s+S_SPIN);
     }
     let dy=vy;
     if !resting {dy=dy+load64(s+32)/2-lift;}
-    if game_sweep(s,solids,0,vx)!=vx {vx= -vx/2;}
-    if game_sweep(s,solids,16,vz)!=vz {vz= -vz/2;}
+    let nearby=solids;
+    if ice {nearby=travel_region(s,vx,vz);}
+    if game_sweep(s,nearby,0,vx)!=vx {vx= -vx/2;}
+    if game_sweep(s,nearby,16,vz)!=vz {vz= -vz/2;}
     store64(s+32,2*lift);
-    if game_sweep(s,solids,8,dy)!=dy {
+    if game_sweep(s,nearby,8,dy)!=dy {
         if dy<0 && vy< -36 {
             vy= -vy*3/10;spin=spin*2/3;
-            blood_spray(game_x(s),game_y(s)+38,game_z(s),load64(s+56),vx,vy,vz,5);
-            if range2(s,self())<144000000 {sounds=sounds|65536;}
+            if ice {
+                if part%5==0 && vy>25 {sfx_emit(SFX_ICE,game_x(s),game_y(s),game_z(s),338,1350,2,-1);}
+            }else {
+                blood_spray(game_x(s),game_y(s)+38,game_z(s),load64(s+56),vx,vy,vz,5);
+                if wizard {sfx_emit(SFX_LAND,game_x(s),game_y(s),game_z(s),505,1200,3,-1);}
+                else if range2(s,self())<144000000 {sounds=sounds|65536;}
+            }
         }else {
             vy=0;
             if dy<0 {spin=0;}
         }
     }
+    if loose_enabled && load64(s+IMPACT_TIME) && !result && !round_wait {
+        // Use the movement left after the map sweep, including the change
+        // in height as an arm rolls about its centre.
+        let rx= -vx/3;let ry=as_max(38,vy/4);let rz= -vz/3;
+        if impact(s,x,load64(s+S_PREV+8)-lift,z,rx,ry,rz) {
+            vx=rx;vy=ry;vz=rz;spin= -spin/2;
+            if ice {sfx_emit(SFX_ICE,game_x(s),game_y(s)+lift,game_z(s),900,1130,3,-1);}
+        }
+        countdown(s+IMPACT_TIME);
+    }
     if game_y(s)>11000 {store64(s+8,11000);vy=0;}
     let drag=99;if game_grounded(s) {drag=78;}
     store64(s+40,vy);store64(s+72,vx*drag/100);store64(s+80,vz*drag/100);
-    store64(s+112,spin);
+    store64(s+S_SPIN,spin);
 }
 // Copy the actual moving skeleton into a separate solver slot. The pelvis
 // follows a private swept controller, so a body can fall on steps and cover
@@ -397,8 +433,9 @@ fn gore_tick() {
         while i<severed_max {
             let s=severed_piece(i);
             let life=load64(s+120);
-            if life>0 {
+            if life>0 && !load64(s+96) {
                 store64(s+120,life-1);
+                if life==1 && loose_enabled {forget_loose(s);}
                 if life>1 {
                     tumble_piece(s);
                     if life>346 && tick%3==0 {
@@ -417,6 +454,7 @@ fn gore_tick() {
             i=i+1;
         }
     }
+    if loose_enabled {step_wizard_pieces();loose_contacts();}
     if corpses {
         i=0;
         while i<corpse_max {

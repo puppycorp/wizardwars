@@ -130,7 +130,11 @@ fn reset_round() {
 }
 fn restart(value) {
     require(humans>=1 && humans<=player_limit(rules) && local_id>=0 && local_id<humans,"Invalid player seats");
-    ice_physics=!replay_playing || game_replay_protocol(replay_player)==protocol;
+    loose_enabled=!replay_playing || game_replay_protocol(replay_player)==protocol;
+    // The host needs the same joint samples as players when ice breaks.
+    if loose_enabled {init_impacts();}
+    precise_hits=loose_enabled || game_replay_protocol(replay_player)==protocol_finishers;
+    ice_physics=precise_hits || game_replay_protocol(replay_player)==protocol_ice;
     fire_physics=ice_physics || game_replay_protocol(replay_player)==protocol_fire;
     let current=fire_physics || game_replay_protocol(replay_player)==protocol_ctf ||
         game_replay_protocol(replay_player)==protocol_pillars;
@@ -442,8 +446,7 @@ fn step_pair() {
         else if rules==ESCAPE {escape_rules();}
         else if rules==CAMPAIGN {campaign_rules();}
     }
-    // Live bodies and loose objects have finished their step. Cosmetic
-    // falls continue during the duel break, once per accepted turn.
+    // Committed falls may shed ice here. Those pieces join the next turn.
     step_impacts();
     if replay_rec && !replay_playing {replay_record_tick();}
     return 1;

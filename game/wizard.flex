@@ -324,16 +324,17 @@ fn coat(waist) {
         s=s+2;
     }
 }
-fn gauntlet(s,ex,ey,ez,x,y,z) {
-    let u=(ex+x)/2;let v=(ey+y)/2;let w=(ez+z)/2;
-    let a=(ex+x*4)/5;let b=(ey+y*4)/5;let c=(ez+z*4)/5;
-    rod(225*s,shoulder_y-36,4,ex,ey,ez,99,74,12,cloth);
+fn elbow_fold(ex,ey,ez) {
     // Close the elbow between the independently oriented sleeves. The
     // outside of this fold is visible on the draw and overhead windup.
     loft(ex,ey-79,ez,0,0,ex,ey-46,ez,65,65,10,mantle);
     loft(ex,ey-46,ez,65,65,ex,ey,ez,79,79,10,mantle);
     loft(ex,ey,ez,79,79,ex,ey+46,ez,65,65,10,mantle);
     loft(ex,ey+46,ez,65,65,ex,ey+79,ez,0,0,10,mantle);
+}
+fn bracer(ex,ey,ez,x,y,z) {
+    let u=(ex+x)/2;let v=(ey+y)/2;let w=(ez+z)/2;
+    let a=(ex+x*4)/5;let b=(ey+y*4)/5;let c=(ez+z*4)/5;
     rod(ex,ey,ez,u,v,w,75,86,12,mantle);
     rod((ex*3+x)/4,(ey*3+y)/4,(ez*3+z)/4,u,v,w,93,91,12,lining);
     rod(u,v,w,a,b,c,90,66,12,leather);
@@ -493,20 +494,16 @@ fn arms(p,walk,cast_amt) {
         if sword(k) || k==SPEAR || k==BOW || k==CROSSBOW || cast_amt || (s<0 && (guarding(p) || parrying(p))) {
             // The elbow is on the intersection circle of two equal arm
             // segments. Project its outward/downward pole onto that plane.
-            let dx=hand_x-225*s;let dy=hand_y-shoulder_y+36;let dz=hand_z-4;
-            let reach2=as_max(1,dx*dx+dy*dy+dz*dz);
             let down= -790;
             if k==BOW && s<0 {down=blend_thousand(down,-361,raised);}
-            let dot=dx*s*850+dy*down+dz*511;
-            let px=850*s-dx*dot/reach2;let py=down-dy*dot/reach2;let pz=511-dz*dot/reach2;
-            let bend=render_root(as_max(0,725*725-reach2))*500/as_max(1,render_root(px*px+py*py+pz*pz));
-            ex=(225*s+hand_x)/2+px*bend/1000;
-            elbow=(shoulder_y-36+hand_y)/2+py*bend/1000;
-            ez=(hand_z+4)/2+pz*bend/1000;
+            let joint=wizard_elbow(local_points,s,shoulder_y,hand_x,hand_y,hand_z,down);
+            ex=game_x(joint);elbow=game_y(joint);ez=game_z(joint);
         }
-        gauntlet(s,ex,elbow,ez,hand_x,hand_y,hand_z);
-        if grasping {grasp(s,hand_x,hand_y,hand_z,drawn_blade(p));}
-        else {glove(s,hand_x,hand_y,hand_z);}
+        let focus=s>0 || cast_amt || guarding(p) || parrying(p) || k==CROSSBOW || k==BOW;
+        if sleeve(p,s,ex,elbow,ez,hand_x,hand_y,hand_z,focus) {
+            if grasping {grasp(s,hand_x,hand_y,hand_z,drawn_blade(p));}
+            else {glove(s,hand_x,hand_y,hand_z);}
+        }
         if s>0 {handheld(p,k,hand_x,hand_y,hand_z,cast_amt);}
         else if k==FROST && ice_physics && cast_amt {frost_palm(p,hand_x,hand_y,hand_z-65);}
         else if cast_amt && k==CAST_FLAME && !(ice_physics && frozen(p)) {fire_in_hand(hand_x,hand_y+70,hand_z-158,114);}
@@ -720,7 +717,7 @@ fn vr_bone(joints,a,b,col) {
 // Two-link elbow solve in tracking space. The elbow bends down and out
 // from the shoulder even as a high backhand crosses the player's face.
 // Beyond normal reach keep the tracked wrist exactly on the hilt.
-fn tracked_sleeve(s,x,y,z) {
+fn tracked_sleeve(p,s,x,y,z) {
     let ax=225*s;let ay=shoulder_y-36;let az=4;
     let dx=x-ax;let dy=y-ay;let dz=z-az;
     let d2=as_max(1,dx*dx+dy*dy+dz*dz);
@@ -730,8 +727,8 @@ fn tracked_sleeve(s,x,y,z) {
     let proj=(px*dx+py*dy+pz*dz)*1000/d2;
     px=px-proj*dx/1000;py=py-proj*dy/1000;pz=pz-proj*dz/1000;
     let length=as_max(1,render_root(px*px+py*py+pz*pz));
-    gauntlet(s,ax+dx*u/1000+px*bend/length,ay+dy*u/1000+py*bend/length,
-        az+dz*u/1000+pz*bend/length,x,y,z);
+    return sleeve(p,s,ax+dx*u/1000+px*bend/length,ay+dy*u/1000+py*bend/length,
+        az+dz*u/1000+pz*bend/length,x,y,z,1);
 }
 fn vr_skeleton_hand(p,h,side) {
     let joints=vr_hand_joints+h*VR_HAND_JOINTS*32;
@@ -741,7 +738,7 @@ fn vr_skeleton_hand(p,h,side) {
         let hp=vr_hand_pos+h*24;
         wx=load64(hp);wy=load64(hp+8)-60;wz=load64(hp+16)+55;
     }
-    tracked_sleeve(side,wx,wy,wz);
+    if !tracked_sleeve(p,side,wx,wy,wz) {return 0;}
     // Palm and metacarpals.
     vr_bone(joints,1,0,leather);
     vr_bone(joints,1,2,leather);vr_bone(joints,1,6,leather);vr_bone(joints,1,11,leather);
@@ -787,8 +784,7 @@ fn wizard_vr_hands(p) {
     }else if lm==1 {
         let lp=vr_hand_pos;
         let lx=load64(lp);let ly=load64(lp+8);let lz=load64(lp+16);
-        tracked_sleeve(-1,lx,ly,lz);
-        glove(-1,lx,ly,lz);
+        if tracked_sleeve(p,-1,lx,ly,lz) {glove(-1,lx,ly,lz);}
         if guarding(p) || parrying(p) {jewel(lx,ly+10,lz-40,48,74,0x0366edff);}
     }
 
@@ -798,8 +794,7 @@ fn wizard_vr_hands(p) {
     }else if rm==1 {
         let rp=vr_hand_pos+24;
         let hx=load64(rp);let hy=load64(rp+8);let hz=load64(rp+16);
-        tracked_sleeve(1,hx,hy,hz);
-        glove(1,hx,hy,hz);
+        if tracked_sleeve(p,1,hx,hy,hz) {glove(1,hx,hy,hz);}
     }
 
     if k==BOW && lm>0 && rm>0 {
@@ -903,31 +898,26 @@ fn wizard_viewmodel(p) {
     if sword(k) {
         let g=grip_local(local_points,drawn_blade(p));
         let sx=game_x(g);let sy=game_y(g);let sz=game_z(g);
-        gauntlet(1,290,-380,-190,sx,sy,sz);
-        glove(1,sx,sy,sz);
+        if sleeve(p,1,290,-380,-190,sx,sy,sz,1) {glove(1,sx,sy,sz);}
         bytes_copy(grips+seat(p)*24,point(0,sx,sy,sz),24);
     }else if k==SPEAR {
         let g=grip_local(local_points,drawn_blade(p));
         let sx=game_x(g);let sy=game_y(g);let sz=game_z(g);
-        gauntlet(1,290,-380,-190,sx,sy,sz);
-        glove(1,sx,sy,sz);
+        if sleeve(p,1,290,-380,-190,sx,sy,sz,1) {glove(1,sx,sy,sz);}
         handheld(p,k,sx,sy,sz,cast_amt);
         bytes_copy(grips+seat(p)*24,point(0,sx,sy,sz),24);
     }else if k==PULSE || k==REPLAY || k==ARC {
         hx=245+bob_x;hy= -180+bob_y;hz= -460-cast_amt/4;
-        gauntlet(1,290,-360,-180,hx,hy-40,hz+40);
-        glove(1,hx,hy-40,hz+40);
+        if sleeve(p,1,290,-360,-180,hx,hy-40,hz+40,1) {glove(1,hx,hy-40,hz+40);}
         bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
     }else if k==BOW {
         hx=275+bob_x;hy= -170+bob_y;hz= -520;
-        gauntlet(1,290,-360,-180,hx,hy,hz);
-        glove(1,hx,hy,hz);
+        if sleeve(p,1,290,-360,-180,hx,hy,hz,1) {glove(1,hx,hy,hz);}
         handheld(p,k,hx,hy,hz,cast_amt);
         bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
     }else if k==CROSSBOW {
         hx=185+bob_x;hy= -215+bob_y;hz= -390;
-        gauntlet(1,290,-360,-180,hx,hy,hz);
-        glove(1,hx,hy,hz);
+        if sleeve(p,1,290,-360,-180,hx,hy,hz,1) {glove(1,hx,hy,hz);}
         handheld(p,k,hx,hy,hz,cast_amt);
         bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
     }else if k==STAFF {
@@ -942,8 +932,7 @@ fn wizard_viewmodel(p) {
             let b=drawn_blade(p);
             let g=grip_local(local_points,b);
             let sx=game_x(g);let sy=game_y(g);let sz=game_z(g);
-            gauntlet(1,290,-380,-180,sx,sy,sz);
-            glove(1,sx,sy,sz);
+            if sleeve(p,1,290,-380,-180,sx,sy,sz,1) {glove(1,sx,sy,sz);}
             let tip=grip_local(local_points,b+B_TIP);
             wand_stick(sx,sy,sz,game_x(tip)-sx,game_y(tip)-sy,game_z(tip)-sz,flash,deflect);
             bytes_copy(grips+seat(p)*24,point(0,sx,sy,sz),24);
@@ -953,8 +942,7 @@ fn wizard_viewmodel(p) {
                 let swp=render__sin(flick*40000);
                 hx=hx-swp*85/1000000;hy=hy+swp*45/1000000;
             }
-            gauntlet(1,290,-380,-180,hx,hy,hz);
-            glove(1,hx,hy,hz);
+            if sleeve(p,1,290,-380,-180,hx,hy,hz,1) {glove(1,hx,hy,hz);}
             let wdx= -55;let wdy=115;let wdz= -179;
             if flick>0 {wdx=wdx-render__sin(flick*40000)*110/1000000;wdy=wdy+40;}
             let wlen=as_max(1,render_root(dist2(wdx,wdz)+wdy*wdy));
@@ -963,14 +951,12 @@ fn wizard_viewmodel(p) {
         }
     }else if k==BOMB {
         hx=275+bob_x;hy= -220+bob_y+cast_amt/4;hz= -490-cast_amt/3;
-        gauntlet(1,290,-380,-180,hx,hy,hz);
-        glove(1,hx,hy,hz);
+        if sleeve(p,1,290,-380,-180,hx,hy,hz,1) {glove(1,hx,hy,hz);}
         handheld(p,k,hx,hy,hz,cast_amt);
         bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
     }else {
         hx=265+bob_x;hy= -255+bob_y+cast_amt/5;hz= -485-cast_amt/4;
-        gauntlet(1,285,-380,-180,hx,hy,hz);
-        glove(1,hx,hy,hz);
+        if sleeve(p,1,285,-380,-180,hx,hy,hz,1) {glove(1,hx,hy,hz);}
         handheld(p,k,hx+30,hy-595,hz-45,cast_amt);
         bytes_copy(grips+seat(p)*24,point(0,hx,hy,hz),24);
     }
@@ -990,8 +976,7 @@ fn wizard_viewmodel(p) {
                 lx=hx-65;ly=hy-35;lz=hz-330;
             }
         }
-        gauntlet(-1,-285,-380,-180,lx,ly,lz);
-        glove(-1,lx,ly,lz);
+        if sleeve(p,-1,-285,-380,-180,lx,ly,lz,1) {glove(-1,lx,ly,lz);}
         if k==FROST && ice_physics && cast_amt {frost_palm(p,lx,ly,lz-55);}
     }
 }
@@ -1039,7 +1024,8 @@ fn dress(p) {
     return outfit_mesh(p,record);
 }
 fn outfit_mesh(p,record) {
-    let key=load64(p+HELMET)*2+(load64(p+HIDDEN)!=0);
+    let headless=load64(p+SEVERED)&SEVER_HEAD;
+    let key=load64(p+HELMET)*4+headless*2+(load64(p+HIDDEN)!=0);
     let colors=cloth|(mantle<<32);
     if load64(record) && load64(record+16)==key && load64(record+24)==colors {return 1;}
     store64(record+16,key);store64(record+24,colors);
@@ -1047,8 +1033,10 @@ fn outfit_mesh(p,record) {
     let world=scene;scene=load64(record);game_scene_reset(scene);
     basis(0,0,0,0,0);ghost=load64(p+HIDDEN);shoulder_y=0;
     coat(-497);pauldron(-1);pauldron(1);
+    if headless {wound_cap(0,39,0,0,-100,0,72);}
     store64(record+104,game_count(scene));
-    hat(p,0);store64(record+176,game_count(scene)-load64(record+104));
+    if !headless {hat(p,0);}
+    store64(record+176,game_count(scene)-load64(record+104));
     require(game_scene_ok(scene),"Wizard outfit exceeded its vertex budget");
     // A changed outfit is uploaded lazily at the first shadow draw.
     store64(record+96,0);

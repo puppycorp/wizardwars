@@ -54,7 +54,13 @@ The build packs [mono WAVs](assets/sounds/) into `target/sounds.pack` and genera
 
 A confirmed health loss supplies the incoming direction, damage after armor, and the wizard’s pose before death. [Impact handling](game/impacts.flex) keeps a short hit history and a separate Flexscript ragdoll for each falling wizard. It shares the arena’s solid geometry, so a body can slide through a breach or fall from an upper floor. These rigs cannot move props, block shots, or delay flags and respawns.
 
-[Impact effects](game/impact-art.flex) sample the solved joints. The first wall and floor contacts trigger spatial audio once, even when a frame is drawn more than once. A frozen wizard shatters on the first contact. The client finishes a decisive fall on a local clock after the last turn. Seeking rebuilds the visual state from the recorded turns. No extra frames or fields are written to FXRP or sent over the network.
+[Impact effects](game/impact-art.flex) sample the solved joints. The first wall and floor contacts trigger spatial audio once, even when a frame is drawn more than once. A direct Frost bolt shatters a fully frozen enemy wizard in place. Other frozen victims break on the first hard surface. A fatal Firebolt launches the body along the incoming vector and leaves a trail sampled from the actual flight. The client finishes a decisive fall on a local clock after the last turn. Seeking rebuilds the visual state from the recorded turns. No extra frames or fields are written to FXRP or sent over the network.
+
+[Wizard hit detection](game/wizard-hits.flex) tests the moving edge against neck and limb capsules. A complete neck cut kills. An arm cut shortens that limb in the replicated pose and leaves its owner in control. A stone with a radius of at least 120 mm moving at least 190 mm per tick must reach the skull to kill outright. Guard and immunity checks still apply. Replay protocol 26 enables these rules. Older recordings retain their original hit detection and Frost behavior.
+
+Protocol 27 adds [interactive debris](game/loose.flex). Gravity, wand levitation and Lasso can catch severed parts and the fourteen solid pieces from a [Frost shatter](game/injuries.flex). The host and clients simulate these objects from accepted turns, including their map contacts and collisions with one another. Each throw can hurt one enemy, with the same armor, shield and immunity checks as thrown rubble. Ambient pieces and the fine ice spray cause no damage.
+
+Separate bounded pools for wizard and monster parts keep their handles independent of rubble and fighter respawns. A held part cannot expire or be recycled. The match checksum covers motion, ownership and any frozen fall that can still produce pieces. Playback after the result is visual only. Protocol 26 and earlier keep detached parts out of gameplay.
 
 ## Multiplayer
 

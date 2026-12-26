@@ -1,6 +1,8 @@
-// Client-side consequences of committed damage. Never feed these positions,
-// impulses or clocks back into a Fighter, projectile, prop or match checksum.
-// One independent fall slot per seat shares the existing static-world solver.
+import "injuries.flex";
+
+// One fall slot per seat shares the static-world solver. A frozen fall
+// supplies the initial poses of loose ice on every peer. After the match
+// the presentation clock can only animate the finished scene.
 global impacts=0;
 global contact_marks=0;
 global impact_extra=0;
@@ -8,8 +10,12 @@ global impact_finish_last=0;
 global impact_fraction=0;
 global impact_duration=120;
 // Per seat, a 136-byte header, a 56-byte swept character, then eight
-// (timestamp, incoming x, incoming z, health lost) samples.
-global impact_stride=448;
+// (timestamp, incoming x, incoming z, health lost) samples. Follow with
+// four contact fields and 17 indices into the loose bodies (injuries.flex),
+// the wall normal and eight samples of the firebolt flight path.
+global KO_NORMAL=616;
+global KO_TRAIL=640;
+global impact_stride=832;
 global KO_BORN=0;
 global KO_SPELL=8;
 global KO_DX=16;
@@ -28,6 +34,7 @@ global HIT_HISTORY=192;
 global hit_samples=8;
 global hit_stride=32;
 
+fn fire_path(c,age) {return c+KO_TRAIL+(age%8)*24;}
 fn impact_stamp() {return tick+1+impact_extra;}
 // The simulation no longer counts down hit markers or sparks after a
 // decisive hit. Let their light and geometry expire together on screen.
@@ -69,6 +76,7 @@ fn watching_fall(p) {
     let age=fall_age(p);
     if age<0 || age>=72 {return 0;}
     let land=load64(reaction(p)+KO_LAND);
+    if load64(reaction(p)+KO_SHATTER) {land=load64(reaction(p)+KO_SHATTER);}
     return age<48 || !land || impact_stamp()-land<15;
 }
 fn recent_fall() {
@@ -102,6 +110,7 @@ fn finish_impacts(now,speed) {
     return recent_fall();
 }
 fn fall_break(c) {
+    if load64(c+KO_SHATTER) {return load64(c+KO_SHATTER);}
     let wall=load64(c+KO_WALL);let land=load64(c+KO_LAND);
     if wall && (!land || wall<land) {return wall;}
     return land;
@@ -149,8 +158,10 @@ fn start_fall(p,spell,dx,dy,dz,falling,iced) {
     let push=94;let up=28;let spin=1150;
     if spell==ARC {push=155;up=55;spin=920;}
     else if spell==FLAME_JET {push=78;up=21;spin=940;}
-    else if hot_shot(spell) {push=175;up=76;spin=1070;}
+    else if spell==CAST_FLAME {push=462;up=182;spin=1880;}
+    else if hot_shot(spell) {push=255;up=115;spin=1370;}
     else if spell==GRAVITY || spell==LEVITATE || spell==STAFF {push=215;up=98;spin=1300;}
+    store64(c+KO_DIRECT,iced && spell==FROST);
     if iced {spell=FROST;spin=540;}
     let vx=load64(p+VX);let vz=load64(p+VZ);
     if ice_physics && !falling {vx=vx+load64(p+SKATE_X);vz=vz+load64(p+SKATE_Z);}
@@ -190,9 +201,13 @@ fn record_impact(p,attacker,killed,lost,falling,iced,spell,dx,dy,dz) {
 fn step_fall(p,c,age) {
     let frozen=load64(c+KO_SPELL)==FROST;
     if frozen && fall_break(c) {return 1;}
+    if frozen && load64(c+KO_DIRECT) {return shattered_ice(p,c,fall_rig(p));}
     let r=fall_rig(p);let b=game_ragdoll_character(r);
     let x=game_x(b);let z=game_z(b);let vy=load64(b+40);
     let vx=load64(c+KO_VX);let vz=load64(c+KO_VZ);
+    if load64(c+KO_SPELL)==CAST_FLAME && age<=56 {
+        bytes_copy(fire_path(c,age),game_ragdoll_chest(r),24);
+    }
     if !game_ragdoll_step_visual(ragdolls,fall_slot(seat(p))) {
         store64(c+KO_BORN,0);return 0;
     }
@@ -201,25 +216,31 @@ fn step_fall(p,c,age) {
     // this tick. Floor friction alone must never trigger a wall contact.
     if !load64(c+KO_WALL) && ((mx!=vx && game_abs(vx)>24) || (mz!=vz && game_abs(vz)>24)) {
         store64(c+KO_WALL,impact_stamp());
-        let pt=game_vector(c+KO_CONTACT,game_x(r),game_y(r),game_z(r));
-        sfx_emit(SFX_ROCK,game_x(pt),game_y(pt),game_z(pt),780,780,4,seat(p));
-        if frozen {
-            sfx_emit(SFX_SHARD,game_x(pt),game_y(pt),game_z(pt),1110,920,5,seat(p));
-            return 1;
-        }
+        let cx=game_x(r);let cz=game_z(r);let force=0;
+        if mx!=vx {cx=cx+load64(b+24)*((vx>0)-(vx<0));force=game_abs(vx);}
+        if mz!=vz {cz=cz+load64(b+24)*((vz>0)-(vz<0));force=as_max(force,game_abs(vz));}
+        game_vector(c+KO_NORMAL,game_x(r)-cx,0,game_z(r)-cz);
+        let pt=game_vector(c+KO_CONTACT,cx,game_y(r),cz);
+        store64(c+KO_FORCE,force);
+        sfx_emit(SFX_ROCK,game_x(pt),game_y(pt),game_z(pt),as_min(1260,680+force*2),780,4,seat(p));
+        if force>200 {sfx_emit(SFX_HIT,cx,game_y(pt),cz,1090,650,5,seat(p));}
+        if frozen {return shattered_ice(p,c,r);}
     }
     if !load64(c+KO_LAND) && game_grounded(b) && age>=8 &&
         (game_y(game_ragdoll_chest(r))<game_y(b)+290 || age>=26) {
         store64(c+KO_LAND,impact_stamp());bytes_copy(c+KO_FLOOR,b,24);
         let power=as_min(1250,785+as_max(0,-vy)*3);
         sfx_emit(SFX_LAND,game_x(b),game_y(b)+225,game_z(b),power,1000,5,seat(p));
-        if frozen {
-            sfx_emit(SFX_SHARD,game_x(b),game_y(b)+298,game_z(b),1110,920,5,seat(p));
-        }
+        if frozen {shattered_ice(p,c,r);}
     }
 }
 fn step_impacts() {
     if !impacts {return 0;}
+    // The match no longer ticks loose drops on the scoreboard or in the
+    // duel break. Advance their local motion on the same clock as the body.
+    let tail=impact_extra || (round_wait && round_wait<duel_pause);
+    if tail {blood_tick();}
+    if tail || !loose_enabled {step_wizard_pieces();}
     let id=0;
     while id<max_fighters {
         let p=actor(id);let c=reaction(p);

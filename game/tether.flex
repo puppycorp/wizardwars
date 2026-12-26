@@ -20,9 +20,9 @@ fn forget_object(id) {
     }
 }
 
-// A positive grab handle refers to a material fragment, a negative one to loot.
+// Handles 1..128 are rubble, higher ones are loose parts, negatives are loot.
 fn grab_owner(id) {
-    if id>0 {return chunk(id-1)+96;}
+    if id>0 {return object_body(id)+96;}
     return pickup(-id-1)+72;
 }
 fn release_grab(p) {
@@ -32,7 +32,33 @@ fn release_grab(p) {
 }
 fn grab_mass(id) {
     if id<0 {return 1;}
+    if loose_handle(id) {return loose_mass(object_body(id));}
     return material_mass(load64(chunk(id-1)+56));
+}
+fn prop_alive(id) {
+    if loose_handle(id) {return loose_enabled && load64(object_body(id)+120)>0;}
+    if id>0 {return load64(chunk(id-1)+64)>0;}
+    return id<0 && load64(pickup(-id-1));
+}
+// Keep the pre-existing order for tied wand contacts in older recordings.
+fn prop_count() {
+    if loose_enabled {return 128+loot_max+loose_max;}
+    return 128+loot_max;
+}
+fn free_prop(index) {
+    let id=index+1;
+    if index>=128 {
+        id=127-index;
+        if index>=128+loot_max {id=index+1-loot_max;}
+    }
+    if prop_alive(id) && !load64(grab_owner(id)) {return id;}
+    return 0;
+}
+fn loose_visible(s,x,y,z) {
+    let cell=last_cell;
+    let clear=scenery_hit(x,y,z,game_x(s)-x,game_y(s)+load64(s+32)/2-y,game_z(s)-z)>=1000000;
+    last_cell=cell;
+    return clear;
 }
 fn sighted_object(p,limit) {
     let best=trace(p,limit);let chosen=0;
@@ -51,9 +77,32 @@ fn sighted_object(p,limit) {
         }
         i=i+1;
     }
+    if loose_enabled {
+        // Prefer a precise aim within a cluster of shards. Keep the centre
+        // of a piece behind a wall out of reach, even near a doorway.
+        let score=0;let pick=0;i=0;
+        while i<loose_max {
+            let s=severed_piece(i);
+            if load64(s+120) && !load64(s+96) {
+                let x=game_x(s)-game_x(p);let z=game_z(s)-game_z(p);
+                let y=game_y(s)+load64(s+32)/2-eye(p);
+                let d=(x*load64(p+AIM_X)+y*load64(p+AIM_Y)+z*load64(p+AIM_Z))/1000000;
+                let miss=dist2(x,z)+y*y-d*d;let r=load64(s+24)+495;
+                if d>0 && d<best && miss<r*r {
+                    let cost=miss+d*4;
+                    if (!pick || cost<score) && loose_visible(s,game_x(p),eye(p),game_z(p)) {
+                        pick=loose_first+i;score=cost;
+                    }
+                }
+            }
+            i=i+1;
+        }
+        if pick {return pick;}
+    }
     return chosen;
 }
 fn object_body(id) {
+    if loose_handle(id) {return severed_piece(id-loose_first);}
     if id>0 {return chunk(id-1);}
     return loot_body(-id-1);
 }
@@ -64,8 +113,7 @@ fn refresh_end(a) {
         return load8(c+1) && load8(c)!=WATER;
     }
     if id {
-        if id>0 && !load64(chunk(id-1)+64) {return 0;}
-        if id<0 && !load64(pickup(-id-1)) {return 0;}
+        if !prop_alive(id) {return 0;}
         let q=object_body(id);
         game_vector(a,game_x(q),game_y(q)+load64(q+32)/2,game_z(q));
     }

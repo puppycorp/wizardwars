@@ -24,6 +24,36 @@ fn mix_bodies(h,base,count) {
     }
     return mix_record(h,base,end-base);
 }
+// Only frozen falls produce future props. Hash their pre-break pose and
+// the resulting bodies, excluding render interpolation and local addresses.
+fn mix_loose(h) {
+    let i=0;
+    while i<max_fighters {
+        let p=actor(i);let c=reaction(p);
+        if load64(c+KO_BORN) && load64(c+KO_SPELL)==FROST && !fall_break(c) {
+            h=mix_word(h,i);h=mix_record(h,c,32);
+            h=mix_record(h,c+KO_VX,16);h=mix_record(h,c+KO_BODY,56);
+            h=mix_word(h,load64(c+KO_DIRECT));
+            h=mix_record(h,fall_rig(p),game_ragdoll_state_bytes());
+        }
+        i=i+1;
+    }
+    if ice_next!=severed_max || severed_next {h=mix_word(h,ice_next*256+severed_next);}
+    i=0;
+    while i<loose_max {
+        let s=severed_piece(i);
+        if load64(s+120) {
+            h=mix_word(h,i);
+            h=mix_bodies(h,s,1);
+            h=mix_word(h,load64(s+120));h=mix_word(h,load64(s+S_PROFILE));
+            h=mix_word(h,actor_resolve(load64(s+S_OWNER)));
+            h=mix_record(h,s+S_AXIS,24);
+            h=mix_record(h,s+S_YAW,severed_bytes-S_YAW);
+        }
+        i=i+1;
+    }
+    return h;
+}
 // The first HP word exists for every seat.
 // Occupied seats include the body, actor attributes and inventory in full.
 fn mix_fighter(h,id) {
@@ -161,6 +191,8 @@ fn checksum() {
     // all currently visible stones have the same pose.
     h=mix_word(h,rubble_next);h=mix_word(h,dirty);
     h=mix_bodies(h,rubble,128);
+    // At the result no more grabs are legal and only the local fall clock runs.
+    if loose_enabled && !result {h=mix_loose(h);}
     h=mix_record(h,tethers,humans*cord_bytes);
     h=mix_bodies(h,loot_bodies,loot_max);
     return mix_record(h,loot,loot_max*80);

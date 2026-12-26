@@ -47,7 +47,15 @@ Inside the Vault or Ministry, a wall or intact floor muffles sound. Shooting a h
 
 The red edge and arrow point toward the incoming blow. The gold section of the health bar shows how much you just lost after armor. A turquoise reticle confirms a hit and a gold one confirms a knockout. Recoil affects the wizard’s pose. Your aim and controls stay yours.
 
-A fallen wizard carries their momentum into nearby walls and floors. Listen for the landing. Pulse makes them buckle, Arc sends sparks across their robes, and thrown masonry can knock them across the room. Fire leaves the robes burning. Frost still freezes without dealing damage. Defeat a frozen wizard with a non-fire hit and the ice breaks on contact with a surface. Fire thaws the ice first.
+A finishing Firebolt launches a burning wizard across the room. Listen for a wall slam, the rebound and the landing. Pulse makes them buckle and Arc sends sparks across their robes.
+
+**Any one of these finishers can kill a wizard at full health, even through armor.**
+
+- Hit a fully frozen enemy with another direct Frost bolt before the ice melts.
+- Throw a large, fast piece of stone into their head. Duck or guard to survive the throw.
+- Lead with the sharp edge of a sword and follow through across the neck. Hold **V** and drag with **left mouse** to guide the edge. A slash to the face or a flat strike deals ordinary damage.
+
+A blade can also sever an arm at the point it crosses. A surviving wizard keeps control of weapons and spells through a magical grip until respawn. A loose arm or head can be grabbed by either side, including the wizard who just lost it.
 
 In team modes the camera stays with the fall briefly before switching to a teammate. Flags drop immediately and the respawn timer keeps running. VR keeps the view under head tracking.
 
@@ -61,7 +69,7 @@ Select **6** (or launch with `--wand`) to wield a 27 cm rowan wand. **Left-click
 
 **Press R** to disarm instead (11 mana). A stun leaves the target's gear in their inventory.
 
-**Press T** (or push the **Right Thumbstick Up** on VR controllers, or **right pinky pinch** on bare hands) to cast **Levitation** (6 mana upfront, 5 damage, ~0.92 s cooldown). It sends an emerald-gold spiral bolt that lifts a wizard or monster off the ground for 2.5 seconds, catches loose rubble/pickups directly in mid-air or nearby, or rips a wood/ice/stone block right off cover — all using the same unified telekinesis system as Gravity (slot **5**). Pulls steer toward your aim or VR wand tip so you can swing them around, and pressing **T** (or **Right Thumbstick Up** / **right pinky pinch**) again releases early and flings them along their current swing momentum (fast blocks and rubble deal impact damage). Capturing and holding a target drains additional force-based mana scaled by mass, gravity, and an extra penalty when fighting its current direction of motion. While channeling, the caster is visibly linked, slowed (cannot sprint), and drops the hold if they raise a shield, get stunned, toppled, killed, exceed 16.5 m range, or run out of mana. Non-stunned levitated targets can still aim and fire back, so pair it with a mid-air stun bolt (**MMB**, or **Right Thumbstick Down** / **left pinky pinch** in VR) to launch the target flying. Levitation bolts can be blocked or reflected with a wand flick or shield.
+**Press T** (or push the **Right Thumbstick Up** on VR controllers, or **right pinky pinch** on bare hands) to cast **Levitation** (6 mana upfront, 5 damage, ~0.92 s cooldown). It sends an emerald-gold spiral bolt that lifts a wizard or monster off the ground for 2.5 seconds, catches rubble, pickups, severed parts or ice shards in midair or nearby, or rips a wood/ice/stone block right off cover — all using the same unified telekinesis system as Gravity (slot **5**). Pulls steer toward your aim or VR wand tip so you can swing them around, and pressing **T** (or **Right Thumbstick Up** / **right pinky pinch**) again releases early and flings them along their current swing momentum (fast throws deal impact damage). Capturing and holding a target drains additional force-based mana scaled by mass, gravity, and an extra penalty when fighting its current direction of motion. While channeling, the caster is visibly linked, slowed (cannot sprint), and drops the hold if they raise a shield, get stunned, toppled, killed, exceed 16.5 m range, or run out of mana. Non-stunned levitated targets can still aim and fire back, so pair it with a mid-air stun bolt (**MMB**, or **Right Thumbstick Down** / **left pinky pinch** in VR) to launch the target flying. Levitation bolts can be blocked or reflected with a wand flick or shield.
 
 ## Close combat
 
@@ -180,12 +188,14 @@ Slots 9 and 0 start empty except for the bound Sandbox tool in slot 0. Spells st
 | Frost | Tap for a 14-mana ice bolt. Hold for a freezing jet. | Melt frost or ice on terrain for 5 mana | |
 | Flight | Fly toward your aim | Descend | |
 | Veil | Hold to become invisible. Faster motion costs more. | | |
-| Gravity | Hold to pull debris, pickups or a piece of cover | Throw what you hold | Reverse its gravity |
+| Gravity | Hold to pull debris, equipment, body parts, ice shards or cover | Throw what you hold | Reverse its gravity |
 | Lasso | Hold to attach and reel in | Hold while attached to give slack | Bind the endpoint to a second target. Tap again while detached to cut the link. |
 
 Firebolt reaches full charge in 1.5 seconds. Direct damage rises from 35 to 85 before armour and upgrades. The blast radius grows from 2 to almost 6 metres. Charge is limited by available mana, which you spend on release. Guarding, changing slots or switching to the flame jet cancels the charge. A reflected bolt keeps its power.
 
 **Ember’s Frost** builds up with each hit. Tap **left mouse** for a bolt, or keep holding to follow it with a jet out to 12 metres. Bolts recharge in about 0.37 seconds. Each bolt adds 36% frost. Three quick hits freeze a target. You can dodge, block or reflect the shots.
+
+With Frost equipped, **SHATTER** appears above a frozen enemy wizard. Release the jet and tap again to land the killing bolt. The spray alone can freeze a target. It cannot deliver the finishing hit. If a different non-fire attack kills a frozen wizard, the body breaks on the first wall or floor it hits.
 
 Watch the blue bar under a target’s health or the frost meter below your mana. Movement slows at 25%, and at 50% spells take longer to charge and recover. At 100% you freeze in place for up to two seconds. You can look around, but you can’t move, cast or guard. Frost fades between attacks. After thawing you have about one second of protection from refreezing.
 
@@ -196,6 +206,10 @@ Keep spraying a pool to spread and thicken a walkable sheet of ice. On paving, a
 Aim at exposed paving to blast out an uneven crater. A full charge can dig 90 cm deep. You can walk down the scorched steps, fight in the hollow and climb back out. Grenades also chip the ground. Only newly broken paving throws up fresh stones. The ground resets with the arena.
 
 When using Gravity, wait for the object to reach you before throwing it past a nearby opponent, or whip it sideways and release left click to fling it with its current momentum (fast releases deal impact damage too). Cover can stop the pull. Changing the direction of a moving object costs more mana than pushing it along its current path.
+
+**Catch and throw.** With Gravity equipped (slot **5** for Ember and Weaver), aim at a loose part or a big ice shard until **GRAB** appears. Hold **left mouse** to catch it, aim at a rival, then tap **right mouse** while still holding left. You can also catch a moving piece with **T** on the wand, swing it and press **T** again to release. Block a throw with **Q**.
+
+Fresh pieces bounce harmlessly. A deliberate throw or fast release can hurt one enemy. The heavier and faster the piece, the more damage it does. A held piece stays with you through its former owner’s respawn. Switching spells drops it. Each round starts with a clear arena.
 
 For a persistent lasso link, aim at a loose object while reeling, then point at another loose object or a wall and press middle mouse. A destroyed or collected anchor breaks the link.
 

@@ -460,12 +460,22 @@ fn catch_wand(b,p,t,radius) {
     return 0;
 }
 fn apply_hit(b,q,owner) {return impact_on_actor(b,q,owner,game_x(b+8),game_y(b+8),game_z(b+8));}
+fn can_shatter(owner,q) {
+    return precise_hits && owner && species(q)==WIZARD && frozen(q) &&
+        hostile(owner,q) && !load64(q+THAW_GUARD) && !actor_immunity(seat(q));
+}
 fn impact_on_actor(b,q,owner,x,y,z) {
     let k=load64(b+KIND);
     let dx=load64(b+32);let dy=load64(b+40);let dz=load64(b+48);
     // The full dome can still absorb an attack that missed the front.
     if guarding(q)==2 && guard_bolt(b,q,0,0,0) {return 1;}
     if k==FROST || k==FROST_JET {
+        // A separate, aimed bolt can break a complete freeze. Channelled
+        // mist only builds the coating, even on the first fully frozen tick.
+        if k==FROST && can_shatter(owner,q) {
+            if hurt_from(q,owner,lethal_damage(q),FROST,dx,dy,dz) {notice(owner,"Shattered!");}
+            return 0;
+        }
         if ice_physics {
             let dose=360;if k==FROST_JET {dose=56;}
             coat_fighter(q,owner,x,y,z,dose);
@@ -578,15 +588,10 @@ fn fly(b) {
     if k==LEVITATE {
         let a=dx*dx+dy*dy+dz*dz;
         let li=0;
-        while li<128+loot_max {
-            let body=0;let obj_id=0;
-            if li<128 {
-                let ch=chunk(li);
-                if load64(ch+64) && !load64(grab_owner(li+1)) {body=ch;obj_id=li+1;}
-            }else {
-                let oi=li-128;
-                if load64(pickup(oi)) && !load64(grab_owner(-oi-1)) {body=loot_body(oi);obj_id= -oi-1;}
-            }
+        let count=prop_count();
+        while li<count {
+            let obj_id=free_prop(li);let body=0;
+            if obj_id {body=object_body(obj_id);}
             if body {
                 let rad=load64(body+24)+220;
                 let cx=game_x(body);let cy=game_y(body)+load64(body+32)/2;let cz=game_z(body);
@@ -605,7 +610,7 @@ fn fly(b) {
                             }
                         }
                     }
-                    if hit<t {t=hit;target=0;c=0;hit_obj=obj_id;}
+                    if hit<t && (!loose_handle(obj_id) || loose_visible(body,x,y,z)) {t=hit;target=0;c=0;hit_obj=obj_id;}
                 }
             }
             li=li+1;
@@ -660,19 +665,14 @@ fn fly(b) {
         if k==LEVITATE && !target {
             if !hit_obj {
                 let best_d2=1800*1800;let li=0;
-                while li<128+loot_max {
-                    let body=0;let obj_id=0;
-                    if li<128 {
-                        let ch=chunk(li);
-                        if load64(ch+64) && !load64(grab_owner(li+1)) {body=ch;obj_id=li+1;}
-                    }else {
-                        let oi=li-128;
-                        if load64(pickup(oi)) && !load64(grab_owner(-oi-1)) {body=loot_body(oi);obj_id= -oi-1;}
-                    }
+                let count=prop_count();
+                while li<count {
+                    let obj_id=free_prop(li);let body=0;
+                    if obj_id {body=object_body(obj_id);}
                     if body {
                         let ldy=game_y(body)-y;
                         let d2=dist2(game_x(body)-x,game_z(body)-z)+ldy*ldy;
-                        if d2<best_d2 {best_d2=d2;hit_obj=obj_id;}
+                        if d2<best_d2 && (!loose_handle(obj_id) || loose_visible(body,x,y,z)) {best_d2=d2;hit_obj=obj_id;}
                     }
                     li=li+1;
                 }
@@ -703,6 +703,7 @@ fn fly(b) {
                         store64(owner+LEV_TARGET,0);
                         release_grab(owner);
                         store64(owner+GRAB,hit_obj);store64(grab_owner(hit_obj),seat(owner)+1);
+                        if loose_handle(hit_obj) {grip_loose(body);}
                         let odist=as_clamp(render_root(dist2(game_x(body)-game_x(owner),game_z(body)-game_z(owner))),2400,10000);
                         store64(owner+LEV_DIST,odist);
                     }
@@ -781,11 +782,7 @@ fn weapon(p,held,pressed,spell_btn) {
         let gbody=object_body(load64(p+GRAB));
         if spell_btn || guarding(p) {
             let spd=render_root(dist2(load64(gbody+72),load64(gbody+80))+load64(gbody+40)*load64(gbody+40));
-            if spd>=80 {
-                store64(gbody+88,6);
-                store64(gbody+THROWN_BY,actor_address(seat(p)));
-                store64(gbody+IMPACT_TIME,40);
-            }
+            if spd>=80 {fling_body(gbody,p);}
             release_grab(p);store64(p+LEV_DIST,0);
             if spell_btn {notice(p,"Released");return 0;}
         }else {gravity_tick(p,FIRE,0);}
@@ -920,9 +917,11 @@ fn weapon(p,held,pressed,spell_btn) {
 fn impact(body,x,y,z,rx,ry,rz) {
     let dx=game_x(body)-x;let dy=game_y(body)-y;let dz=game_z(body)-z;
     let source=0;let mass=material_mass(load64(body+56));
+    let loose=loose_body(body);
+    if loose {mass=loose_mass(body);}
     if load64(body+IMPACT_TIME) && load64(body+THROWN_BY) {source=source_actor(load64(body+THROWN_BY));}
     let speed=render_root(dist2(dx,dz)+dy*dy);
-    if speed<80 || (!source && (!load64(body+56) || load64(body+THROWN_BY))) {return 0;}
+    if speed<80 || (!source && (loose || !load64(body+56) || load64(body+THROWN_BY))) {return 0;}
     let force=speed*mass;let damage=as_clamp(force/33,6,56);
     if !source {
         force=force*load64(body+24)/170;
@@ -931,13 +930,21 @@ fn impact(body,x,y,z,rx,ry,rz) {
         if force<420 {return 0;}
         damage=as_clamp(force/90,4,23);
     }
-    let i=0;let target=0;let best=1000001;
+    let i=0;let target=0;let best=1000001;let headshot=0;
+    let heavy=precise_hits && !loose && load64(body+56)==ROCK && load64(body+24)>=120 && speed>=190;
+    let center=y+load64(body+32)/2;
     while i<max_fighters {
         let q=actor(i);
         if living(q) && (!source || hostile(source,q)) {
-            let at=contact_radius(x,y+load64(body+32)/2,z,dx,dy,dz,q+BOX,load64(body+24));
+            let at=contact_radius(x,center,z,dx,dy,dz,q+BOX,load64(body+24));
+            let skull=0;
+            if heavy && at<best && species(q)==WIZARD {
+                skull=rock_skull(q,x,center,z,dx,dy,dz,load64(body+24),at);
+                if skull<0 {at=1000001;}
+                else if skull {at=skull-1;}
+            }
             // No instant second hit from paving born inside a blast victim.
-            if (source || at>0) && at<best {best=at;target=q;}
+            if (source || at>0) && at<best {best=at;target=q;headshot=skull>0;}
         }
         i=i+1;
     }
@@ -955,6 +962,13 @@ fn impact(body,x,y,z,rx,ry,rz) {
         store64(target+WARD_U,game_x(ward_sample));store64(target+WARD_H,game_y(ward_sample));
         shield_recoil(target,mass,dx-rx,dy-ry,dz-rz,before-mana(target));
         burst(x+dx*best/1000000,y+load64(body+32)/2+dy*best/1000000,z+dz*best/1000000,0x016ceeff);
+    }else if headshot {
+        let skull=wizard_skull(target);let icy=frozen(target);
+        game_vector(hit_point(2),game_x(skull),game_y(skull)-134,game_z(skull));
+        if hurt_from(target,source,lethal_damage(target),GRAVITY,dx,dy,dz) {
+            if !icy {wizard_sever(target,1,500,hit_point(2),dx,dy,dz);}
+            if source {notice(source,"Headshot!");}
+        }
     }else if hurt_from(target,source,damage,GRAVITY,dx,dy,dz) {
         if source {actor_protect(seat(target),15);}
         if species(target)==WIZARD && force>550 {

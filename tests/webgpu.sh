@@ -15,6 +15,8 @@ target/webgpu-fixture slash >target/slash.bin
 target/webgpu-fixture tumble >target/tumble.bin
 target/webgpu-fixture burning >target/burning.bin
 target/webgpu-fixture fracture >target/fracture.bin
+target/webgpu-fixture sever >target/sever.bin
+target/webgpu-fixture caught >target/caught.bin
 target/webgpu-fixture hunt >target/hunt.bin
 target/webgpu-fixture ward >target/ward.bin
 target/webgpu-fixture frost >target/frost.bin
@@ -32,6 +34,8 @@ node "$dir/webgpu.mjs" slash
 node "$dir/webgpu.mjs" tumble
 node "$dir/webgpu.mjs" burning
 node "$dir/webgpu.mjs" fracture
+node "$dir/webgpu.mjs" sever
+node "$dir/webgpu.mjs" caught
 node "$dir/webgpu.mjs" hunt
 node "$dir/webgpu.mjs" ward
 node "$dir/webgpu.mjs" frost
@@ -46,7 +50,7 @@ python3 - <<'PY'
 from PIL import Image
 import numpy as np
 
-for sample in ("orc", "blade", "slash", "tumble", "burning", "fracture", "hunt", "ward", "frost", "dungeon", "vault", "gallery", "collapse", "cut", "nick", "inferno"):
+for sample in ("orc", "blade", "slash", "tumble", "burning", "fracture", "sever", "caught", "hunt", "ward", "frost", "dungeon", "vault", "gallery", "collapse", "cut", "nick", "inferno"):
     gl = np.asarray(Image.open(f"target/{sample}-gl.png").convert("RGB"), dtype=np.int16)
     wgpu = np.fromfile(f"target/{sample}-wgpu.rgba", dtype=np.uint8).reshape((720, 1280, 4))
     Image.fromarray(wgpu).convert("RGB").save(f"target/{sample}-wgpu.png")
@@ -115,11 +119,22 @@ for sample in ("orc", "blade", "slash", "tumble", "burning", "fracture", "hunt",
             assert ((r > 228) & (g > 88) & (b < 115) & (r > g + 18)).sum() > 2700, "Missing fire on robes"
         else:
             assert ((b > 189) & (b > r + 55) & (g > 130)).sum() > 3100, "Missing ice fracture"
+    elif sample == "sever":
+        assert error[95:588, 340:948].mean() < 4, "Detached geometry mismatch"
+        r, g, b = wgpu[98:205, 630:843, :3].astype(np.int16).transpose(2, 0, 1)
+        assert ((r > 60) & (r > g * 2) & (b > g)).sum() > 900, "Missing flying red hat"
+    elif sample == "caught":
+        assert error[232:430, 380:978].mean() < 4, "Held forearm and Gravity tether mismatch"
+        r, g, b = wgpu[232:430, 380:978, :3].astype(np.int16).transpose(2, 0, 1)
+        tether = (r > 200) & (b > 215) & (b - g > 35)
+        assert tether.any(axis=0).sum() > 265, "Missing Gravity link to the held part"
     elif sample == "tumble":
         assert error[180:520, 445:855].mean() < 4, "Ragdoll skinning mismatch"
-    else:
+    elif sample == "orc":
         assert error[240:560, 535:725].mean() < 4, "Orc pose or Firebolt mismatch"
         r, g, b = wgpu[500:620, 400:690, :3].astype(np.int16).transpose(2, 0, 1)
         assert ((r > 235) & (g > 151) & (b < 155)).sum() > 1700, "Slam warning is missing"
+    else:
+        raise AssertionError(f"No visual check defined for {sample}")
     print(f"{sample} OpenGL / WebGPU mean absolute RGB error {error.mean():.3f} / 255")
 PY

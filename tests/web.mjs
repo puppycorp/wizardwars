@@ -294,8 +294,112 @@ function checkFrost(module) {
   console.log('Both browser seats matched the host through Frost, fire, movement recovery, a growing ridge and Melt.');
 }
 
-// Replay a whole duel through the same command/snapshot interface as a
-// browser. Only the two viewers allocate and step the presentation rigs.
+// The server must reproduce the shatter even without a graphics device.
+function checkShatter(module) {
+  const host = new Game(module);
+  const peers = [new Game(module), new Game(module)];
+  const config = {mode: 0, seed: 235, players: [{name: 'FROST', build: 0}, {name: 'WARD', build: 1}]};
+  let digest = host.start(config);
+  for (const [seat, game] of peers.entries()) {
+    game.wasm.init_impacts();
+    assert.equal(game.start(config, seat), digest);
+  }
+  let first = null;
+  let previous = null;
+  for (let t = 0; t <= 125; t++) {
+    let point;
+    for (const [seat, game] of peers.entries()) {
+      const w = game.wasm;
+      assert.equal(game.receive(host.snapshot(seat, digest), t * 17), 0);
+      assert.equal(Number(w.checksum()), digest);
+      if (!seat && [0, 22, 44, 66].includes(t)) {
+        w.play_key(33n, 1n);
+        w.play_key(33n, 0n);
+        w.play_mouse(1n, 1n);
+        w.play_mouse(1n, 0n);
+      }
+      const q = w.actor(1n);
+      if (t === 74) {
+        assert.equal(w.actor_frozen(1n), 120n);
+        assert.equal(w.actor_hp(1n), 100n);
+      }
+      if (t >= 96) {
+        assert.equal(w.actor_hp(1n), 0n);
+        assert.equal(w.fall_age(q), BigInt(t - 96));
+        const c = w.reaction(q);
+        if (w.fall_break(c)) {
+          first ??= t;
+          const part = w.impact_piece(c, 6n);
+          const xyz = [w.game_x(part), w.game_y(part), w.game_z(part)];
+          if (seat) assert.deepEqual(xyz, point);
+          else point = xyz;
+        }
+      }
+      assert(host.accept(seat, game.input(t * 17)));
+    }
+    if (t === 99) previous = point;
+    if (t === 108) assert.notDeepEqual(point, previous);
+    digest = host.step(3);
+  }
+  assert.equal(first, 98);
+  console.log('Both browser seats matched the headless host on the fourth bolt and reproduced the flying ice.');
+}
+
+// Play three seats of a six-person CTF round. Only normal keys and mouse
+// events cross the wire. The piece in flight comes entirely from the turn.
+function checkCatch(module) {
+  const host = new Game(module);
+  const clients = [0, 1, 3].map(seat => [seat, new Game(module)]);
+  const players = Array.from({length: 6}, (_, i) => ({name: 'SEAT' + i, build: 0}));
+  const config = {mode: 9, seed: 235, players};
+  let digest = host.start(config);
+  for (const [seat, game] of clients) assert.equal(game.start(config, seat), digest);
+  for (let t = 0; t <= 290; t++) {
+    for (const [seat, game] of clients) {
+      const w = game.wasm;
+      assert.equal(game.receive(host.snapshot(seat, digest), t * 17), 0);
+      assert.equal(Number(w.checksum()), digest);
+      if (t === 0 || t === (seat === 3 ? 92 : 111)) {
+        w.play_key(26n, BigInt(!t));
+        w.play_key(225n, BigInt(!t));
+      }
+      if (!seat) {
+        if ([120, 142, 164, 186].includes(t)) {
+          w.play_key(33n, 1n);
+          w.play_key(33n, 0n);
+          w.play_mouse(1n, 1n);
+          w.play_mouse(1n, 0n);
+        }
+        if (t === 209) {
+          w.play_look(-37n, -85n);
+          w.play_key(34n, 1n);
+          w.play_key(34n, 0n);
+          w.play_mouse(1n, 1n);
+        }
+        if (t === 223) w.play_look(127n, 21n);
+        if (t === 251) {
+          w.play_mouse(3n, 1n);
+          w.play_mouse(3n, 0n);
+          w.play_mouse(1n, 0n);
+        }
+      }
+      if ([209, 240, 270, 290].includes(t)) {
+        assert.equal(w.actor_hp(1n), 0n);
+        const shard = w.impact_piece(w.reaction(w.actor(1n)), 6n);
+        const z = w.game_z(shard);
+        if (t === 209) assert(z < -3500n && w.game_y(shard) > 2000n);
+        if (t === 240) assert(z > 0n && w.game_y(shard) > 1500n);
+        if (t === 270) assert(z < -4400n);
+        assert.equal(w.actor_hp(3n), t === 290 ? 90n : 100n);
+      }
+      assert(host.accept(seat, game.input(t * 17)));
+    }
+    digest = host.step(63);
+  }
+  console.log('The host and three clients matched on a midair catch, redirect and ice shard hit.');
+}
+
+// Replay a whole duel through the same command/snapshot interface as a browser.
 function checkImpacts(module) {
   const host = new Game(module);
   const peers = [new Game(module), new Game(module)];
@@ -456,6 +560,8 @@ try {
   checkCtf(module);
   checkMinistry(module);
   checkFrost(module);
+  checkShatter(module);
+  checkCatch(module);
   checkImpacts(module);
 
   const host = new Client(), guest = new Client();
